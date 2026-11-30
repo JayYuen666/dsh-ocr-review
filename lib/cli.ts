@@ -82,7 +82,7 @@ const BACKGROUND_FLAG = "--background";
  * test/readme-parity.test.ts 再断言两侧 README 写的也是它。三处只有一处是人写的、
  * 靠门禁钉住另两处，就不会出现「README 教用户装 A、代码按 B 校验」这种两边各自自洽的错误。
  */
-export const EXPECTED_OCR_CLI_VERSION = "1.14.3";
+export const EXPECTED_OCR_CLI_VERSION = "1.14.4";
 
 /** 报错用的值形态（永不调用可能被劫持的 toJSON/toString）。host.ts 的入参闸
  *  （effort、wait）复用同一种做法，所以导出。 */
@@ -732,7 +732,7 @@ const memoBox: { value?: string } = {};
  * 的绝对路径，两处都没有候选时才是不带路径的 `ocr`。
  * 命令词一律取自 `resolveOcrAvailability()`，和设置页状态行、工具的前置短路用同一份判断——
  * 分成两套就会各说各话：卡片报「PATH 上那份」，实际跑的却是随包那份。
- * 两条路都没有候选时仍交回不带路径的 `ocr` 而不是抛错：装载期不许因为一个外部命令缺席把五个工具
+ * 两条路都没有候选时仍交回不带路径的 `ocr` 而不是抛错：装载期不许因为一个外部命令缺席把七个工具
  * 一并拖下线（本包目标平台是 POSIX 优先，Windows 那半见下面）。
  * 惰性求值 + 每进程记忆一次，与 dsh 核心解析 @vscode/ripgrep 同款：解析失败绝不在装载期抛。
  * 导出给同包的命令构造单测——它们按同一个解析结果写期望值，测试与生产同源，
@@ -763,7 +763,7 @@ export function ocrCommand(
  * （config、sessions、shell-rc 回退）都走 `os.UserHomeDir()`——Unix 上就是 `$HOME`
  * 环境变量（go doc os.UserHomeDir 原文 "On Unix, including macOS, it returns the
  * $HOME environment variable"），而 config 文件本身没有任何 env/flag 可改
- * （config_cmd.go:92-99 的 defaultConfigPath 是唯一定位，全仓 Getenv 无 config 类
+ * （config_cmd.go 的 defaultConfigPath 是唯一定位，全仓 Getenv 无 config 类
  * 覆盖）。设置项命中 `<X>/.opencodereview/config.json` 布局时，本包把 X 传进来，
  * 在命令串前加 POSIX 赋值前缀 `HOME=<X>`——OCR 及其全部子孙（含 api_key_cmd 起的
  * get-cred）就在重定向后的家目录里读 config、写 sessions，world 自洽。
@@ -781,16 +781,16 @@ export function withHomeEnv(command: string, home: string | undefined): string {
 
 /**
  * `ocr llm test` 命令词（select 的 autoVerify 与卡片「测试连接」共用）。
- * 必须与五个工具走同一个解析源（ocrCommand()）：卡片验的那一份与评审吃的那一份必须是同一
+ * 必须与七个工具走同一个解析源（ocrCommand()）：卡片验的那一份与评审吃的那一份必须是同一
  * 个二进制，否则「测试连接通过」这句回执毫无价值。若把命令词写死成不带路径的 `ocr`，在走随包入口那种装法时还会永远
- * exit 127。`--color` 是 root 持久 flag（color.go:35-39），子命令合法。
+ * exit 127。`--color` 是 root 持久 flag（color.go 的 addColorFlags 把它注册在 root PersistentFlags 上），子命令合法。
  */
 export function buildLlmTestCommand(): string {
   return `${ocrCommand()} llm test --color never`;
 }
 
 /**
- * `ocr version` 命令词（设置页的状态探测专用）。与五个工具同一个解析源，理由与
+ * `ocr version` 命令词（设置页的状态探测专用）。与七个工具同一个解析源，理由与
  * `llm test` 完全一致；也不套宿主回收守护——它是秒级本地打印，与
  * delegate/session/llm test 同一档（`wrapWithHostReaper` 只管分钟级的 review/scan）。
  */
@@ -1221,6 +1221,9 @@ function sessionCommentsParts(ctx: SessionContext): string[] {
   if (ctx.branch !== "") {
     throw new Error(ctx.messages.branchOnlyForList);
   }
+  if (ctx.limit !== undefined && ctx.limit !== null) {
+    throw new Error(ctx.messages.limitOnlyForList);
+  }
   const parts = [ocrCommand(), "session", "comments", "--json", "--repo", shq(ctx.repo)];
   if (ctx.severities.length > 0) {
     parts.push("--severity", shq(ctx.severities.join(",")));
@@ -1245,6 +1248,9 @@ function sessionShowParts(ctx: SessionContext): string[] {
   // 同 comments：带 id 的 show 不按分支过滤，branch 只在回退成 list 的那支生效。
   if (ctx.branch !== "") {
     throw new Error(ctx.messages.branchOnlyForList);
+  }
+  if (ctx.limit !== undefined && ctx.limit !== null) {
+    throw new Error(ctx.messages.limitOnlyForList);
   }
   return [ocrCommand(), "session", "show", "--json", "--repo", shq(ctx.repo), "--", shq(ctx.id)];
 }

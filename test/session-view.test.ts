@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { parseSessionText } from "../lib/session-view.ts";
 
 const FLOOR_PATH = "test/floors.ts";
+const ORIGIN_MAIN = "origin/main";
 
 const SUMMARY = {
   session_id: "s1",
@@ -10,7 +11,21 @@ const SUMMARY = {
   repo_dir: "/repo",
   git_branch: "main",
   model: "claude",
-  review_mode: "workspace",
+  review_mode: "range",
+  diff_from: ORIGIN_MAIN,
+  diff_to: "HEAD",
+  diff_commit: "",
+  resumed_from: "s0",
+  resume_lineage: {
+    type: "resume_lineage",
+    schema_version: "ocr.resume-lineage/v1",
+    run_id: "run-1",
+    parent_run_id: "run-0",
+    source_provider: "anthropic",
+    source_model: "claude",
+    target_provider: "openai",
+    target_model: "gpt",
+  },
   start_time: "2026-11-17T16:00:00Z",
   end_time: "2026-11-17T16:05:00Z",
   duration_ns: 123_456_789,
@@ -26,8 +41,19 @@ const SUMMARY = {
   analysis: { enabled: true },
   run_manifest: {
     schema_version: "1",
+    run_id: "run-1",
+    parent_run_id: "run-0",
     operation: "review",
     terminal_state: "completed_with_errors",
+    input: {
+      mode: "range",
+      requested_from: ORIGIN_MAIN,
+      requested_head: "HEAD",
+      resolved_base: "abc123",
+      resolved_head: "def456",
+      exact_range: "abc123..def456",
+      source_artifact_sha256: "sha256:feed",
+    },
     elapsed_ms: 123,
     run_failure: { classification: "provider", reason: "boom" },
     coverage: {
@@ -58,6 +84,24 @@ describe("parseSessionText — list", () => {
       repoDir: "/repo",
       gitBranch: "main",
       durationMs: 123,
+      reviewMode: "range",
+      scope: {
+        reviewMode: "range",
+        diffFrom: ORIGIN_MAIN,
+        diffTo: "HEAD",
+        diffCommit: "",
+        resumedFrom: "s0",
+        resumeLineage: {
+          type: "resume_lineage",
+          schemaVersion: "ocr.resume-lineage/v1",
+          runId: "run-1",
+          parentRunId: "run-0",
+          sourceProvider: "anthropic",
+          sourceModel: "claude",
+          targetProvider: "openai",
+          targetModel: "gpt",
+        },
+      },
       selectedFiles: 5,
       completedFiles: 3,
       failedFiles: 1,
@@ -67,11 +111,70 @@ describe("parseSessionText — list", () => {
     });
     expect(parsed.value.sessions[0]?.manifest).toStrictEqual({
       schemaVersion: "1",
+      runId: "run-1",
+      parentRunId: "run-0",
       operation: "review",
       terminalState: "completed_with_errors",
+      input: {
+        mode: "range",
+        requestedFrom: ORIGIN_MAIN,
+        requestedHead: "HEAD",
+        resolvedBase: "abc123",
+        resolvedHead: "def456",
+        exactRange: "abc123..def456",
+        sourceArtifactSha256: "sha256:feed",
+      },
       elapsedMs: 123,
       runFailure: { classification: "provider", reason: "boom" },
       coverage: { selected: 2, completed: 1, reused: 1, failed: 1, waived: 0, excluded: 1 },
+    });
+  });
+
+  it("缺 scope / input / lineage 时按空值返回，不伪造范围与血缘", () => {
+    const parsed = parseSessionText(
+      JSON.stringify([
+        {
+          ...SUMMARY,
+          review_mode: "workspace",
+          diff_from: undefined,
+          diff_to: undefined,
+          diff_commit: undefined,
+          resumed_from: undefined,
+          resume_lineage: "not-an-object",
+          run_manifest: {
+            ...SUMMARY.run_manifest,
+            run_id: undefined,
+            parent_run_id: undefined,
+            input: undefined,
+          },
+        },
+      ]),
+      "list",
+      { includeThinking: false, commentLimit: 100 },
+    );
+    expect(parsed?.kind).toBe("list");
+    if (parsed?.kind !== "list") {
+      return;
+    }
+    const [session] = parsed.value.sessions;
+    expect(session?.scope).toStrictEqual({
+      reviewMode: "workspace",
+      diffFrom: "",
+      diffTo: "",
+      diffCommit: "",
+      resumedFrom: "",
+      resumeLineage: null,
+    });
+    expect(session?.manifest?.runId).toBe("");
+    expect(session?.manifest?.parentRunId).toBe("");
+    expect(session?.manifest?.input).toStrictEqual({
+      mode: "",
+      requestedFrom: "",
+      requestedHead: "",
+      resolvedBase: "",
+      resolvedHead: "",
+      exactRange: "",
+      sourceArtifactSha256: "",
     });
   });
 

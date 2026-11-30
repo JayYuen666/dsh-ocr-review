@@ -16,8 +16,7 @@ import { mkdir, readlink, realpath } from "node:fs/promises";
 import path from "node:path";
 import { withFileLock, writeFileAtomic } from "@deepseek-ai/dsh-atomic-write";
 import { expandHomePath } from "@deepseek-ai/dsh-home-paths";
-import { errorText } from "@jayyuen66/dsh-plugin-shared/lib/errors";
-import { fieldOf, isRecord } from "@jayyuen66/dsh-plugin-shared/lib/record";
+import { errorText, fieldOf, isRecord, asText } from "@jayyuen66/dsh-plugin-shared/tool";
 // 本模块产出的错误与降级原因全进消息表（lib/messages.ts），由 host.ts 按官方 locale
 // 偏好取一份注入——纯函数不读设置，所以 messages 是入参。
 import { format } from "./messages.ts";
@@ -33,11 +32,6 @@ const GET_CRED_SCRIPT = path.join("scripts", "get-cred.mjs");
 const TRAILING_BACKSLASHES = /\\+$/u;
 const DOUBLED_BACKSLASHES = /(?:\\\\)+$/u;
 const LEADING_NODE_CMD = /^node[ \t]+/u;
-
-/** 未知值 → 安全字符串（非字符串给 ''）。 */
-function strOf(value: unknown): string {
-  return typeof value === "string" ? value : "";
-}
 
 /**
  * OCR 1.13.10 的内置 provider 名（`ocr llm providers` 的 NAME 列）。
@@ -124,17 +118,17 @@ export function loadOcrConfig(configJsonText: string): {
   } catch {
     doc = {};
   }
-  const provider = strOf(fieldOf(doc, "provider"));
+  const provider = asText(fieldOf(doc, "provider"));
   const entry = providerEntryOf(doc, provider);
-  const keyCmd = isRecord(entry) ? strOf(fieldOf(entry, "api_key_cmd")).trim() : "";
-  const keyPlain = isRecord(entry) ? strOf(fieldOf(entry, "api_key")).trim() : "";
+  const keyCmd = isRecord(entry) ? asText(fieldOf(entry, "api_key_cmd")).trim() : "";
+  const keyPlain = isRecord(entry) ? asText(fieldOf(entry, "api_key")).trim() : "";
   const current: OcrConfigCurrent = {
     provider,
-    model: isRecord(entry) ? strOf(fieldOf(entry, "model")) : "",
+    model: isRecord(entry) ? asText(fieldOf(entry, "model")) : "",
     // 文档优先级：静态 api_key 永远优先；同时存在时 api_key_cmd 被忽略并告警。
     // 卡片必须按**真正生效**的那条显示，否则用户会以为动态 key 已接管。
     keyIsDynamic: keyCmd !== "" && keyPlain === "",
-    url: isRecord(entry) ? strOf(fieldOf(entry, "url")) : "",
+    url: isRecord(entry) ? asText(fieldOf(entry, "url")) : "",
   };
   return { current, raw: doc };
 }
@@ -553,8 +547,8 @@ export async function writeConfigAtomic(
   }
 }
 
-/** 本包允许写进 custom_providers.<name>.protocol 的白名单（OCR config_cmd.go:796
- *  "Protocol values: anthropic, anthropic-bedrock, openai, openai-responses"）。
+/** 本包允许写进 custom_providers.<name>.protocol 的白名单（OCR config_cmd.go 的
+ *  "Protocol values: anthropic, anthropic-bedrock, openai, openai-responses" 提示文本）。
  *  本包只会经 provider-projection 的映射表产出前三种；anthropic-bedrock 无对应的
  *  llm-pi-ai 协议、不由本包写出。表外值 = 投影透传的未知 `api`：拒绝写入，绝不落
  *  一份 OCR 解析不了的配置（此前二值映射会把 anthropic-messages 静默写成 openai）。 */

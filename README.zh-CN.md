@@ -12,7 +12,7 @@
   <a href="https://github.com/JayYuen666/dsh-ocr-review/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/JayYuen666/dsh-ocr-review/ci.yml?branch=main&style=flat-square&label=ci" alt="ci" /></a>
   <img src="https://img.shields.io/badge/license-MIT-4c1?style=flat-square" alt="MIT" />
   <img src="https://img.shields.io/badge/node-%5E24.22.3%7C%7C%3E%3D26.13.1-4c1?style=flat-square&logo=nodedotjs&logoColor=white" alt="node" />
-  <img src="https://img.shields.io/badge/dsh-%5E0.2.3--alpha.2-658EFF?style=flat-square" alt="dsh" />
+  <img src="https://img.shields.io/badge/dsh-%5E0.2.3--alpha.3-658EFF?style=flat-square" alt="dsh" />
   <a href="https://github.com/deepseek-ai/deepseek-harness"><img src="https://img.shields.io/badge/powered_by_dsh-4D6BFE?style=flat-square&logo=deepseek&logoColor=white" alt="powered by dsh" /></a>
 </p>
 
@@ -27,7 +27,7 @@
   <a href="./README.md"><img src="https://img.shields.io/badge/lang-English-658EFF?style=flat-square" alt="English" /></a>
 </p>
 
-**一个 [dsh](https://github.com/deepseek-ai/deepseek-harness) 代码审查桥：七个模型工具（`ocr_review`、`ocr_scan`、delegate preview 与 rule、`ocr_session`、`ocr_rules_check`、`ocr_llm`）加一张设置卡片，把宿主的 provider/model 选择落到外部 CLI 自己的配置里——写进去的是运行期命令，绝不是明文 key。**
+**一个 [dsh](https://github.com/deepseek-ai/deepseek-harness) 代码审查桥：七个模型工具（`ocr_review`、`ocr_scan`、`ocr_delegate_preview`、`ocr_delegate_rule`、`ocr_session`、`ocr_rules_check`、`ocr_llm`）加一张设置卡片，把宿主的 provider/model 选择落到外部 CLI 自己的配置里——写进去的是运行期命令，绝不是明文 key。**
 
 ## <img src="https://api.iconify.design/lucide/file-text.svg?color=%23658EFF&height=22" height="22" width="22" align="absmiddle" alt="" /> 目录
 
@@ -55,7 +55,7 @@
 
 - **设置卡还承载两块管理区**：可校验的 MCP servers JSON 编辑器（保存只改 `mcp_servers`），以及报告 `ocr auth` 登录态并切换 OCR provider/model 的 ChatGPT 区。两块都由人操作，不是模型工具（stdio MCP server 会执行命令，OAuth 登录需要浏览器与本地回调）。
 - **把外部 `ocr`（open-code-review）CLI 封装成七个模型工具，Web Client 里用 shared v3 工具行。** 七个 wire 名各注册一条 keyed `tool.call.toolview` 槽；每行是 shared `ToolRow` + `ToolRowGrid`，只画宿主真实投射的字段（参数与结果 JSON），不把原始大输出再复制一遍。宿主不校验工具的入参，形状、类型和枚举的关卡全在本包里：用户可控的字符串一律做单引号转义，枚举一律按白名单取值，类型不对直接报错——不会静默缩小或扩大审查范围。
-- **一张设置卡片**（client 半）从宿主模型命名空间取 provider/model 清单（`llm-pi-ai`，外加单 section 的 `llm-deepseek-api-key` 里的 `deepseek-official`），从宿主凭据服务取 key 状态。目录里的 `defaultBaseURL` 会补齐 settings 省略的端点；目录没有模型时改用模型 ID 自由输入，不画空下拉。服务缺席时卡片显示降级原因，工具与设置照常可用。
+- **一张设置卡片**（client 半）从宿主模型命名空间取 provider/model 清单（`llm-pi-ai`、alpha.3 的 provider row，外加单 section 的 `llm-deepseek-api-key` 里的 `deepseek-official`），从宿主凭据服务取 key 状态。目录里的 `defaultBaseURL` 会补齐 settings 省略的端点；目录没有模型时改用模型 ID 自由输入，不画空下拉。服务缺席时卡片显示降级原因，工具与设置照常可用。
 - **应用一次选择写的是 CLI 自己的 `~/.opencodereview/config.json`**——写进去的是 `api_key_cmd` 命令，OCR 运行期经它读宿主凭据 ref；本包不把明文 key 写进 `config.json`，但首次改写前复制的 `.bak` 保留改写前的整份内容，其中可能有迁移前的明文 key（权限 0600），迁移后自行删除该备份。
 - **评审结果是一份结构化摘要，字段分两组含义**：OCR 审出了什么（`status`/`aggregation`/`topComments`/`warnings`），以及这一场有没有真把选中的文件审完（`coverage`/`budgetExceeded`/`toolCalls`）。CLI 以 `--audience agent` 调用，进度输出被它压掉——后一组只能从这些字段里读出来。
 - **CLI 的可得性只有一处判断**（`lib/cli.ts` 的 `resolveOcrAvailability`）：只读文件系统、绝不起进程、每次调用重新读一遍。设置卡的状态行、插件详情页的徽标和启用指引显示的都是这同一份结论，「用的是哪一份」不许有三种说法。
@@ -70,22 +70,24 @@ dsh plugin --profile web add @jayyuen66/dsh-ocr-review
 卸载用 `dsh plugin --profile web remove @jayyuen66/dsh-ocr-review`。包在公共 npm 上，安装不需要凭据。
 
 - **升级已装的那一份要「先 remove 再 add」。** profile 跑着 HMR（出厂那几个都跑）时，`add` 一个 profile 已经依赖着的包会在 pnpm 动手之前就被拒（`already-installed`）——先 `remove` 再 `add` 目标版本，新版不必重启就起跑。没跑 HMR 时同一个 `add` 照样走 pnpm，报 `restart-required`。
-- **要求 Node.js `^24.22.3 || >=26.13.1`，宿主 dsh 在 `0.2.3-alpha.2` 这条宿主线上。** 宿主只读 `engines.dsh`（`^0.2.3-alpha.2`）并独立裁决，预发布号参与比较。不合的宿主要显式登记风险豁免：`dsh plugin --profile <p> allow-version @jayyuen66/dsh-ocr-review@<版本> --dsh-version <确切运行版本> --accept-risk`。支持窗口是滚动的：本包在发布时把窗口内的每个已发布宿主版本逐版取证，窗口滚动后重新取证，不把这一句里的版本号当长期承诺。
-- **`dependencies` 里不放任何 `@deepseek-ai/*`，这是契约**（`test/publish-manifest.test.ts` 钉着）。消费方 profile 用 `nodeLinker: hoisted` 与 `autoInstallPeers: false` 安装，宿主包进了那张表就会落成真实目录，与宿主进程已加载的那份并存。`@deepseek-ai/dsh-tools` 的调度器键是普通 `Symbol`（不是 `Symbol.for`），符号身份按实例计算——那个 profile 里**每一次原生工具调用都抛**，而本包的构建、类型检查与覆盖率门在此前一路绿。
-- **`host.js` 以值导入的五枚宿主包是非 optional 的 peer**：`@deepseek-ai/schemastery`（宿主 fork——`.volatile()` 的解析只在它有实现）、`@deepseek-ai/dsh-credentials`、`@deepseek-ai/dsh-home-paths`、`@deepseek-ai/dsh-atomic-write` 与 `@deepseek-ai/dsh-typert-protocol`（Remote 的 Service 基类）。五枚同时以同一钉版另列进 `devDependencies`，本仓自己的类型检查才解析得到；构建对 manifest 三张表一律外部化，产物里保持裸说明符。
+- **要求 Node.js `^24.22.3 || >=26.13.1`，宿主 dsh 在 `0.2.3-alpha.3` 这条宿主线上。** 宿主只读 `engines.dsh`（`^0.2.3-alpha.3`）并独立裁决，预发布号参与比较。不合的宿主要显式登记风险豁免：`dsh plugin --profile <p> allow-version @jayyuen66/dsh-ocr-review@<版本> --dsh-version <确切运行版本> --accept-risk`。支持窗口是滚动的：本包在发布时把窗口内的每个已发布宿主版本逐版取证，窗口滚动后重新取证，不把这一句里的版本号当长期承诺。
+- **`dependencies` 里不放任何 `@deepseek-ai/*`，这是契约**（`test/publish-manifest.test.ts` 钉着）。消费方 profile 用 `nodeLinker: hoisted` 与 `autoInstallPeers: false` 安装，宿主包进了那张表就会落成真实目录，与宿主进程已加载的那份并存。`@deepseek-ai/dsh-tools` 的调度器键曾在宿主 `0.2.2` 线是普通 `Symbol`（不是 `Symbol.for`），符号身份按实例计算（该键在 `0.2.3` 源码里已移除）——那个 profile 里**每一次原生工具调用都抛**，而本包的构建、类型检查与覆盖率门在此前一路绿。
+- **`host.js` 以值导入的六枚宿主包是非 optional 的 peer**：`@deepseek-ai/schemastery`（宿主 fork——`.volatile()` 的解析只在它有实现）、`@deepseek-ai/dsh-credentials`、`@deepseek-ai/dsh-home-paths`、`@deepseek-ai/dsh-atomic-write`、`@deepseek-ai/dsh-error`（`HarnessError` 基类）与 `@deepseek-ai/dsh-typert-protocol`（Remote 的 Service 基类）。六枚同时以同一钉版另列进 `devDependencies`，本仓自己的类型检查才解析得到；构建对 manifest 三张表一律外部化，产物里保持裸说明符。
 - **发布清单**（以 `package.json` 的 `files` 为准）：`host.js`、`client.js`、`cordis.patch.yml`、`scripts/`、`locale/*.json`、`docs/`、`icon.svg`、`CHANGELOG.md` 与 `THIRD_PARTY_NOTICES.md`。`prepare` 重建两个 bundle，发出去的永远是当前源码的产物。
 
 ### <img src="https://api.iconify.design/lucide/arrow-down-to-line.svg?color=%23658EFF&height=22" height="22" width="22" align="absmiddle" alt="" /> shared 的版本下限
 
 如果你的 profile 用 pnpm `overrides` 把 `@jayyuen66/dsh-plugin-shared` 钉在某个版本，那个钉住的值必须不低于本包声明的版本。钉得更低就会装到一份缺少本包运行期所导入的名字的产物，宿主起来时报 `N entries did not activate` 加 `does not provide an export named ...`——包装得上、永远不生效，而各仓单仓 CI 看不见这一类。
 
+bundle 顺序也会影响这件事：alpha.3 起，多个 bundle 可能插入同名 `dsh-plugin-shared` 行；不要依赖哪一次插入最终生效，请让每一份被插入的副本都不低于本包声明的版本，混装新旧插件时先统一升级。本包声明 `^0.3.2`：客户端样式表（`meta.stylesheets`）与 `ProgressBar` 不在 `0.3.1` 里，不要把范围降到 `^0.3.1`——那会静默丢掉设置卡样式。发布与单仓 CI 请以 `0.3.2` 作为实际下限。
+
 ## <img src="https://api.iconify.design/lucide/terminal.svg?color=%23658EFF&height=22" height="22" width="22" align="absmiddle" alt="" /> 外部 CLI
 
-本包只 spawn `ocr`，从不安装或升级它。命令契约按 **1.14.3** 核对（`lib/cli.ts` 的 `EXPECTED_OCR_CLI_VERSION`，版本号只在 package.json 的 `ocrCliVersion` 声明一次——测试把 manifest、代码常量与两侧 README 钉成同一个串）。
+本包只 spawn `ocr`，从不安装或升级它。命令契约按 **1.14.4** 核对（`lib/cli.ts` 的 `EXPECTED_OCR_CLI_VERSION`，版本号只在 package.json 的 `ocrCliVersion` 声明一次——测试把 manifest、代码常量与两侧 README 钉成同一个串）。
 
 ```sh
 brew install open-code-review                        # formula 只跟上游最新版
-npm i -g @alibaba-group/open-code-review@1.14.3      # 钉在本包核对的那一版
+npm i -g @alibaba-group/open-code-review@1.14.4      # 钉在本包核对的那一版
 ```
 
 - **brew 钉不住版本。** `homebrew/core` 里只有一份 stable formula、没有版本化变体，`brew install` / `brew upgrade` 拿到的永远是上游最新。带得上核对版本的只有 npm 那条。
@@ -126,16 +128,20 @@ npm i -g @alibaba-group/open-code-review@1.14.3      # 钉在本包核对的那�
 | 数值参数组（review 与 scan） | concurrency / timeoutMinutes / maxTools / maxTokens / maxTokensBudget，落 `--concurrency` `--timeout` `--max-tools` `--max-tokens` `--max-tokens-budget`。这里的 `timeoutMinutes` 是**工具参数**（OCR 的 `--timeout`），不是设置卡里的 `foregroundWaitMinutes`；取值忠实透传，下限 concurrency 为 1、其余为 0，非整数或低于下限直接报错，不钳制 |
 | `ocr_scan` | repo、path、exclude、batch none/by-language/by-directory、provider/model（CLI 原生共享旗标）、同一组数值参数、maxTools（只升不降：低于模板默认 60 完全无效）、maxTokens（模板默认 58888 会撞 80% 提示词闸门）、preview、noPlan/noDedup/noSummary、resume、maxGitProcs、rule（repo 根内文件）、wait。扫描深度这几个旋钮缺省会取设置卡里的值（scanMaxTokens / scanConcurrency / scanMaxTools / scanNoPlan / scanNoDedup），模型显式传参优先。repo 规范到 git 顶层（path/exclude 从原目录重基，扫描范围不变），这样子目录发起的扫描会话也能被 `ocr_session` 查到。整仓扫描，无需 git diff |
 | `ocr_delegate_preview` / `ocr_delegate_rule` | preview：repo、scope/commit/from/to、exclude、background、backgroundFile/rule/maxGitProcs；返回每个桶最多 1000 条文件清单（`reviewableDropped` / `excludedDropped` 报告省略条数），`totalFiles` / `reviewableCount` / `excludedCount` 仍按完整清单计数。rule：repo 加 paths——必填、最多 200 条、经 `--` 分隔作位置参数、逐条转义——外加 rule（repo 根内 JSON）。OCR 端零 LLM 消耗：只回文件清单与规则分组 |
-| `ocr_session` | repo、action list/show/comments/compare/export、id、before/after（compare）、severity/category（comments 过滤）、branch（list 过滤；精确匹配、先过滤后 limit——show/comments 带 id 时拒绝）、limit（list，缺省 10；1–100）、commentLimit（comments，缺省 100；1–500）、includeThinking（comments，缺省 false——thinking 往往是最大字段）。list/show/comments 返回结构化投影：摘要带身份、范围、计数、`run_manifest` 终态/失败归因/覆盖度，以及启用 analysis 时的 `analysisDir`；comments 默认省略 `thinking`。compare 返回四桶；export 返回 HTML 路径并核对文件确实存在（旧导出目录按 TTL 由后续导出自动清理） |
+| `ocr_session` | repo、action list/show/comments/compare/export、id、before/after（compare）、severity/category（comments 过滤）、branch（list 过滤；精确匹配、先过滤后 limit——show/comments 带 id 时拒绝）、limit（list，缺省 10；1–100——show/comments 带 id 时拒绝）、commentLimit（comments，缺省 100；1–500）、includeThinking（comments，缺省 false——thinking 往往是最大字段）。list/show/comments 返回结构化投影：摘要带身份、`scope`（`diffFrom`/`diffTo`/`diffCommit`/`resumedFrom`/`resumeLineage`）、计数、`run_manifest`（`runId`/`parentRunId`/`input` 的 resolved base/head/exact range）终态/失败归因/覆盖度，以及启用 analysis 时的 `analysisDir`；`show` 另带 `retryReport`（schema 版本与总请求/重试/恢复/失败/取消计数），从 `session_end.llm_retry_report` 读取，文件或字段缺失时为 `null`；comments 默认省略 `thinking`。compare 返回四桶；export 返回 HTML 路径并核对文件确实存在（旧导出目录按 TTL 由后续导出自动清理） |
 | `ocr_rules_check` | repo、path（必填）、rule（repo 根内文件）：打印命中的规则层、glob 与正文；不调 LLM |
 | `ocr_llm` | action providers/models：只读查询 LLM 清单；不评审、不测连通性 |
 | 清单上限 | exclude 和 path 各收 2000 条；超过上限直接拒绝整次调用。条目绝不静默丢掉——「比清单少审了几份」不许报成成功 |
 
-`wait: false` 起后台运行、不挂宿主 deadline（用 `ocr_session` 轮询；该子进程同时是一枚官方作业，见[后台运行与官方作业](#后台运行与官方作业)）；POSIX 上 dsh 以任何方式退出时，收割守护把 OCR 进程树收走（Windows 没有收割，见「已知边界」）。取消工具调用即终止对应的后台进程。
+`wait: false` 起后台运行、不挂宿主 deadline（用 `ocr_session` 轮询；该子进程同时是一枚官方作业，见[后台运行与官方作业](#后台运行与官方作业)）；POSIX 上 dsh 以任何方式退出时，收割守护把 OCR 进程树收走（Windows 没有收割，见「已知边界」）。取消工具调用**不会**停掉后台运行：它不接调用方的中止信号，只在宿主退出、所属会话停止、插件卸载、显式 `job_kill`，或可选的 `ocrBackgroundMaxMs` 兜底窗口到点时结束。
 
 ## <img src="https://api.iconify.design/lucide/sliders-horizontal.svg?color=%23658EFF&height=22" height="22" width="22" align="absmiddle" alt="" /> 设置项
 
-命名空间是条目 id `ocr-review`；卡片上的字段是 `.volatile()` 的那几枚。
+命名空间是条目 id `ocr-review`；卡片上的字段是 `.volatile()` 的那几枚。带行内提示的控件自行说明取值、默认值、范围与影响；这一节只保留例外与部署契约。
+
+Provider 与 Model 投影宿主模型命名空间与凭据状态，不是持久化的 OCR 设置。没有可用 key 的条目会被禁用。目录有模型时 Model 显示解析出的 base URL，目录为空时显示自由输入提示。**迁移明文 key** 只替换运行期可达的明文 `api_key`；无法处理的条目会列出来并保持原样。
+
+`autoVerify` 只有标签，默认 true：provider/model 成功应用后还会跑一次 `ocr llm test`，上限由 `llmTestTimeoutMs` 控制。关掉它后仍可手动点「测试连接」。`language` 随这次应用一起写入。自定义 `ocrConfigPath` 只在 POSIX 上通过 `HOME=<X>` 重定向配置与会话；Windows 仍读 OCR 默认路径。旧设置名 `timeoutMinutes` 只在 `foregroundWaitMinutes` 缺席时读取，与同名工具参数无关。
 
 **四个 timeout 不要混用：**
 
@@ -144,23 +150,14 @@ npm i -g @alibaba-group/open-code-review@1.14.3      # 钉在本包核对的那�
 - `toolTimeoutMs`（部署键）：宿主 `ToolDefinition.timeoutMs` 的兜底天花，超时归因是 `TOOL_TIMEOUT`；默认后台不经过它。
 - `ocrBackgroundMaxMs`（部署键）：`wait=false` 后台作业的兜底回收窗口；0 = 不设窗口。
 
-| 字段 | 取值、默认与用途 |
-| --- | --- |
-| `effort` | auto/low/medium/high，内置默认 auto；`auto` 不传 `--effort`，让 OCR 自己的配置生效。`ocr_review` 未显式传 effort 时用它。**只对 review 生效**——OCR 只在 review 上注册 `--effort`，而它唯一改变的 `MaxReviewRounds` 在 scan 模板里不存在，调它不会让扫描更深；扫描深度看下面 `scan*` 那组 |
-| `language` | 中文/English，默认 中文；应用选择时作为顶层 `language` 键写进 CLI config |
-| `autoVerify` | 默认 true；select 成功后自动跑一次 `ocr llm test`（上限由 `llmTestTimeoutMs` 管） |
-| `maxComments` | 默认 12，即摘要保留条数；0 = 不截断，非整数或负数回退 12 |
-| `foregroundWaitMinutes` | 默认未设置（按 0 处理）= 向宿主要上限；只作用于 `wait=true` 的前台等待，不是 OCR 的 `--timeout`。正数是分钟数，由**本插件**计时兜底（关掉 `onExpiry`，宿主的钳制不会把它截短）。旧 profile 的 `timeoutMinutes` 设置名仍会被读取一次；把这一项改动并保存后写入新名，不动它时旧值继续生效 |
-| `ocrConfigPath` | CLI 配置的位置；留空按 `<home>/.opencodereview/config.json` 派生，接受 `~` 与 `~/` 前缀，相对路径直接报错。自定义值必须是 `<X>/.opencodereview/config.json` 布局——CLI 没有配置文件级的路径覆盖，插件靠给子进程注入 `HOME=<X>` 让它生效（config 与 sessions 一并重定向）；布局外的路径在设置层就拒绝。仅 POSIX：Windows 无此通道 |
-| `scanMaxTokens` | 默认 0 = 不传 `--max-tokens`、用 OCR 模板的 58888。OCR 在提示词超过它的 80%（47110）时会告警并收敛，大文件反复撞这道闸时把它调大 |
-| `scanConcurrency` | 默认 0 = 不传 `--concurrency`、用 OCR 模板的 8。想对 provider 限速更温和就调小（OCR 内部仍会自己重试） |
+卡上的扫描深度值是 `ocr_scan` 的默认值，工具显式传参优先。MCP 与 ChatGPT 输入管理的是 OCR 自己的配置，不是本插件对外提供的 MCP 服务，也都不是模型工具。写入与登录边界见「对外接口」和「凭据与 OCR 配置文件」。
 
 下面这些**部署键**刻意不进设置卡——它们是导出 `Config` 上的普通（非 volatile）字段，只能写在 profile 注册行的 `config:` 上，改值随重启生效：
 
 | 键 | 默认 | 用途 |
 | --- | --- | --- |
 | `llmTestTimeoutMs` | `90000` | `ocr llm test` 的墙钟，autoVerify 与卡片「测试连接」共用；评审机慢就调大 |
-| `startupVerify` | `true` | 装载期只量一次 CLI 版本（本地执行，不联网）。要求装载过程零进程的部署把它关掉；上游端点在装载期永远不打——那是一次真实且计费的请求，只在你点「测试连接」或 `autoVerify` 应用时发生 |
+| `startupVerify` | `true` | 装载期只量一次 CLI 版本（本地执行，不联网）。要求装载过程零进程的部署把它关掉；上游端点在装载期永远不打——那是一次真实且计费的请求，只在你点「测试连接」或应用 provider/model 选择时由 `autoVerify` 触发 |
 | `ocrBackgroundMaxMs` | `0` | 后台评审的兜底回收窗口（注册表等到 deadline 就 kill）；0 = 不设窗口——有主作业还会在所属会话停止时结束，无主作业则只在宿主退出、插件卸载或作业被杀时结束 |
 | `stdoutMaxBytes` | `400000` | shell 执行器的 stdout 缓冲上限，前台与后台共用（评审结果走 `--output` 临时文件，正是为了绕开它） |
 | `scanMaxTools` | `0` | `ocr_scan` 的 `--max-tools` 缺省值；0 = 不传、用模板的 60。scan 侧**只升不降**：小于 60 完全无效（把 1-49 抬到 50 的是 review 那条链） |
@@ -234,10 +231,10 @@ npm i -g @alibaba-group/open-code-review@1.14.3      # 钉在本包核对的那�
 
 | 现象 / 问题 | 结论 |
 | --- | --- |
-| 把 exit 0 当成评审成功 | exit 0 不等于成功：`status` 不在 success / complete / partial / completed_with_warnings / completed_with_errors / skipped 这份白名单里就按失败报。`failed` 在名单里但**单独判成不成功**——它是 CLI 非零退出时照发的那份回执，覆盖明细（哪些文件没审成）由它承载，不与「解析失败、回显原文」混同。`partial` 指部分文件失败、但覆盖与评论仍有效。解析失败时回显脱敏后原文的前 500 个 UTF-16 码元 |
+| 把 exit 0 当成评审成功 | exit 0 不等于成功：`status` 不在 success / complete / partial / completed_with_warnings / completed_with_errors / skipped / failed 这份白名单里就按失败报。`failed` 在名单里但**单独判成不成功**——它是 CLI 非零退出时照发的那份回执，覆盖明细（哪些文件没审成）由它承载，不与「解析失败、回显原文」混同。`partial` 指部分文件失败、但覆盖与评论仍有效。解析失败时回显脱敏后原文的前 500 个 UTF-16 码元 |
 | 摘要有没有覆盖全部产出？ | 两件不同的事，不能互相替代。`droppedCount` / `invalidCommentCount` 只说明**本摘要**有没有列全评论（调大 `maxComments` 或置 0 再复核）。**这一场**有没有把选中的文件审完看 `coverage`（`selected` 是分母，`failedItems` 给出文件名与原因）、`budgetExceeded` 与 `toolCalls` |
 | `add` 被拒，报 `already-installed` | HMR profile 对已装包的 `add` 在 pnpm 动手之前就拒——先 `remove` 再 `add` 目标版本（见「安装」） |
-| dsh 退出时后台进程怎么办？ | 收割守护在任何宿主退出方式下（含 kill -9 后被收养）以 TERM→1s→KILL 收走 review/scan 的进程树；取消工具调用即终止对应的后台进程 |
+| dsh 退出时后台进程怎么办？ | 收割守护在任何宿主退出方式下（含 kill -9 后被收养）以 TERM→1s→KILL 收走 review/scan 的进程树；取消工具调用不停后台运行——它只在宿主退出、所属会话停止、插件卸载、显式 `job_kill` 或可选的 `ocrBackgroundMaxMs` 兜底窗口到点时结束 |
 | 明文 key 还可能留在哪？ | 本包写盘的地方没有它。迁移前配置里的明文可能留在迁移后第一次写入产生的 `.bak` 里（权限 0600）；删掉那份备份即彻底清除 |
 
 ## <img src="https://api.iconify.design/lucide/wrench.svg?color=%23658EFF&height=22" height="22" width="22" align="absmiddle" alt="" /> 开发

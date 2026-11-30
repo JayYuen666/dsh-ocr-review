@@ -654,8 +654,8 @@ interface FakeHost {
   /** cordis `Service` 构造期的注册口：apply 里的 `installOcrRemote` 只认这一位。 */
   reflect: { provide: (name: string, service: unknown) => void };
   /** `inject(...)` 子 fiber 的 effect 登记的释放器。与上面**分开存**：混在一队就分不出
-   *  「释放器挂在谁身上」，而五条路由的释放器必须挂在子 fiber 上（webServer 换实例时
-   *  子 fiber 先卸后装，主 fiber 的效应那时还没轮到）。 */
+   *  「释放器挂在谁身上」。本包当前只有页面策略的 `settings.configure` 挂在子 fiber
+   *  （webServer 换实例时子 fiber 先卸后装，主 fiber 的效应那时还没轮到）。 */
   injectEffectDisposers: (() => void)[];
   /** ctx.on 注册的事件监听器（按事件名分组）：用例经 emit 触发，验证会话回收接合。 */
   listeners: Map<string, Set<(payload?: unknown) => void>>;
@@ -712,7 +712,7 @@ interface FakeHostOptions {
   emptyValue?: boolean;
   /**
    * describe() 里 locale 那条的 value（官方 locale 插件的解析值）；
-   * 缺省 = 该命名空间未被投影出来 → 文案按中文默认（与 ctx-observe 同款替身）。
+   * 缺省 = 该命名空间未被投影出来 → 文案按中文默认（与同批插件的替身同款）。
    */
   locale?: { preference?: string };
 }
@@ -824,7 +824,7 @@ function makeHost(options: FakeHostOptions = {}): FakeHost {
     },
     inject: (_deps, attach) => {
       // 子 fiber 的 effect 与主 fiber 同构（cordis：立即执行 factory、释放器随子 fiber 回收），
-      // 但**另存一队**：五条路由的释放器必须挂在子 fiber 上，混队就测不出挂错了地方。
+      // 但**另存一队**：页面策略 configure 的释放器必须挂在子 fiber 上，混队就测不出挂错了地方。
       attach({
         settings: host.settings,
         effect: (factory: () => (() => void) | undefined) => {
@@ -862,7 +862,7 @@ function makeHost(options: FakeHostOptions = {}): FakeHost {
       let service: unknown;
       if (name === "webServer" && options.webServer !== false) {
         service = {
-          // 逐字复刻官方件（installed dsh-host-webserver/lib/index.js:177-184）：同路径再注册
+          // 逐字复刻官方件（installed dsh-host-webserver/lib/index.js）：同路径再注册
           // 当场抛 `webserver: duplicate <kind> route "<path>"`，返回的 disposer 必须**调用方
           // 自己调**才摘得掉。替身若只 push 再回一枚 noop，"路由从不摘"这类缺陷就只在
           // 编译器里存在（早前复核正是这么漏过去的）。
@@ -999,7 +999,7 @@ const LEGACY = ["timeoutMinutes"];
 /**
  * 复刻 cordis 交进 apply 的那份 Config：**volatile** 字段是稳定引用、其 get() 现读
  * host.settingsValue（与真实 Volatile 的「引用不变、值可变」同构，cosmokit
- * createVolatile 也只有一个 get()，见 vendor/cosmokit/src/volatile.ts:39-45）；
+ * createVolatile 也只有一个 get()，见 vendor/cosmokit/src/volatile.ts）；
  * **非 volatile** 字段是装载期定值（部署调优字段走这一分支：行 config 改值要重启，
  * 与 cordis 对非 volatile 的语义一致，故这里快照而不是给引用）。
  */
@@ -1030,11 +1030,11 @@ function resolveRowConfig(row: Record<string, unknown>): Record<string, { get: (
 }
 
 /**
- * 复刻宿主 packages/settings/settings/src/schema.ts:35-47 的 volatileForm()：
+ * 复刻宿主 packages/settings/settings/src/schema.ts 的 volatileForm()：
  * 「自身标了 volatile」或「是 object 且子树里有可编辑字段」的字段才进表单。
  * @returns 顶层 object 时给表单字段名清单；叶子可编辑时给 []；
  *  null = 该子树没有任何可编辑字段 → 宿主 describe() 会整条跳过本条目
- *  （settings/src/index.ts:308-309），写入则抛 `has no volatile fields`（:386）。
+ *  （settings/src/index.ts），写入则抛 `has no volatile fields`（同文件）。
  *  （用 null 而不是 undefined 表「没有」：本仓 lint 的 consistent-return 配了
  *  `treatUndefinedAsUnspecified`，`return undefined` 记作无值返回、与 `return []` 冲突。）
  */
@@ -1550,12 +1550,12 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
     });
   });
 
-  // ── 0.1.7 隐式注册验收：volatileForm(Config) 的字段集 = 设置卡的可编辑字段集 ──
+  // ── 隐式注册验收：volatileForm(Config) 的字段集 = 设置卡的可编辑字段集 ──
   //
-  // 为什么单独要这一条：0.1.7 的命名空间与可编辑字段都是**从 schema 反推**的，漏写一个
+  // 为什么单独要这一条：当前宿主的命名空间与可编辑字段都是**从 schema 反推**的，漏写一个
   // `.volatile()` 不会报错，只会让那一项从设置卡上**静默消失**（宿主 describe() 只投影
-  // volatileForm 的结果）；全漏则整条被跳过（settings/index.ts:308-309）、写入抛
-  // `has no volatile fields`（:386）。这类退化在本文件其它用例里全绿——它们改的是
+  // volatileForm 的结果）；全漏则整条被跳过（settings/index.ts）、写入抛
+  // `has no volatile fields`（同文件）。这类退化在本文件其它用例里全绿——它们改的是
   // host.settingsValue，测试替身根本不看 schema 的 meta。只有按宿主的同一条判断回头看 schema
   // 才拦得住。
   //
@@ -1565,9 +1565,9 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
   //      的** profile 文档，本包 cordis.patch.yml 只是它的来源；profile 被手工改过、或
   //      别处也 insert 了同名条目时，这里断言的 id 与实际 ns 依然会错开。
   //   2. `fiber.runtime.Config` —— 宿主读的是装载后 runtime 上那份 Config
-  //      （settings/index.ts:425-428 `'toJSON' in schema` 才算数）。本包导出的是同一个对象
+  //      （settings/index.ts `'toJSON' in schema` 才算数）。本包导出的是同一个对象
   //      引用，但"cordis 真的把它挂上了 runtime"这一步不在单测射程内。
-  describe("0.1.7 隐式注册验收", () => {
+  describe("隐式注册验收", () => {
     it("命名空间 = cordis.patch.yml 的条目 id", () => {
       expect(patchEntryId()).toBe(PLUGIN_ENTRY_ID);
     });
@@ -1713,13 +1713,20 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
       // preview / rule 是两分支 oneOf（对象 / 解析失败字符串）。
       expect(outputSchemaOf(host, "ocr_delegate_preview")["oneOf"]).toHaveLength(2);
       expect(outputSchemaOf(host, "ocr_delegate_rule")["oneOf"]).toHaveLength(2);
-      // session：raw 对象（sessionOutput+hint）或 compare 结构化对象。
+      // session：raw 字符串、结构化投影对象或 compare 结构化对象。
       const session = outputSchemaOf(host, "ocr_session")["oneOf"] as Record<string, unknown>[];
-      expect(session).toHaveLength(2);
+      expect(session).toHaveLength(3);
       expect(
         Object.keys((session[0] as { properties: object }).properties).toSorted(),
       ).toStrictEqual(["hint", "sessionOutput"]);
-      expect((session[1] as { required: string[] }).required).toContain("persisting");
+      expect(
+        Object.keys((session[1] as { properties: object }).properties).toSorted(),
+      ).toStrictEqual(["hint", "sessionOutput"]);
+      expect(
+        (session[1] as { properties: { sessionOutput: { type: string } } }).properties.sessionOutput
+          .type,
+      ).toBe("object");
+      expect((session[2] as { required: string[] }).required).toContain("persisting");
     });
   });
 
@@ -3046,7 +3053,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
     });
 
     it("卸载理由跟随官方 locale 偏好：en 会话里模型读到的是英文理由", async () => {
-      // 这一分支的理由在**效应里**现取（`localeMessages(ctx).jobReasonUnload`，host.ts:1671），
+      // 这一分支的理由在**效应里**现取（`localeMessages(ctx).jobReasonUnload`，在 `host.ts` 的 `ocr-review: background jobs` 卸载效应里现取），
       // 不是注册表自己造的 ⇒ 前面那条只覆盖了中文默认值，语言接线没人钉：把 `localeMessages`
       // 换成固定 `MESSAGES.zh` 时全套件仍全绿，而英文会话的模型会收到中文理由。
       const host = makeHost({ locale: { preference: "en" } });
@@ -3102,8 +3109,8 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
       applyPlugin(host);
       // 释放器确实登记了，主 fiber 上是四位：生命周期取消、作业回收、会话停止回收，
       // 以及**虚拟 skill 的撤销权**（shared 的 `registerSkill` 拿到 disposer 后交给调用方
-      // fiber —— 不交的话插件卸载后 skill 仍留在模型目录里）；五条端点的释放器挂在注入子
-      // fiber 的 injectEffectDisposers 上；否则下面的循环没有实际校验、覆盖率是假象。
+      // fiber —— 不交的话插件卸载后 skill 仍留在模型目录里）；页面策略的 configure 释放器
+      // 另挂在注入子 fiber 的 injectEffectDisposers 上；否则下面的循环没有实际校验、覆盖率是假象。
       expect(host.effectDisposers).toHaveLength(4);
       for (const dispose of host.effectDisposers) {
         dispose();
@@ -3717,9 +3724,8 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
       const noComments = (await session.execute(
         { repo: "/repo", action: "comments", id: "s" },
         makeExec(),
-      )) as { sessionOutput: string };
-      expect(noComments.sessionOutput).toContain('"kind":"comments"');
-      expect(noComments.sessionOutput).toContain('"total":0');
+      )) as { sessionOutput: Record<string, unknown> };
+      expect(noComments.sessionOutput).toMatchObject({ kind: "comments", total: 0 });
       // 超过旧 12KB 闸的 list：投影只保留摘要字段，未知的大字段（这里是 filler）被丢掉，
       // 因此既不会把 payload 截成假完整，也不会把明文 key 带出去。
       host.shell.scripts.push({
@@ -3736,19 +3742,95 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
         ]),
       });
       const long = (await session.execute({ repo: "/repo", action: "list" }, makeExec())) as {
-        sessionOutput: string;
+        sessionOutput: Record<string, unknown>;
       };
-      expect(long.sessionOutput).toContain('"kind":"list"');
-      expect(long.sessionOutput).toContain('"sessionId":"s"');
-      expect(long.sessionOutput).not.toContain(PLAIN_KEY);
-      expect(long.sessionOutput).not.toContain("[截断]");
+      expect(long.sessionOutput).toMatchObject({ kind: "list" });
+      expect(JSON.stringify(long.sessionOutput)).toContain('"sessionId":"s"');
+      expect(JSON.stringify(long.sessionOutput)).not.toContain(PLAIN_KEY);
+      expect(JSON.stringify(long.sessionOutput)).not.toContain("[截断]");
       host.shell.scripts.push({ stdoutText: `[{"session_id":"s","note":"${PLAIN_KEY}"}]` });
       const shown = (await session.execute(
         { repo: "/repo", action: "show", id: "s" },
         makeExec(),
-      )) as { sessionOutput: string };
-      expect(shown.sessionOutput).toContain("s");
-      expect(shown.sessionOutput).not.toContain(PLAIN_KEY);
+      )) as { sessionOutput: Record<string, unknown> };
+      expect(JSON.stringify(shown.sessionOutput)).toContain("s");
+      expect(JSON.stringify(shown.sessionOutput)).not.toContain(PLAIN_KEY);
+      // session_end 的 retry report 不在 show --json 里：显式 show 时读会话 JSONL 末行，
+      // 缺失时保持 null，不能伪造「零重试」。
+      const sessionFile = path.join(HOME, "session-retry.jsonl");
+      writeFileSync(
+        sessionFile,
+        `${JSON.stringify({ type: "session_start" })}\n${JSON.stringify({
+          type: "session_end",
+          llm_retry_report: {
+            schema_version: "1",
+            total_requests: 5,
+            retried_requests: 2,
+            total_retries: 3,
+            recovered_requests: 1,
+            failed_requests: 1,
+            cancelled_requests: 0,
+          },
+        })}\n`,
+      );
+      host.shell.scripts.push({
+        stdoutText: JSON.stringify({
+          summary: { session_id: "s", file_path: sessionFile },
+          items: [],
+        }),
+      });
+      const withReport = (await session.execute(
+        { repo: "/repo", action: "show", id: "s" },
+        makeExec(),
+      )) as {
+        sessionOutput: {
+          kind: string;
+          retryReport: Record<string, unknown> | null;
+        };
+      };
+      expect(withReport.sessionOutput.retryReport).toMatchObject({
+        schemaVersion: "1",
+        totalRequests: 5,
+        retriedRequests: 2,
+        totalRetries: 3,
+        failedRequests: 1,
+      });
+      // 报告缺失/空文件/坏 JSON/末条不是 session_end：一律 null，不伪造零重试。
+      const noReportCases: { path: string; body: string }[] = [
+        { path: "", body: "" },
+        { path: path.join(HOME, "session-empty.jsonl"), body: " \n\n" },
+        { path: path.join(HOME, "session-bad.jsonl"), body: "{not-json}\n" },
+        {
+          path: path.join(HOME, "session-wrong-tail.jsonl"),
+          body: `${JSON.stringify({ type: "session_start" })}\n`,
+        },
+        {
+          path: path.join(HOME, "session-end-no-report.jsonl"),
+          body: `${JSON.stringify({ type: "session_end" })}\n`,
+        },
+        {
+          path: path.join(HOME, "session-end-empty-report.jsonl"),
+          body: `${JSON.stringify({ type: "session_end", llm_retry_report: {} })}\n`,
+        },
+      ];
+      const noReportExecutions = await Promise.all(
+        noReportCases.map(async (entry) => {
+          if (entry.path !== "") {
+            writeFileSync(entry.path, entry.body);
+          }
+          host.shell.scripts.push({
+            stdoutText: JSON.stringify({
+              summary: { session_id: "s", file_path: entry.path },
+              items: [],
+            }),
+          });
+          return session.execute({ repo: "/repo", action: "show", id: "s" }, makeExec());
+        }),
+      );
+      for (const execution of noReportExecutions) {
+        const missing = execution as { sessionOutput: { retryReport: unknown } };
+        expect(missing.sessionOutput.retryReport).toBeNull();
+      }
       await expect(
         session.execute({ repo: "/repo", action: "rm -rf /" }, makeExec()),
       ).rejects.toThrow(/action 非法/u);
@@ -3781,20 +3863,22 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
       const result = (await session.execute(
         { repo: "/repo", action: "comments", id: "s" },
         makeExec(),
-      )) as { sessionOutput: string };
-      const projected = JSON.parse(result.sessionOutput) as {
-        kind: string;
-        total: number;
-        comments: { content: string; thinking?: string }[];
-        thinkingOmitted: number;
+      )) as {
+        sessionOutput: {
+          kind: string;
+          total: number;
+          comments: { content: string; thinking?: string }[];
+          thinkingOmitted: number;
+        };
       };
+      const projected = result.sessionOutput;
       expect(projected.kind).toBe("comments");
       expect(projected.total).toBe(2);
       expect(projected.comments).toHaveLength(2);
       expect(projected.comments[0]?.content).toBe("正文");
       expect(projected.comments[0]?.thinking).toBeUndefined();
       expect(projected.thinkingOmitted).toBe(1);
-      expect(result.sessionOutput).not.toContain("推理");
+      expect(JSON.stringify(result.sessionOutput)).not.toContain("推理");
       // 结构化投影仍是模型可见输出：评论正文/代码片段里出现密钥形态时必须脱敏，
       // 不能因为从 raw 改成 JSON 投影就绕过 output.ts 那道闸。
       host.shell.scripts.push({
@@ -3803,8 +3887,8 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
       const redacted = (await session.execute(
         { repo: "/repo", action: "comments", id: "s" },
         makeExec(),
-      )) as { sessionOutput: string };
-      expect(redacted.sessionOutput).not.toContain(PLAIN_KEY);
+      )) as { sessionOutput: Record<string, unknown> };
+      expect(JSON.stringify(redacted.sessionOutput)).not.toContain(PLAIN_KEY);
     });
 
     it("session 参数守卫、spill 读回失败与 export 缺文件都走可读错误", async () => {
@@ -3825,8 +3909,8 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
       const ok = (await session.execute(
         { repo: "/repo", action: "comments", id: "s", includeThinking: true, commentLimit: 2 },
         makeExec(),
-      )) as { sessionOutput: string };
-      expect(ok.sessionOutput).toContain('"kind":"comments"');
+      )) as { sessionOutput: Record<string, unknown> };
+      expect(ok.sessionOutput).toMatchObject({ kind: "comments" });
       // stdout 被截断但 spill 文件读不回来：退回截断原文，不能把整次调用打成失败。
       host.shell.scripts.push({
         stdoutText: '[{"path":"a.ts","content":"trunc',
@@ -3883,22 +3967,16 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
 
     it("preview：完整 JSON 超过桶上限时分桶保留 1000 条，并如实报 dropped", async () => {
       const preview = toolOf(host, "ocr_delegate_preview");
-      const reviewable = Array.from({ length: 1001 }, (entry, index) => {
-        void entry;
-        return {
-          path: `f${index}.ts`,
-          status: "modified",
-          insertions: 1,
-          deletions: 0,
-        };
-      });
-      const excluded = Array.from({ length: 1001 }, (entry, index) => {
-        void entry;
-        return {
-          path: `e${index}.lock`,
-          exclude_reason: "binary",
-        };
-      });
+      const reviewable = Array.from({ length: 1001 }, (_entry, index) => ({
+        path: `f${index}.ts`,
+        status: "modified",
+        insertions: 1,
+        deletions: 0,
+      }));
+      const excluded = Array.from({ length: 1001 }, (_entry, index) => ({
+        path: `e${index}.lock`,
+        exclude_reason: "binary",
+      }));
       host.shell.scripts.push({
         stdoutText: JSON.stringify({
           mode: "workspace",
@@ -4037,7 +4115,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
     });
   });
 
-  // ── webServer 端点 ──────────────────────────────────────────────────────────
+  // ── 官方配置通道（createGateway） ───────────────────────────────────────────
 
   describe("createGateway 的官方通道门面", () => {
     type GatewayArg = Parameters<typeof createGateway>[0];

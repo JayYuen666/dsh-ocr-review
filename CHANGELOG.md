@@ -6,6 +6,33 @@
 之外的小节（如 `Docs`、`Verification`）。条目自 0.1.0 起；更早的
 1.0.0 / 0.6.x 是作用域迁移前的历史编号，npm 已永久记录，不在本文件重建。
 
+## 0.1.24
+
+本版把宿主契约抬到 `0.2.3-alpha.3`、外部 OCR 契约抬到 `1.14.4`，并修掉三处契约问题：provider row 被 pi-ai 字典遮蔽、`ocr_session` 的 scope/lineage 未进模型视野、`sessionOutput` 双层 JSON。发布前提仍是 shared `0.3.2` 先发布：本包声明 `^0.3.2`，锁文件必须在发布后重新生成。
+
+### Changed
+
+- **shared 版本线抬到 `^0.3.2`**：运行期入口收敛为 `./tool` / `./client`，本仓导入全部迁移；`host` 构建经 `toolImportTransform` 拆分 `/tool`，`client` 仍按 `dsh.client.external` 外置 `/client`。`shq` 改用 shared 的 POSIX 实现；`assertAbsoluteRoot` 改由 shared 的严格路径判据提供（`..` 越过文件系统根直接拒绝并新增 `repoRootEscapesFs` 文案）；`str` / `strOf` / `unknownArray` 等本地副本删除，改用 shared 的 `asText` / `asDisplayText` / `arrayOf`。设置卡接入 `useCardDraft`，Remote 读取器接入 `parseOrThrow` / `remoteMounterOf`。devDependencies 补 `dsh-fs-patch`、`dsh-output-retention` 与 `@rolldown/plugin-transform-imports`（peer 同步）。
+- **provider row 按宿主 last-wins 语义生效**：目录里 `settingsPath: []` 的 route 只读 row，`["providers", <p>]` 的才读 pi-ai 字典；同名 route 被 row 覆盖时不再读回旧字典值。providers 去重改为后声明者胜，pi-ai 适配器行改名后由目录 `settingsNs` 反推命名空间。
+- **`ocr_session` 补齐 scope/lineage**：`summary.scope` 带 `diffFrom`/`diffTo`/`diffCommit`/`resumedFrom`/`resumeLineage`；`run_manifest` 带 `runId`/`parentRunId` 与 `input` 的 `resolvedBase`/`resolvedHead`/`exactRange`/`sourceArtifactSha256`。
+- **`sessionOutput` 改为结构化对象**：list/show/comments 不再在字符串里再套一层 JSON；脱敏改为递归作用在对象上，comments 的正文/代码片段与 items 的 error 仍经过同一道 key 闸。
+- **`ocr_session show` 带出冻结的重试报告**：从会话 JSONL 末行 `session_end.llm_retry_report` 读取 `retryReport` 计数（总请求/重试/恢复/失败/取消）；文件或字段缺失时为 `null`，list 不扫盘。
+- **`limit` 口径收紧**：只随 list（含 show/comments 缺 id 的回退）出现；带 id 的 show/comments 显式拒绝，不再静默忽略。
+- **工具说明补默认等待**：`wait=true` 且 `foregroundWaitMinutes=0/unset` 时，前台等待落到宿主 shell 执行器（`bash-local`/`pwsh-local`）的 `maxTimeoutMs`（默认 10 分钟）；路由段同时写明本插件不按 PR 号拉远端，审 PR 需先 checkout 或传 from/to，按 PR 号直接审走上游 skill 的 PR 模式。
+- **文档与客户端**：客户端样式注入迁到 `meta.stylesheets`，不再自行追加 `<style>` 节点；发布面不再随包发 `types/` 声明；README 双语与 `CHANGELOG` 统一到 `^0.3.2`。
+
+### Fixed
+
+- 修复 provider row 覆盖 pi-ai 字典时设置卡读旧值、`select` 写错 OCR `baseURL`/`apiKeyEnv` 的问题；补充“字典 + row 覆盖”“row 在字典之前”“适配器行改名”“同名 row last-wins”四组用例。
+- 修复 provider 目录声明了 row、但 `settings.describe()` 没有对应 section 时把同名 pi-ai 字典项也遮蔽的边界：原实现会落到 `ready` + 空清单；现在只有 describe 里真有该 section 才启用 row 投影，否则回退字典并新增对应用例。
+- 修复 `ocr_session` list/show 只能看到 `review_mode`、看不到具体 commit/range/父会话与 resolved 范围的问题；`test/session-view.test.ts` 增加 scope/lineage/缺字段归零用例。
+- 修复 `ocr_session` 结构化结果仍是字符串、PTC/模型需二次解析的问题。
+
+### Verification
+
+- 本机 `npm run check` 全链通过：`typecheck`、`lint`（79 文件、785 规则，0 error）、`build:client`（53,415 B）、`build`（176,264 B）、`vitest run --coverage`（31 文件 / 862 条）与 `fmt:check`。覆盖率四项均为 100%；新增的重试报告缺失/空文件/坏 JSON/末条非 session_end 分支都纳入用例，递归脱敏也有数组/嵌套对象/非字符串叶子的直接断言。
+- `pnpm install --lockfile-only --frozen-lockfile --ignore-scripts` 仍会因 shared `0.3.2` 未发布而 `ERR_PNPM_LOCKFILE_CONFIG_MISMATCH`；这是发布顺序阻塞，不是代码回归。发布 shared `0.3.2` 后重新生成 `pnpm-lock.yaml`，再跑 `verify:published` 与 `smoke --tarball`。
+
 ## 0.1.23
 
 本版把外部 `ocr` 契约抬到 `1.14.3`，并把审查中发现的「装得上但看不全 / 参数够不到」问题落成实现。`ocr_session` 不再把实测 764–828KB 的 comments JSON 截成 12KB 假完整：`runForeground` 的 spill 文件会被读回，list/show/comments 走结构化投影；comments 默认不返回 OCR 的 `thinking`（它占 707KB/828KB），新增 `commentLimit`（1-500，缺省 100）和 `includeThinking`（缺省 false）。`ocr_session` 的 list/show 摘要带出 `analysisDir`（由 `summary.file_path` 推导）、`run_manifest.terminal_state/run_failure/coverage` 与 `run_manifest` 计数；`action=export` 在 exit 0 后核对 HTML 是否存在。`analysis` 摘要补齐 `submission_status` / `artifact_dir` / cache tokens / `session_id` / `tool_failures` / `retry`，并把 Markdown 的截断改成代理对安全的 `truncateEnd`。

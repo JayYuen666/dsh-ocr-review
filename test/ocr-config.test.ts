@@ -8,6 +8,7 @@
 // test/fixtures/gateway-fixture.ts 的 DshConfigGateway 替身（宿主侧真身在
 // host.ts createGateway），本包剩下的文件读写只有外部 ocr CLI 的 config.json。
 import { describe, expect, it, afterEach, beforeEach } from "vitest";
+
 import assert from "node:assert/strict";
 import {
   existsSync,
@@ -34,7 +35,11 @@ import {
   providersForCard,
   resolveOcrConfigPath,
 } from "../lib/ocr-config.ts";
-import { providerFromProfile, providersFromSettingsValue } from "../lib/provider-projection.ts";
+import {
+  providerFromProfile,
+  providerFromRow,
+  providersFromSettingsValue,
+} from "../lib/provider-projection.ts";
 import { markKeyFlags, PI_AI_NAMESPACE, readProviders } from "../lib/provider-source.ts";
 import {
   ConfigWriteConflictError,
@@ -60,6 +65,10 @@ import { DSH_ENV_PREFIX, SENSITIVE_ENV_PATTERN } from "@deepseek-ai/dsh-subproce
 
 /** 全部 ref 都能解析出值的替身（apply 走 resolve 这一问）。 */
 const ALL_REFS = ["SENSENOVA_API_KEY", "XKIRO_API_KEY", "AMD_API_KEY", "ANTDIGITAL_API_KEY"];
+/** pi-ai 字典与 provider row 同名覆盖用例的两条端点；同一字面量在入参与断言各出现多次。 */
+const ROW_BASE_URL = "https://row.example/v1";
+const DICT_BASE_URL = "https://dict.example/v1";
+const DICT_MODEL = "dict-model";
 
 // ── 样本值（断言与入参各钉一次；host/lib 侧那些同名私有常量一律不 import，
 //    否则实现变了测试跟着变，这一条就没有实际校验作用了）──────────────────────────
@@ -74,10 +83,15 @@ const GET_CRED_FILE = "get-cred.mjs";
 /** settings-fixture 里 sensenova 那条的两个模型与 baseURL。 */
 const SENSENOVA_MODEL = "deepseek-v4-flash";
 const SENSENOVA_LITE_MODEL = "sensenova-6.8-flash-lite";
+/** 通用 provider row 用例共用的命名空间。 */
+const GATEWAY_X_NS = "llm-gateway-x";
+const GATEWAY_X_BASE_URL = "https://x.example/v1";
 const SENSENOVA_BASE_URL = "https://token.sensenova.cn/v1";
 const DEEPSEEK_NAME = "deepseek";
 const DEEPSEEK_ROUTE = "deepseek-official";
 const DEEPSEEK_NS = "llm-deepseek-api-key";
+const ANTHROPIC_MESSAGES = "anthropic-messages";
+const BROKEN_NS = "llm-gateway-broken";
 /** 目录把 DeepSeek section 改名后的样本（改名仍算 DeepSeek 是正式支持面）。 */
 const DEEPSEEK_RENAMED_NS = "renamed-deepseek";
 const DEEPSEEK_KEY = "DEEPSEEK_API_KEY";
@@ -201,7 +215,7 @@ describe("providersFromSettingsValue", () => {
         relay: {
           apiKeyEnv: "RELAY_API_KEY",
           apiKeyEnvInvalid: null,
-          api: "anthropic-messages",
+          api: ANTHROPIC_MESSAGES,
           baseURL: "https://relay.example.com",
           models: [{ id: "claude-x" }],
         },
@@ -409,6 +423,326 @@ describe("describe() 命名空间值里的防御分支", () => {
     expect(withDefault[0]?.baseURL).toBe("https://catalog.example/v1");
     expect(withDefault[0]?.models[0]?.id).toBe("cat-model");
     expect(providersFromSettingsValue(value)).toStrictEqual([]);
+  });
+
+  it("通用 provider row（settingsPath 为空）投影成非 DeepSeek 的 provider，协议按 api 映射", () => {
+    const profile: ProviderDefault = {
+      provider: "gateway-x",
+      displayName: "Gateway X",
+      settingsNs: GATEWAY_X_NS,
+      settingsPath: [],
+      defaultBaseURL: "https://gateway.example/v1",
+    };
+    const gateway = makeGateway({
+      descriptors: [
+        {
+          ns: GATEWAY_X_NS,
+          value: {
+            api: ANTHROPIC_MESSAGES,
+            apiKeyEnv: "GATEWAY_KEY",
+            models: [{ id: "claude-x", name: "Claude X" }],
+          },
+        },
+      ],
+    });
+    gateway.configurableProviders = () => [profile];
+    const read = readProviders(gateway, zh);
+    expect(read.source.status).toBe("ready");
+    expect(read.providers).toHaveLength(1);
+    expect(read.providers[0]).toMatchObject({
+      name: "gateway-x",
+      displayName: "Gateway X",
+      apiKeyEnv: "GATEWAY_KEY",
+      protocol: "anthropic",
+      baseURL: "https://gateway.example/v1",
+      models: [{ id: "claude-x", name: "Claude X" }],
+    });
+  });
+
+  it("通用 provider row 全部投影失败时报 actual section，不让卡片变成空白 ready", () => {
+    const profile: ProviderDefault = {
+      provider: "gateway-broken",
+      displayName: "Broken",
+      settingsNs: BROKEN_NS,
+      settingsPath: [],
+    };
+    const gateway = makeGateway({
+      descriptors: [{ ns: BROKEN_NS, value: { apiKeyEnv: "GATEWAY_KEY" } }],
+    });
+    gateway.configurableProviders = () => [profile];
+    const read = readProviders(gateway, zh);
+    expect(read.providers).toStrictEqual([]);
+    expect(read.source.status).toBe("settings-failed");
+    expect(read.source.message).toContain(BROKEN_NS);
+  });
+
+  it("providerFromRow：目录标签只在 profile 没有自己的 displayName 时回退", () => {
+    const profile: ProviderDefault = {
+      provider: "gateway-x",
+      displayName: "Catalog Label",
+      settingsNs: GATEWAY_X_NS,
+      settingsPath: [],
+    };
+    const fallback = providerFromRow(
+      { baseURL: GATEWAY_X_BASE_URL, apiKeyEnv: "K", models: [] },
+      profile,
+    );
+    expect(fallback?.displayName).toBe("Catalog Label");
+
+    const explicit = providerFromRow(
+      {
+        baseURL: GATEWAY_X_BASE_URL,
+        displayName: "Raw Label",
+        apiKeyEnv: "K",
+        models: [],
+      },
+      profile,
+    );
+    expect(explicit?.displayName).toBe("Raw Label");
+
+    const noLabel = providerFromRow(
+      {
+        baseURL: GATEWAY_X_BASE_URL,
+        apiKeyEnv: "K",
+        models: [],
+      },
+      {
+        provider: "gateway-x",
+        displayName: "gateway-x",
+        settingsNs: GATEWAY_X_NS,
+        settingsPath: [],
+      },
+    );
+    expect(noLabel?.displayName).toBe("gateway-x");
+
+    const missingLabel = providerFromRow(
+      { baseURL: GATEWAY_X_BASE_URL, apiKeyEnv: "K", models: [] },
+      {
+        provider: "gateway-x",
+        settingsNs: GATEWAY_X_NS,
+        settingsPath: [],
+      } as unknown as ProviderDefault,
+    );
+    expect(missingLabel?.displayName).toBe("gateway-x");
+  });
+
+  it("row 的 settingsNs 不在 describe 里时不投影，也不把空表报成 ready", () => {
+    const profile: ProviderDefault = {
+      provider: "gateway-x",
+      displayName: "gateway-x",
+      settingsNs: "missing-row",
+      settingsPath: [],
+    };
+    const gateway = makeGateway({ descriptors: [{ ns: "ui-theme", value: {} }] });
+    gateway.configurableProviders = () => [profile];
+    const read = readProviders(gateway, zh);
+    expect(read.providers).toStrictEqual([]);
+    expect(read.source.status).toBe(NAMESPACE_UNAVAILABLE);
+  });
+
+  it("两个 row 投影出同名 provider 时以后声明者为准（宿主 entry 顺序）", () => {
+    const first: ProviderDefault = {
+      provider: "duplicate",
+      displayName: "duplicate",
+      settingsNs: "llm-duplicate-a",
+      settingsPath: [],
+    };
+    const second: ProviderDefault = {
+      provider: "duplicate",
+      displayName: "duplicate",
+      settingsNs: "llm-duplicate-b",
+      settingsPath: [],
+    };
+    const gateway = makeGateway({
+      descriptors: [
+        {
+          ns: "llm-duplicate-a",
+          value: { baseURL: "https://a.example/v1", apiKeyEnv: "A_KEY", models: [{ id: "a" }] },
+        },
+        {
+          ns: "llm-duplicate-b",
+          value: { baseURL: "https://b.example/v1", apiKeyEnv: "B_KEY", models: [{ id: "b" }] },
+        },
+      ],
+    });
+    gateway.configurableProviders = () => [first, second];
+    const read = readProviders(gateway, zh);
+    expect(read.providers.filter((entry) => entry.name === "duplicate")).toHaveLength(1);
+    expect(read.providers[0]?.apiKeyEnv).toBe("B_KEY");
+  });
+
+  it("目录把同一 row section 列两次时只投影一次", () => {
+    // 目录是宿主可替换面，重复 settingsNs 不应让同一份 profile 画成两行；这里同时
+    // 覆盖 seenNs 的已见分支与 rowEffective 的去重。
+    const route: ProviderDefault = {
+      provider: "shared-row",
+      displayName: "Shared row",
+      settingsNs: "llm-shared-row",
+      settingsPath: [],
+      defaultBaseURL: ROW_BASE_URL,
+    };
+    const gateway = makeGateway({
+      descriptors: [
+        {
+          ns: "llm-shared-row",
+          value: { baseURL: ROW_BASE_URL, apiKeyEnv: "SHARED_KEY", models: [{ id: "m" }] },
+        },
+      ],
+    });
+    gateway.configurableProviders = () => [route, { ...route }];
+    const read = readProviders(gateway, zh);
+    expect(read.providers.filter((entry) => entry.name === "shared-row")).toHaveLength(1);
+  });
+
+  it("row 的 settingsNs 不在 describe 里时不遮蔽同名 pi-ai 字典项", () => {
+    // 目录里有 row、settings 侧却没有对应 section（宿主降级）时，不能仅凭目录把
+    // 字典里的同名 route 也跳过；否则状态会从「读旧值」变成 ready + 空清单。
+    const missingRow: ProviderDefault = {
+      provider: "openai",
+      displayName: "missing row",
+      settingsNs: "llm-missing-row",
+      settingsPath: [],
+    };
+    const gateway = makeGateway({
+      descriptors: [
+        {
+          ns: PI_AI_NAMESPACE,
+          value: {
+            providers: {
+              openai: {
+                baseURL: DICT_BASE_URL,
+                apiKeyEnv: "DICT_KEY",
+                models: [{ id: DICT_MODEL }],
+              },
+            },
+          },
+        },
+      ],
+    });
+    gateway.configurableProviders = () => [missingRow];
+    const read = readProviders(gateway, zh);
+    expect(read.source.status).toBe("ready");
+    expect(read.providers).toHaveLength(1);
+    expect(read.providers[0]).toMatchObject({ name: "openai", apiKeyEnv: "DICT_KEY" });
+  });
+
+  it("row 与 pi-ai 字典同名时以 row 为准，不能读回被覆盖的旧字典条目", () => {
+    const row: ProviderDefault = {
+      provider: "openai",
+      displayName: "OpenAI via row",
+      settingsNs: "llm-openai-row",
+      settingsPath: [],
+      defaultBaseURL: ROW_BASE_URL,
+    };
+    const gateway = makeGateway({
+      descriptors: [
+        {
+          ns: PI_AI_NAMESPACE,
+          value: {
+            providers: {
+              openai: {
+                baseURL: DICT_BASE_URL,
+                apiKeyEnv: "DICT_KEY",
+                models: [{ id: DICT_MODEL }],
+              },
+            },
+          },
+        },
+        {
+          ns: "llm-openai-row",
+          value: {
+            baseURL: ROW_BASE_URL,
+            apiKeyEnv: "ROW_KEY",
+            models: [{ id: "row-model" }],
+          },
+        },
+      ],
+    });
+    gateway.configurableProviders = () => [row];
+    const read = readProviders(gateway, zh);
+    expect(read.source.status).toBe("ready");
+    expect(read.providers).toHaveLength(1);
+    expect(read.providers[0]).toMatchObject({
+      name: "openai",
+      displayName: "OpenAI via row",
+      apiKeyEnv: "ROW_KEY",
+      baseURL: ROW_BASE_URL,
+      models: [{ id: "row-model", name: "row-model" }],
+    });
+  });
+
+  it("row 在字典之前时目录仍声明字典路径，读取仍走字典", () => {
+    const before: ProviderDefault = {
+      provider: "openai",
+      displayName: "OpenAI",
+      settingsNs: PI_AI_NAMESPACE,
+      settingsPath: ["providers", "openai"],
+      defaultBaseURL: DICT_BASE_URL,
+    };
+    const gateway = makeGateway({
+      descriptors: [
+        {
+          ns: PI_AI_NAMESPACE,
+          value: {
+            providers: {
+              openai: {
+                baseURL: DICT_BASE_URL,
+                apiKeyEnv: "DICT_KEY",
+                models: [{ id: DICT_MODEL }],
+              },
+            },
+          },
+        },
+      ],
+    });
+    gateway.configurableProviders = () => [before];
+    const read = readProviders(gateway, zh);
+    expect(read.providers).toHaveLength(1);
+    expect(read.providers[0]?.apiKeyEnv).toBe("DICT_KEY");
+  });
+
+  it("pi-ai 适配器行改名后由目录 settingsNs 反推，不因硬编码命名空间丢字典", () => {
+    const renamedNs = "llm-pi-ai-renamed";
+    const profile: ProviderDefault = {
+      provider: "openai",
+      displayName: "OpenAI",
+      settingsNs: renamedNs,
+      settingsPath: ["providers", "openai"],
+      defaultBaseURL: "https://renamed.example/v1",
+    };
+    const gateway = makeGateway({
+      descriptors: [
+        {
+          ns: renamedNs,
+          value: {
+            providers: {
+              openai: {
+                apiKeyEnv: "RENAMED_KEY",
+                models: [{ id: "renamed-model" }],
+              },
+            },
+          },
+        },
+      ],
+    });
+    gateway.configurableProviders = () => [profile];
+    const read = readProviders(gateway, zh);
+    expect(read.source.status).toBe("ready");
+    expect(read.providers).toHaveLength(1);
+    expect(read.providers[0]).toMatchObject({
+      name: "openai",
+      apiKeyEnv: "RENAMED_KEY",
+      baseURL: "https://renamed.example/v1",
+    });
+  });
+
+  it("pi-ai 的 providers 表是合法空对象时按 ready 空清单返回，不误报命名空间缺席", () => {
+    const gateway = makeGateway({
+      descriptors: [{ ns: PI_AI_NAMESPACE, value: { providers: {} } }],
+    });
+    const read = readProviders(gateway, zh);
+    expect(read.providers).toStrictEqual([]);
+    expect(read.source.status).toBe("ready");
   });
 
   it("单 section 的 DeepSeek profile（settingsPath 为空）投影成一个 provider", () => {
@@ -2068,8 +2402,6 @@ describe("parseApiKeyCmd", () => {
 /** 造一条 llm-pi-ai 形态的 provider 原始条目（这组用例只关心 api → protocol）。 */
 const RAW_BASE_URL = "https://x.invalid/v1";
 const RAW_API_KEY_ENV = "RAW_API_KEY";
-const ANTHROPIC_MESSAGES = "anthropic-messages";
-
 function providerRaw(api: unknown): Record<string, unknown> {
   return { baseURL: RAW_BASE_URL, apiKeyEnv: RAW_API_KEY_ENV, api };
 }

@@ -16,8 +16,9 @@
 //   4. 注册 systemPrompt 路由段（order 1555，紧邻 zg 1550 之后；不与 lesson-loop 1560 撞车）。
 //
 // provider 与 key 的来源（全部走宿主官方通道，见 createGateway）：
-//   - 清单：ctx.settings.describe() 里 llm-pi-ai 那条的 value.providers。本包不读宿主
-//     的私有配置文件，也不假设私有键路径。
+//   - 清单：ctx.settings.describe() 里 `llm-pi-ai` 那条的 value.providers，
+//     加上单 section 的 `llm-deepseek-api-key`（目录里可能改名，按目录识别）。
+//     本包不读宿主的私有配置文件，也不假设私有键路径。
 //   - key：ctx.credentials 的 describe(ref)/resolve(ref)。本包不再读 .credentials.yaml。
 //   - 两个服务都可能缺席（非 web profile、没装配 base bundle）→ 读取那侧返回能读懂的降级
 //     原因，卡片显示「为什么不可用」；任何一条都不许在会话热路径抛穿。
@@ -39,7 +40,7 @@
 //     前台另把 exec.signal 交下去（调用被中止即停进程）；后台**不接**那个信号，
 //     否则一次程序执行结束就会停掉后台评审（见 startBackground 的生命周期注释）。
 //
-// 运行方式：dsh 的 cordis Loader 直接 import 本 .ts（Node ≥22.18 类型剥离）。
+// 运行方式：dsh 的 cordis Loader 直接 import 本 .ts（靠 Node 的类型剥离）。
 // 运行时值导入只有 @deepseek-ai/schemastery（Config schema：`.volatile()` 与
 // volatile 字段的引用化只在这个宿主 fork 里有实现，公共 schemastery@3.18 没有，
 // 用它的产物，设置卡写得进、读不到）、@deepseek-ai/dsh-credentials（在
@@ -69,8 +70,8 @@ import { TypertRemoteService } from "@deepseek-ai/dsh-typert-protocol";
 // 改动，typecheck 立刻报错，而不是运行时静默读不到 provider。
 import type { SettingsDescriptor, SettingsForms } from "@deepseek-ai/dsh-settings";
 // 值导入：`isCredentialRefName` / `credentialRef` 是凭据包自己交出的**官方**校验函数与
-// 类型品牌构造函数（installed lib/index.js:13 `REF_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/`、
-// :21-36），本包原先自己抄了同一条正则当 ref 语法——多抄一条规则就多一处会跟着宿主变化的
+// 类型品牌构造函数（installed lib/index.js 的 `REF_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/`、
+// 同文件），本包原先自己抄了同一条正则当 ref 语法——多抄一条规则就多一处会跟着宿主变化的
 // 判断。两者都是纯字符串函数；官方的 branded type 没有 type-only 的构造方式，所以落
 // `peerDependencies`（值导入必须由宿主在场提供，而 profile 不装 peer，所以不产生第二份；
 // `dependencies` 是禁区，理由见 `test/publish-manifest.test.ts`）、产物留裸说明符
@@ -115,18 +116,26 @@ import type {
 } from "@deepseek-ai/dsh-jobs";
 // 进程落定 → 作业结局的映射，以及收子进程的 killProc 都取 shared 那一份（规则来自宿主的 bash 工具；
 // killProc 吞掉的那条异常为什么承重，看 startBackground 里 cancel 那一分支的注释）。
-import { jobOutcomeOf, killProc } from "@jayyuen66/dsh-plugin-shared/lib/job-outcome";
-import type { SystemPrompt } from "@deepseek-ai/dsh-system-prompt";
-// host 侧文案语言跟官方 locale 插件的偏好同源：读它拥有的 settings 命名空间（未注册即中文）。
 import {
+  jobOutcomeOf,
+  killProc,
   LOCALE_SETTINGS_NAMESPACE,
   messagesFor,
   resolveLocalePreference,
-} from "@jayyuen66/dsh-plugin-shared/lib/locale";
+  truncateEnd,
+  hasMethods,
+  isRecord,
+  sessionWorkingDirectory as sharedSessionWorkingDirectory,
+  errorText,
+  claimInstance,
+  markRemote,
+  type InstanceLockContext,
+} from "@jayyuen66/dsh-plugin-shared/tool";
+import type { SystemPrompt } from "@deepseek-ai/dsh-system-prompt";
+// host 侧文案语言跟官方 locale 插件的偏好同源：读它拥有的 settings 命名空间（未注册即中文）。
 // 代理对安全的定长截断（截去前半已交官方 output-retention，截去后半仍在本仓；
 // 语义与官方件的实测差异见 shared/lib/text.ts 头注释）：
 // 进会话日志的自制切点一律走这里，裸 slice 会在切点留下孤立高/低代理。
-import { truncateEnd } from "@jayyuen66/dsh-plugin-shared/lib/text";
 import { MESSAGES, format } from "./lib/messages.ts";
 import { foregroundSummaryOf, RAW_ECHO_LIMIT } from "./lib/foreground-summary.ts";
 import { completeOutputText, echoRaw, failureDetail, readOutFile } from "./lib/output-file.ts";
@@ -220,13 +229,8 @@ import { defaultCredScriptPath } from "./lib/config-store.ts";
 import type { DshConfigGateway, ProviderDescriptor } from "./lib/provider-source.ts";
 import type { ProviderDefault } from "./lib/provider-projection.ts";
 import type { OcrPaths } from "./lib/config-store.ts";
-import { hasMethods, isRecord } from "@jayyuen66/dsh-plugin-shared/lib/record";
-import { errorText } from "@jayyuen66/dsh-plugin-shared/lib/errors";
 // 双路径装载的自保：market 热挂子树与 bundle 层会各跑一次 apply，注册面在第二遍撞名即抛。
 // 本模块已收进 shared，各插件仓不再各留一份副本；判据与取舍见它的头注释。
-import { claimInstance } from "@jayyuen66/dsh-plugin-shared/lib/instance-lock";
-import { markRemote } from "@jayyuen66/dsh-plugin-shared/lib/remote-marker";
-import type { InstanceLockContext } from "@jayyuen66/dsh-plugin-shared/lib/instance-lock";
 
 // 官方给生产者的 kind 扩展点（installed dsh-jobs/lib/types/view.d.ts 的 JobKindMap，
 // dsh-tool-pwsh / dsh-tool-workflow 同款写法）：kind 既是命名空间也是 id 前缀。
@@ -257,14 +261,13 @@ const LLM_TEST_TIMEOUT_MS = 90_000;
  *  人按下「检测」时跑，不进任何热路径，因此不做成设置项。 */
 const VERSION_PROBE_TIMEOUT_MS = 15_000;
 /**
- * 工具级墙钟预算的默认值（rc.2 的 `ToolDefinition.timeoutMs`，由宿主
+ * 工具级墙钟预算的默认值（alpha.3 的 `ToolDefinition.timeoutMs`，由宿主
  * `@deepseek-ai/dsh-tool-call-timeout-policy` 兑现）。
  *
  * **为什么它必须是一个独立声明的部署值，而不能从 `foregroundWaitMinutes` 算出来**：
  * `foregroundWaitMinutes` 是 **volatile**（卡片上运行期可改），本包每趟执行都现读它；
  * 而工具级这一枚由宿主在 `tools.register` 时校验并**存成静态数字**，之后每次
- * execute 只读那一份、绝不重算（`dsh-tools/lib/index.js` 的 `register()` +
- * `dsh-tool-call-timeout-policy/lib/index.js` 的 `ctx.tools.get(...)?.timeoutMs`）。
+ * execute 只读 `exec.definition?.timeoutMs` 那一份、绝不重算。
  * 若让它跟着 volatile 改动，卡片上把等待上限调大、工具级上限却停在旧值，两层就各说一套。
  *
  * **它是兜底天花，不是 OCR 的预算**——这一条决定了默认值该有多大。正常时长由
@@ -540,7 +543,7 @@ function reclaimAllJobs(jobs: JobsService, reason: string, ledger: JobLedger): v
 }
 
 /** ctx.tools 的方法子集投影。官方 `ToolRuntime` 是带私有字段的 `Service` **类**（installed
- *  `@deepseek-ai/dsh-tools/lib/types/index.d.ts:512`，`Context.tools: ToolRuntime` 的增强在
+ *  `@deepseek-ai/dsh-tools/lib/types/index.d.ts`，`Context.tools: ToolRuntime` 的增强在
  *  同文件里那个抽象声明），结构的测试替身不可能满足它（TS 对类按名义比较），所以和上面 `ShellService`、
  *  下面 `SystemPromptService` 用同一种做法：只 `Pick` 本包要调的那一个方法，不再复述它的签名。
  *  载荷与 disposer 从此全部由官方成员交出（dsh-tools 同文件的 ToolDefinition 声明
@@ -557,14 +560,14 @@ export type ToolsService = Pick<ToolRuntime, "register">;
 export type SystemPromptService = Pick<SystemPrompt, "section">;
 
 /**
- * 官方 `SettingsForms`（installed `@deepseek-ai/dsh-settings/lib/types/index.d.ts:62`，
+ * 官方 `SettingsForms`（installed `@deepseek-ai/dsh-settings/lib/types/index.d.ts`，
  * `Service` 子类 + private `ownerContext/revisions/closed/scheduled/presentations`
  * → 名义比较）的方法子集投影。命名空间由宿主按导出的 `Config` 隐式投影，插件侧不调
  * `settings.register`，所以本包只用两位：`configure`（登记本页的页面策略）与
  * `describe`（跨命名空间读）。
  * 旧镜像有两处自己裁定：`owner?: unknown`（把官方 `owner?: Fiber` 放宽，好让
  * `HostCtx.fiber: unknown` 能塞进来）与 `describe: () => SettingsDescriptor[]`（丢了官方
- * 那个可选的 `SettingsDescribeOptions` 入参，installed :96）。现在两处都归官方。
+ * 那个可选的 `SettingsDescribeOptions` 入参）。现在两处都归官方。
  */
 export type SettingsFormsService = Pick<SettingsForms, "configure" | "describe">;
 
@@ -578,13 +581,13 @@ export interface InjectedCtx {
 }
 
 /**
- * 官方凭据服务（installed `@deepseek-ai/dsh-credentials/lib/types/index.d.ts:99` 的
+ * 官方凭据服务（installed `@deepseek-ai/dsh-credentials/lib/types/index.d.ts` 的
  * `Context.credentials: CredentialProvider`）的方法子集投影：本包只 `describe`（探一眼
  * 记录种类）与 `resolve`（取值）。返回值 `CredentialInfo` / `ResolvedCredential` 原本
  * 就已绑官方，两位**方法签名**改由官方成员交出，不再本地裁定入参与可选性。
  * 官方签名收的是带 `brand` 标记的 CredentialRef；credentialRef() 只做「语法校验 + 编译期 brand」，
  * 运行时值就是字符串（credentials-local 的 resolve/describe 直接拿它当 Map 键，
- * index.ts:617-639），所以本包按 string 收参并在调用前用官方语法自行校验，换掉一次值导入
+ * index.ts），所以本包按 string 收参并在调用前用官方语法自行校验，换掉一次值导入
  * （见文件头：cordis、dsh-settings、dsh-tools 这些服务仍一律 type-only，值导入的只有宿主
  * fork 的 schemastery 与凭据包的两枚 branded-string 语法件）。
  */
@@ -596,9 +599,9 @@ export type ToolRunSessionHeader = ToolRunSession["header"];
 
 /**
  * `agent` 的**走线投影**：三级成员名全部 `Pick`/`Omit` 自官方声明
- * （`dsh-tools/lib/types/index.d.ts:229` `readonly agent?: Agent`、
- * `dsh-agent/lib/types/runtime-types.d.ts:143` `readonly session: Session`、
- * `dsh-session/lib/types/index.d.ts:119` `readonly header: SessionHeader`），
+ * （`dsh-tools/lib/types/index.d.ts` `readonly agent?: Agent`、
+ * `dsh-agent/lib/types/runtime-types.d.ts` `readonly session: Session`、
+ * `dsh-session/lib/types/index.d.ts` `readonly header: SessionHeader`），
  * 只有**可空性**按运行时事实放宽：递给工具的那位是跨进程装配出来的对象，
  * 官方必填的 `session`、`header` 实测可能缺席（test/host.test.ts 钉住了这些判不合格就
  * 路径）。上游改名照样红在编译期，而 `sessionHeaderCwd` 的逐层 `?.` 从此是真守卫。
@@ -632,35 +635,11 @@ function ownerOf(host: HostCtx, exec: ToolExec): SessionIdFace | undefined {
   return owner;
 }
 
-/** 官方工作目录服务的最小读取形状（`WorkingDirectoryService.get(session)` 同步、无 fs I/O）。 */
-interface WorkingDirectoryFace {
-  get?: (session: unknown) => unknown;
-}
-
-function isWorkingDirectory(value: unknown): value is WorkingDirectoryFace {
-  if (!isRecord(value)) {
-    return false;
-  }
-  return value["get"] === undefined || typeof value["get"] === "function";
-}
-
-/** 当前会话工作区（repo 缺省回退源）：活目录优先（`ctx.workingDirectory.get(session)`），
- *  服务缺席或给不出非空串时回落 `header.cwd`（创建期快照）。下面的逐层 `?.` 和 `typeof`
- *  复核是跨进程数据交换的运行时闸：宿主只装配了一半递来的 agent 可能是 `null`、也可能没有
- *  `session`/`header`（test/host.test.ts 钉住了这两条 fail-closed 路径），值一律经
- *  `unknown` 读，绝不只信声明。 */
+/** 当前会话工作区（repo 缺省回退源）：活目录优先，服务缺席或给不出非空串时回落 `header.cwd`。
+ *  逐层 `?.` 与 shared 的同一份实现一起保留：宿主只装配了一半递来的 agent 可能是 `null`、
+ *  也可能没有 `session`/`header`（test/host.test.ts 钉住了这两条 fail-closed 路径）。 */
 function sessionWorkingDirectory(exec: ToolExec): string | undefined {
-  const session = exec.agent?.session;
-  // oxlint-disable-next-line typescript/no-unnecessary-condition -- 官方类型说 ctx 非空，但测试替身与旧宿主可能给出没有 ctx 的 agent；这一跳是防御式读，缺 ctx 时按服务缺席处理
-  const service: unknown = exec.agent?.ctx?.get("workingDirectory");
-  if (session !== undefined && isWorkingDirectory(service)) {
-    const live: unknown = service.get?.(session);
-    if (typeof live === "string" && live.length > 0) {
-      return live;
-    }
-  }
-  const raw: unknown = session?.header?.cwd;
-  return typeof raw === "string" && raw.length > 0 ? raw : undefined;
+  return sharedSessionWorkingDirectory(exec.agent);
 }
 
 export interface HostCtx {
@@ -673,11 +652,11 @@ export interface HostCtx {
   fiber: Fiber;
   /** 隐式注册后本包不再持有 scope，只经子上下文挂页面策略（宿主 client-locale 同款）。 */
   inject: (deps: readonly string[], callback: (child: InjectedCtx) => void) => unknown;
-  /** 读取服务的类型取官方 `Context["get"]`（installed `@deepseek-ai/cordis/lib/types/reflect.d.ts:14`
+  /** 读取服务的类型取官方 `Context["get"]`（installed `@deepseek-ai/cordis/lib/types/reflect.d.ts`
    *  `get<K extends string & keyof this>(name: K, strict?: boolean): undefined | this[K]`），
    *  本地不再重述一枚 `get`。本包读的 `settings` / `credentials` 两个名字**都**是官方声明进
-   *  `Context` 的成员（`@deepseek-ai/dsh-settings/lib/types/index.d.ts:24-29`、
-   *  `@deepseek-ai/dsh-credentials/lib/types/index.d.ts:98-102`），故走泛型那一条重载拿到
+   *  `Context` 的成员（`@deepseek-ai/dsh-settings/lib/types/index.d.ts`、
+   *  `@deepseek-ai/dsh-credentials/lib/types/index.d.ts`），故走泛型那一条重载拿到
    *  `undefined | 官方服务类`，**不走**那条 `get(name: string): any` 的兜底（cordis 的 reflect.d.ts 里 Context 增强的 get）。
    *  旧镜像尾分支 `(name: string): unknown` 是「还会读别的名字」的占位，实际没有——删它不减防御，
    *  少的是一个人人都能塞名字的自由入口。
@@ -927,7 +906,7 @@ interface BackgroundJob {
  * 进程的两条流作为注册表 pull source（与宿主 bash 工具的 processSources 同一形状）。
  * 交给注册表按它自己的节奏泵 ⇒ 没人来看时输出也照样进环；dsh-shell 的 `observed` 是
  * **非消费**的按偏移读，与 `readOutput()` 的游标互不争夺（installed
- * dsh-shell/lib/types/types.d.ts:196-203）。
+ * dsh-shell/lib/types/types.d.ts）。
  *
  * 外面再兜一道：官方泵对"源抛错"的答法是**此后不再排这一路**（实测——作业照样落定，
  * 但后续增量一条都不进环，环上一个标记也没有）。所以这里把抛错翻译成"游标原地不动 +
@@ -1316,7 +1295,7 @@ function define(host: HostCtx, config: Config, spec: ToolSpec): void {
     output: {
       schema,
       // 不写形参标注：官方 `ToolOutputDefinition.render(args: unknown, value: JsonValue)`
-      // 直接交出（installed dsh-tools/lib/types/index.d.ts:110）。原先把 value 抄成
+      // 直接交出（installed dsh-tools/lib/types/index.d.ts）。原先把 value 抄成
       // `unknown` 是放宽——JsonValue 才是宿主承诺的形状。render 只做 model-facing
       // 展示：canonical value 本身 pretty-print 成文本块（execute 已直返结构化对象，
       // 这里 stringify 的就是唯一一层 JSON）。
@@ -3072,7 +3051,7 @@ export function apply(ctx: Context, config: Config, probe: OcrAvailabilityProbe)
           return;
         }
         // 事件处理器里不许抛：注册表被重载/关掉时 kill 会对陌生 id 抛
-        // （installed dsh-jobs-local/lib/index.js:554-558 的 expect）。会话都已结束，
+        // （installed dsh-jobs-local/lib/index.js 的 expect）。会话都已结束，
         // 这里再炸一次宿主没有任何补救价值。
         try {
           reclaimSessionJobs(jobs, localeMessages(ctx).jobReasonSessionStopped, owner, jobLedger);

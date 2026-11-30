@@ -34,8 +34,7 @@
 // 排序位置和计数聚合都在 lib/severity.ts（摘要的排序和聚合共用那一处规则）。
 import { format } from "./messages.ts";
 import type { OcrReviewMessages } from "./messages.ts";
-import { isRecord } from "@jayyuen66/dsh-plugin-shared/lib/record";
-import { truncateEnd } from "@jayyuen66/dsh-plugin-shared/lib/text";
+import { arrayOf, isRecord, truncateEnd, asDisplayText } from "@jayyuen66/dsh-plugin-shared/tool";
 import { aggregateComments, severityRank } from "./severity.ts";
 import type { CommentAggregation } from "./severity.ts";
 
@@ -236,17 +235,6 @@ export interface ParsedReview {
   droppedComments: number;
 }
 
-/** 未知 JSON 值 → 安全字符串（非字符串/缺省给 ''）。 */
-function str(value: unknown): string {
-  if (typeof value === "string") {
-    return value;
-  }
-  if (typeof value === "number" || typeof value === "boolean") {
-    return String(value);
-  }
-  return "";
-}
-
 /**
  * 行号与增删统计的有效域：有限、非负、整数。
  *
@@ -315,8 +303,8 @@ function llmOf(raw: unknown): LlmIdentity | null {
   if (!isRecord(raw)) {
     return null;
   }
-  const provider = str(raw["provider"]).trim();
-  const model = str(raw["model"]).trim();
+  const provider = asDisplayText(raw["provider"]).trim();
+  const model = asDisplayText(raw["model"]).trim();
   if (provider === "" && model === "") {
     return null;
   }
@@ -345,11 +333,11 @@ function resumeOf(raw: unknown): ResumeView | null {
     return null;
   }
   const view: ResumeView = {
-    resumedFrom: str(raw["resumed_from"]),
+    resumedFrom: asDisplayText(raw["resumed_from"]),
     reusedFiles: num(raw["reused_files"]),
     rerunFiles: num(raw["rerun_files"]),
-    previousModel: str(raw["previous_model"]),
-    currentModel: str(raw["current_model"]),
+    previousModel: asDisplayText(raw["previous_model"]),
+    currentModel: asDisplayText(raw["current_model"]),
   };
   const empty =
     view.resumedFrom === "" &&
@@ -418,9 +406,9 @@ function toolCallsOf(
   const rendered = rows
     .filter((row): row is Record<string, unknown> => isRecord(row))
     .map((row) => {
-      const key = str(row["file_path"]);
-      const tool = str(row["tool_name"]);
-      const error = str(row["error"]);
+      const key = asDisplayText(row["file_path"]);
+      const tool = asDisplayText(row["tool_name"]);
+      const error = asDisplayText(row["error"]);
       return `${tool || messages.statusNone}${key === "" ? "" : ` @ ${key}`}: ${error}`;
     });
   return {
@@ -475,9 +463,9 @@ function coverageOf(
   const rendered = failedRows
     .filter((item): item is Record<string, unknown> => isRecord(item))
     .map((item) => {
-      const path = str(item["path"]);
-      const classification = str(item["classification"]);
-      const reason = str(item["reason"]);
+      const path = asDisplayText(item["path"]);
+      const classification = asDisplayText(item["classification"]);
+      const reason = asDisplayText(item["reason"]);
       return `${path || messages.statusNone}${classification === "" ? "" : ` [${classification}]`}${
         reason === "" ? "" : ` ${reason}`
       }`;
@@ -510,10 +498,10 @@ function warningLineOf(warn: unknown, messages: OcrReviewMessages): string {
   if (!isRecord(warn)) {
     return messages.warningUnreadable;
   }
-  const head = [str(warn["file"]), str(warn["message"])]
+  const head = [asDisplayText(warn["file"]), asDisplayText(warn["message"])]
     .filter(Boolean)
     .join(messages.warningSeparator);
-  const type = str(warn["type"]);
+  const type = asDisplayText(warn["type"]);
   const line = [head, type === "" ? "" : `[${type}]`].filter(Boolean).join(" ");
   return line === "" ? messages.warningUnreadable : line;
 }
@@ -522,19 +510,19 @@ function commentOf(raw: unknown): OcrComment | null {
   if (!isRecord(raw)) {
     return null;
   }
-  const content = str(raw["content"]);
+  const content = asDisplayText(raw["content"]);
   if (content.length === 0) {
     return null;
   }
   return {
-    path: str(raw["path"]),
+    path: asDisplayText(raw["path"]),
     content,
     startLine: num(raw["start_line"]),
     endLine: num(raw["end_line"]),
-    category: str(raw["category"]),
-    severity: (str(raw["severity"]) || "medium").toLowerCase(),
-    existingCode: str(raw["existing_code"]),
-    suggestionCode: str(raw["suggestion_code"]),
+    category: asDisplayText(raw["category"]),
+    severity: (asDisplayText(raw["severity"]) || "medium").toLowerCase(),
+    existingCode: asDisplayText(raw["existing_code"]),
+    suggestionCode: asDisplayText(raw["suggestion_code"]),
   };
 }
 
@@ -592,7 +580,7 @@ function warningLinesOf(
   const lines: string[] = [];
   let limitReached = false;
   for (const warn of warningsRaw) {
-    limitReached ||= isRecord(warn) && LIMIT_WARNING_TYPES.has(str(warn["type"]));
+    limitReached ||= isRecord(warn) && LIMIT_WARNING_TYPES.has(asDisplayText(warn["type"]));
     if (lines.length < DIAGNOSTIC_DETAIL_LIMIT) {
       lines.push(warningLineOf(warn, messages));
     }
@@ -660,12 +648,12 @@ function metaValue(meta: Record<string, unknown> | undefined, key: string): unkn
 }
 
 function metaArray(meta: Record<string, unknown> | undefined, key: string): unknown[] {
-  const value = metaValue(meta, key);
-  return Array.isArray(value) ? value : [];
+  // shared 的 arrayOf 给只读视图；这里要可变形给下游的 warningLinesOf（它只读，但签名是 unknown[]）。
+  return [...arrayOf(metaValue(meta, key))];
 }
 
 function metaText(meta: Record<string, unknown> | undefined, key: string): string {
-  return str(metaValue(meta, key));
+  return asDisplayText(metaValue(meta, key));
 }
 
 function metaCount(usage: Record<string, unknown> | undefined, key: string): number {
@@ -689,9 +677,9 @@ function analysisToolFailuresOf(raw: unknown, messages: OcrReviewMessages): Tool
   const rendered = raw
     .filter((entry): entry is Record<string, unknown> => isRecord(entry))
     .map((entry) => {
-      const tool = str(entry["tool_name"]);
-      const file = str(entry["file_path"]);
-      const error = str(entry["error"]);
+      const tool = asDisplayText(entry["tool_name"]);
+      const file = asDisplayText(entry["file_path"]);
+      const error = asDisplayText(entry["error"]);
       return `${tool || messages.statusNone}${file === "" ? "" : ` @ ${file}`}: ${error}`;
     });
   return {
@@ -708,7 +696,7 @@ function analysisViewOf(
   const usageRaw = metaValue(meta, "usage");
   const usage = isRecord(usageRaw) ? usageRaw : undefined;
   const errors = metaArray(meta, "errors")
-    .map((entry) => str(entry).trim())
+    .map((entry) => asDisplayText(entry).trim())
     .filter((entry) => entry !== "");
   const truncated = markdown.length > ANALYSIS_MARKDOWN_LIMIT;
   return {
@@ -742,7 +730,7 @@ function analysisOf(
 ): AnalysisView | null {
   const metaRaw = root["analysis_meta"];
   const meta = isRecord(metaRaw) ? metaRaw : undefined;
-  const markdown = str(root["analysis"]);
+  const markdown = asDisplayText(root["analysis"]);
   return meta === undefined && markdown === "" ? null : analysisViewOf(meta, markdown, messages);
 }
 
@@ -763,7 +751,7 @@ export function parseReviewOutput(text: string, messages: OcrReviewMessages): Pa
     return reviewFailure(
       "invalid",
       format(messages.ocrStatusInvalid, {
-        status: str(rawStatus) || messages.statusNone,
+        status: asDisplayText(rawStatus) || messages.statusNone,
         expected: REVIEW_STATUSES.join("/"),
       }),
     );
@@ -786,11 +774,11 @@ export function parseReviewOutput(text: string, messages: OcrReviewMessages): Pa
   const skipped = status === "skipped";
   // 见 REVIEW_STATUSES 上方：`failed` 要被认出来（失败明细靠它），但不能算成功。
   const ok = status !== "failed";
-  const message = str(root["message"]) || (ok ? "" : messages.ocrStatusFailed);
+  const message = asDisplayText(root["message"]) || (ok ? "" : messages.ocrStatusFailed);
   const sumRaw = root["summary"];
   const sum = isRecord(sumRaw) ? sumRaw : undefined;
   const diagnostics = diagnosticsOf(root, messages);
-  const rawProjectSummary = str(root["project_summary"]);
+  const rawProjectSummary = asDisplayText(root["project_summary"]);
   const projectSummaryTruncated = rawProjectSummary.length > PROJECT_SUMMARY_LIMIT;
   return {
     ok,
@@ -806,7 +794,7 @@ export function parseReviewOutput(text: string, messages: OcrReviewMessages): Pa
           outputTokens: num(sum["output_tokens"]),
           cacheReadTokens: num(sum["cache_read_tokens"]),
           cacheWriteTokens: num(sum["cache_write_tokens"]),
-          elapsed: str(sum["elapsed"]),
+          elapsed: asDisplayText(sum["elapsed"]),
         }
       : null,
     analysis: analysisOf(root, messages),
@@ -819,12 +807,12 @@ export function parseReviewOutput(text: string, messages: OcrReviewMessages): Pa
     resume: resumeOf(root["resume"]),
     groupCount: Array.isArray(root["groups"]) ? root["groups"].length : 0,
     retry: retryOf(root["retry_report"]),
-    traceId: str(root["trace_id"]) || null,
+    traceId: asDisplayText(root["trace_id"]) || null,
     comments,
     warnings: diagnostics.warnings,
     toolCalls: diagnostics.toolCalls,
     coverage: diagnostics.coverage,
-    sessionId: str(root["session_id"]),
+    sessionId: asDisplayText(root["session_id"]),
     droppedComments,
   };
 }
@@ -1030,13 +1018,13 @@ function toDelegateFiles(raw: unknown[]): DelegateFile[] | null {
       if (!isRecord(entry)) {
         return null;
       }
-      const entryPath = str(entry["path"]);
+      const entryPath = asDisplayText(entry["path"]);
       if (entryPath === "") {
         return null;
       }
       return {
         path: entryPath,
-        status: str(entry["status"]),
+        status: asDisplayText(entry["status"]),
         insertions: num(entry["insertions"]),
         deletions: num(entry["deletions"]),
       };
@@ -1049,7 +1037,7 @@ function toDelegateFiles(raw: unknown[]): DelegateFile[] | null {
  *
  *  理由的键名以 CLI 侧 `delegatePreviewFileJSON` 为准，那是 `exclude_reason`
  *  （`delegate_cmd.go` 的 `ExcludeReason string \`json:"exclude_reason,omitempty"\``）。
- *  读 `reason` 是照自己脑补的形状写的：真回执里那个键不存在，`str()` 把缺失读成空串，
+ *  读 `reason` 是照自己脑补的形状写的：真回执里那个键不存在，`asDisplayText()` 把缺失读成空串，
  *  于是「被排除文件及原因」永远只有文件没有原因——schema 与工具描述都在承诺后者。
  *  `reason` 作回退保留：形如 `{"reason":…}` 的旧形态/别家产物仍读得出来。 */
 function toExcludedFiles(raw: unknown[]): { path: string; reason: string }[] | null {
@@ -1058,11 +1046,11 @@ function toExcludedFiles(raw: unknown[]): { path: string; reason: string }[] | n
       if (!isRecord(entry)) {
         return null;
       }
-      const entryPath = str(entry["path"]);
+      const entryPath = asDisplayText(entry["path"]);
       if (entryPath === "") {
         return null;
       }
-      const reason = str(entry["exclude_reason"]) || str(entry["reason"]);
+      const reason = asDisplayText(entry["exclude_reason"]) || asDisplayText(entry["reason"]);
       return { path: entryPath, reason };
     })
     .filter((fileEntry): fileEntry is { path: string; reason: string } => fileEntry !== null);
@@ -1106,12 +1094,12 @@ export function parseDelegatePreview(text: string): ParsedDelegatePreview {
   }
   return {
     ok: true,
-    mode: str(root["mode"]),
-    repository: str(root["repository"]),
+    mode: asDisplayText(root["mode"]),
+    repository: asDisplayText(root["repository"]),
     totalFiles: num(root["total_files"]) || num(root["reviewable_count"]),
     reviewable,
     excluded,
-    mergeBase: str(root["merge_base"]),
+    mergeBase: asDisplayText(root["merge_base"]),
   };
 }
 
@@ -1167,14 +1155,14 @@ export function parseDelegateRules(text: string): { ok: boolean; groups: RuleGro
   const groups: RuleGroup[] = groupsWithFiles
     .map((groupRaw) => ({
       groupId: num(groupRaw["group_id"]),
-      source: str(groupRaw["source"]),
-      pattern: str(groupRaw["pattern"]),
-      // 只收非空字符串项：str() 会把数字/对象变成 "1" / "[object Object]" 这类凭空
+      source: asDisplayText(groupRaw["source"]),
+      pattern: asDisplayText(groupRaw["pattern"]),
+      // 只收非空字符串项：asDisplayText() 会把数字/对象变成 "1" / "[object Object]" 这类凭空
       // 造出来的文件名，模型拿着它去定位只会扑空。
       files: groupRaw.files
         .filter((file): file is string => typeof file === "string" && file.trim() !== "")
         .map((file) => file.trim()),
-      rule: str(groupRaw["rule"]),
+      rule: asDisplayText(groupRaw["rule"]),
     }))
     // files 为空的组传达不了任何文件路径，留着它等于给模型一条无处可用的规则。
     .filter((group) => group.files.length > 0);
@@ -1215,17 +1203,17 @@ function previewFileOf(raw: unknown): PreviewFile | null {
   if (!isRecord(raw)) {
     return null;
   }
-  const filePath = str(raw["path"]);
+  const filePath = asDisplayText(raw["path"]);
   if (filePath === "") {
     return null;
   }
   return {
     path: filePath,
-    status: str(raw["status"]),
+    status: asDisplayText(raw["status"]),
     insertions: num(raw["insertions"]),
     deletions: num(raw["deletions"]),
     willReview: raw["will_review"] === true,
-    excludeReason: str(raw["exclude_reason"]),
+    excludeReason: asDisplayText(raw["exclude_reason"]),
   };
 }
 
@@ -1309,9 +1297,9 @@ export interface CompareView {
 
 function compareSideOf(raw: unknown): CompareSide {
   return {
-    sessionId: isRecord(raw) ? str(raw["session_id"]) : "",
-    reviewMode: isRecord(raw) ? str(raw["review_mode"]) : "",
-    range: isRecord(raw) ? str(raw["range"]) : "",
+    sessionId: isRecord(raw) ? asDisplayText(raw["session_id"]) : "",
+    reviewMode: isRecord(raw) ? asDisplayText(raw["review_mode"]) : "",
+    range: isRecord(raw) ? asDisplayText(raw["range"]) : "",
   };
 }
 

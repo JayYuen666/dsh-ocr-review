@@ -1,0 +1,190 @@
+<svg xmlns="http://www.w3.org/2000/svg"
+     width="1180" height="720" viewBox="0 0 1180 720"
+     xml:lang="zh-CN" role="img"
+     aria-labelledby="title desc"
+     overflow="hidden"
+     font-family="Inter, system-ui, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif">
+  <title id="title">DSH 插件 · 评审桥 — 一座桥，连接宿主与 ocr CLI</title>
+  <desc id="desc">
+    dsh 宿主通过七个工具调用外部 ocr CLI：ocr_review、ocr_scan、delegate_preview、
+    delegate_rule、ocr_session、rules_check 和 ocr_llm。设置卡和后台作业留在宿主。
+    插件从 PATH 发现 CLI，核对 1.14.x 版本后调用；不安装、不升级、不包装 CLI，也不捆绑 ocr 代码。
+  </desc>
+
+  <defs>
+    <linearGradient id="dsh-rb-bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0c1018"/>
+      <stop offset="100%" stop-color="#090c13"/>
+    </linearGradient>
+    <linearGradient id="dsh-rb-accent" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#8db7ff"/>
+      <stop offset="100%" stop-color="#b69aff"/>
+    </linearGradient>
+    <radialGradient id="dsh-rb-blue">
+      <stop offset="0%" stop-color="#7aaaff" stop-opacity=".22"/>
+      <stop offset="100%" stop-color="#7aaaff" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="dsh-rb-purple">
+      <stop offset="0%" stop-color="#9370f0" stop-opacity=".14"/>
+      <stop offset="100%" stop-color="#9370f0" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="dsh-rb-grid" width="34" height="34" patternUnits="userSpaceOnUse">
+      <path d="M.5 34V.5H34" fill="none"
+            stroke="#ffffff" stroke-opacity=".05" stroke-width="1"/>
+    </pattern>
+    <symbol id="dsh-rb-poster-mark" viewBox="0 0 24 24">
+      <path d="M12 3 4 7v5c0 4.4 3.4 7.6 8 9 4.6-1.4 8-4.6 8-9V7l-8-4Z" fill="none" stroke="#8db7ff" stroke-width="1.4"/>
+    </symbol>
+  </defs>
+
+  <!-- 背景与标题 -->
+  <g aria-hidden="true">
+    <rect width="1180" height="720" fill="url(#dsh-rb-bg)"/>
+    <circle cx="1015" cy="0" r="330" fill="url(#dsh-rb-blue)"/>
+    <circle cx="0" cy="720" r="300" fill="url(#dsh-rb-purple)"/>
+    <rect width="1180" height="720" fill="url(#dsh-rb-grid)"/>
+    <rect width="1180" height="3" fill="url(#dsh-rb-accent)" opacity=".72"/>
+  </g>
+
+  <text x="56" y="48" font-size="12.5" font-weight="700" letter-spacing="2"
+        fill="url(#dsh-rb-accent)">DSH 插件 · 评审桥</text>
+  <text x="56" y="86" font-size="31" font-weight="700"
+        fill="#f2f5fb">一座桥，连接宿主与 ocr CLI</text>
+  <text x="56" y="120" font-size="15"
+        fill="#b5c1d6">七根桥墩支撑模型调用的桥面；设置卡留在宿主岸上。</text>
+
+  <rect x="896" y="42" width="160" height="30" rx="15" fill="#7aaaff"
+        fill-opacity=".12" stroke="#7aaaff" stroke-opacity=".40"/>
+  <circle cx="913" cy="57" r="3.5" fill="#a7c7ff"/>
+  <text x="926" y="61.5" font-size="12.5" font-weight="700"
+        fill="#a7c7ff">7 个工具 + 设置卡</text>
+
+  <rect x="1072" y="34" width="52" height="52" rx="16" fill="#7aaaff"
+        fill-opacity=".12" stroke="#7aaaff" stroke-opacity=".28"/>
+  <g transform="translate(1086 48)" aria-hidden="true" fill="none"
+     stroke="#a7c7ff" stroke-width="1.7" stroke-linejoin="round">
+    <path d="M2 12C4 7.6 7.7 5 12 5S20 7.6 22 12C20 16.4 16.3 19 12 19S4 16.4 2 12Z"/>
+    <circle cx="12" cy="12" r="3"/>
+  </g>
+
+  <!-- 桥面：卡宽 138，间距 12，两端留白 15；桥墩对准卡片中心 -->
+  <text x="590" y="198" text-anchor="middle" font-size="12.5" font-weight="700"
+        letter-spacing="1.4" fill="#a7c7ff">桥面 —— 七个模型工具</text>
+
+  <g aria-hidden="true" fill="none" stroke="#7aaaff">
+    <path d="M140 276v48 M290 276v48 M440 276v48 M590 276v48
+             M740 276v48 M890 276v48 M1040 276v48"
+          stroke-width="10" stroke-opacity=".24"/>
+    <path d="M140 276v6 M290 276v6 M440 276v6 M590 276v6
+             M740 276v6 M890 276v6 M1040 276v6"
+          stroke-width="10" stroke-opacity=".50"/>
+    <path d="M76 324H1104" stroke-width="2" stroke-opacity=".36" stroke-linecap="round"/>
+  </g>
+
+  <rect x="56" y="210" width="1068" height="66" rx="14"
+        fill="#152033" stroke="#7aaaff" stroke-opacity=".45"/>
+  <g fill="#ffffff" fill-opacity=".045" stroke="#ffffff" stroke-opacity=".13">
+    <rect x="71"  y="220" width="138" height="46" rx="10"/>
+    <rect x="221" y="220" width="138" height="46" rx="10"/>
+    <rect x="371" y="220" width="138" height="46" rx="10"/>
+    <rect x="521" y="220" width="138" height="46" rx="10"/>
+    <rect x="671" y="220" width="138" height="46" rx="10"/>
+    <rect x="821" y="220" width="138" height="46" rx="10"/>
+    <rect x="971" y="220" width="138" height="46" rx="10"/>
+  </g>
+  <g text-anchor="middle" font-size="11.5" fill="#a7c7ff"
+     font-family="ui-monospace, 'SF Mono', Consolas, 'Liberation Mono', monospace">
+    <text x="140" y="239">ocr_review</text>
+    <text x="290" y="239">ocr_scan</text>
+    <text x="440" y="239" textLength="112" lengthAdjust="spacingAndGlyphs">delegate_preview</text>
+    <text x="590" y="239">delegate_rule</text>
+    <text x="740" y="239">ocr_session</text>
+    <text x="890" y="239">rules_check</text>
+    <text x="1040" y="239">ocr_llm</text>
+  </g>
+  <g text-anchor="middle" font-size="11.5" fill="#b5c1d6">
+    <text x="140" y="257">diff 评审</text>
+    <text x="290" y="257">整仓扫描</text>
+    <text x="440" y="257">文件清单</text>
+    <text x="590" y="257">路径分组</text>
+    <text x="740" y="257">会话历史</text>
+    <text x="890" y="257">规则层</text>
+    <text x="1040" y="257">只读目录</text>
+  </g>
+
+  <!-- 两岸说明：卡片避开桥墩，中央箭头表示调用方向 -->
+  <g fill="#131d2e" stroke="#7aaaff" stroke-opacity=".24">
+    <rect x="56"  y="348" width="330" height="142" rx="18"/>
+    <rect x="794" y="348" width="330" height="142" rx="18"/>
+  </g>
+  <g fill="#7aaaff" fill-opacity=".13" stroke="#7aaaff" stroke-opacity=".30">
+    <rect x="76"  y="364" width="40" height="40" rx="12"/>
+    <rect x="814" y="364" width="40" height="40" rx="12"/>
+  </g>
+  <g aria-hidden="true" fill="none" stroke="#a7c7ff" stroke-width="1.8"
+     stroke-linecap="round" stroke-linejoin="round">
+    <g transform="translate(85.5 373.5) scale(.875)">
+      <rect x="2" y="3" width="20" height="14" rx="2"/>
+      <path d="M12 17v4 M8 21h8"/>
+    </g>
+    <g transform="translate(823.5 373.5) scale(.875)">
+      <rect x="2" y="2" width="20" height="8" rx="2"/>
+      <rect x="2" y="14" width="20" height="8" rx="2"/>
+      <path d="M6 6h.01 M6 18h.01"/>
+    </g>
+  </g>
+  <g font-size="16" font-weight="700" fill="#f2f5fb">
+    <text x="130" y="390">dsh 宿主岸</text>
+    <text x="868" y="390">ocr CLI 岸（外部）</text>
+  </g>
+  <g aria-hidden="true" fill="#a7c7ff">
+    <circle cx="80" cy="420" r="2.2"/>
+    <circle cx="80" cy="443" r="2.2"/>
+    <circle cx="80" cy="466" r="2.2"/>
+    <circle cx="818" cy="420" r="2.2"/>
+    <circle cx="818" cy="443" r="2.2"/>
+    <circle cx="818" cy="466" r="2.2"/>
+  </g>
+  <g font-size="13" fill="#d2dced">
+    <text x="94" y="424"><tspan fill="#a7c7ff" font-weight="700">设置卡：</tspan>provider 选择 / 迁移 / 测试</text>
+    <text x="94" y="447">MCP 与 ChatGPT 管理</text>
+    <text x="94" y="470">后台作业登记在宿主作业注册表</text>
+    <text x="832" y="424">版本核对：1.14.x</text>
+    <text x="832" y="447">自有配置：providers + mcp_servers</text>
+    <text x="832" y="470">规则层、会话、导出</text>
+  </g>
+
+  <text x="590" y="399" text-anchor="middle" font-size="13" font-weight="700"
+        fill="#a7c7ff">模型调用</text>
+  <g aria-hidden="true" fill="none" stroke="#7aaaff" stroke-linecap="round"
+     stroke-linejoin="round">
+    <path d="M398 424H782 M774 416l8 8 -8 8" stroke-width="1.6" stroke-opacity=".70"/>
+    <path d="M414 465Q458 457 502 465T590 465T678 465T766 465"
+          stroke-width="1.3" stroke-opacity=".23"/>
+  </g>
+
+  <!-- 居中徽章、宿主侧补充、CLI 集成边界 -->
+  <rect x="510" y="514" width="160" height="28" rx="14"
+        fill="#f7ad31" fill-opacity=".10" stroke="#f7ad31" stroke-opacity=".40"/>
+  <text x="590" y="532.5" text-anchor="middle" font-size="12" font-weight="700"
+        fill="#ffbf59">不捆绑任何 ocr 代码</text>
+
+  <g fill="#ffffff" fill-opacity=".045" stroke="#ffffff" stroke-opacity=".12">
+    <rect x="56" y="562" width="1068" height="64" rx="12"/>
+    <rect x="56" y="642" width="1068" height="52" rx="14"/>
+  </g>
+  <rect x="68" y="579" width="30" height="30" rx="8" fill="#7aaaff"
+        fill-opacity=".13" stroke="#7aaaff" stroke-opacity=".30"/>
+  <g transform="translate(75 586)" aria-hidden="true" fill="none"
+     stroke="#a7c7ff" stroke-width="1.5" stroke-linecap="round">
+    <path d="M1 4h14 M1 8h14 M1 12h14"/>
+    <path d="M5 2v4 M11 6v4 M7 10v4" stroke-width="2"/>
+  </g>
+  <g font-size="12.6" fill="#d2dced">
+    <text x="108" y="587">宿主侧扩展：虚拟 skill ocr-review · 路由段 order 1555 · 七个 toolview 槽位。</text>
+    <text x="108" y="609">后台作业接口：job_list / job_output / job_kill 均属于宿主。</text>
+  </g>
+
+  <rect x="65" y="653" width="3" height="30" rx="1.5" fill="#7aaaff"/>
+  <text x="80" y="673" font-size="13.5" fill="#d2dced">插件仅从 PATH 发现外部 ocr CLI，核对版本后调用；不安装、不升级，也不包装 CLI。</text>
+</svg>

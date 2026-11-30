@@ -1,7 +1,7 @@
 // lib/output.ts —— 工具返回形态守卫（纯函数、只依赖本包文案表）。
 //
 // 背景：宿主对声明了 output schema 的工具返回值做严格校验（dsh-tools 的
-// ToolOutputError/INVALID_TOOL_OUTPUT，installed lib/index.js:3543 用官方
+// ToolOutputError/INVALID_TOOL_OUTPUT，installed lib/index.js 用官方
 // validateJsonSchemaValue 逐值比）。曾出过一次回归：ocr_review/ocr_scan 曾返回
 // { text, parsed }、delegate 两工具曾返回 { text, raw }，触发 harness 整次拒绝——
 // OCR 子进程已烧完 token、结果被丢，且报错不回指插件代码。
@@ -25,11 +25,11 @@
 import type { JsonSchemaNode } from "@deepseek-ai/dsh-tools";
 import { format } from "./messages.ts";
 import type { OcrReviewMessages } from "./messages.ts";
-import { isRecord } from "@jayyuen66/dsh-plugin-shared/lib/record";
+import { isRecord } from "@jayyuen66/dsh-plugin-shared/tool";
 import { OCR_TOOL_ERROR_CODES, OcrToolError } from "./tool-error.ts";
 
 /** 守卫支持的 schema 关键字（官方 enforced subset 的全部关键字，见
- *  installed dsh-tools lib/index.js:206；description/title/default/examples 是
+ *  installed dsh-tools lib/index.js；description/title/default/examples 是
  *  官方同样忽略的注解）。 */
 const SUPPORTED_KEYWORDS: ReadonlySet<string> = new Set([
   "type",
@@ -430,6 +430,27 @@ export function redactKeyMaterial(text: string): string {
     .replaceAll(KEY_ASSIGNMENT, `$<name>$<scheme>${REDACTION}`)
     .replaceAll(UNDERSCORE_TOKEN, REDACTION)
     .replaceAll(STANDALONE_KEY, redactStandaloneKey);
+}
+
+/**
+ * 结构化结果里的脱敏：字符串走 `redactKeyMaterial`，数组/普通对象递归。
+ * `ocr_session` 改为直接返回对象后，不能只对 `JSON.stringify` 后的整串做替换，
+ * 否则脱敏只发生在模型看到之前的那一层，toolview/PTC 拿到的对象仍可能带 key。
+ * 不处理循环引用：输入来自 JSON.parse，天然是树。
+ */
+export function redactKeyMaterialDeep(value: unknown): unknown {
+  if (typeof value === "string") {
+    return redactKeyMaterial(value);
+  }
+  if (Array.isArray(value)) {
+    return value.map((entry) => redactKeyMaterialDeep(entry));
+  }
+  if (isRecord(value)) {
+    return Object.fromEntries(
+      Object.entries(value).map(([key, entry]) => [key, redactKeyMaterialDeep(entry)]),
+    );
+  }
+  return value;
 }
 
 /** ESC 由运行时构造：`eslint(no-control-regex)` 不许控制字符出现在正则字面量里，而这里

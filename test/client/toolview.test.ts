@@ -124,6 +124,31 @@ describe("ocr Web Client 工具行", () => {
     expect(html).not.toContain("sessionOutput");
   });
 
+  it("结构化 sessionOutput 对象不再二次 JSON.parse，也能解出会话摘要", () => {
+    const structured = renderRow({
+      ...props,
+      block: {
+        ...block,
+        content: [
+          {
+            type: "text",
+            text: JSON.stringify({
+              sessionOutput: {
+                kind: "list",
+                sessions: [{ session_id: "s2", selected_files: 7 }],
+              },
+              hint: "resume",
+            }),
+          },
+        ],
+      },
+    } as Parameters<typeof OcrToolRow>[0]);
+    const html = textOf(structured);
+    expect(html).toContain("list");
+    expect(html).toContain("1");
+    expect(html).not.toContain("sessionOutput");
+  });
+
   it("comments 工具行显示截断前的 total，不回退到 comments 数组长度", () => {
     const truncated = renderRow({
       ...props,

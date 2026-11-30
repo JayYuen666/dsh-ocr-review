@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1180" height="720" viewBox="0 0 1180 720" preserveAspectRatio="xMidYMid meet" overflow="hidden" class="dsh-ocd" role="img" aria-labelledby="dsh-ocd-title" aria-describedby="dsh-ocd-desc" xml:lang="en">
+  <title id="dsh-ocd-title">DSH PLUGIN · Outside the card: eleven deployment values and one external CLI</title>
+  <desc id="dsh-ocd-desc">Eleven deployment values live in the registration row's config block and take effect after a restart: four for time and output, three for startup and install, four for scan and sandbox. The external ocr CLI is expected at 1.14.4, found only on PATH, never installed or upgraded; config stores api_key_cmd, never plaintext. The card uses the host /api ocrReview namespace with nine methods and exposes no MCP service.</desc>
+  <defs>
+    <linearGradient id="dsh-ocd-bg" x2="100%" y2="100%"><stop offset="0" stop-color="#0c1018"/><stop offset="1" stop-color="#090c13"/></linearGradient>
+    <linearGradient id="dsh-ocd-accent"><stop offset="0" stop-color="#8db7ff"/><stop offset="1" stop-color="#b69aff"/></linearGradient>
+    <linearGradient id="dsh-ocd-top"><stop offset="0" stop-color="#7aaaff" stop-opacity=".55"/><stop offset=".5" stop-color="#9370f0" stop-opacity=".55"/><stop offset="1" stop-color="#7aaaff" stop-opacity=".55"/></linearGradient>
+    <linearGradient id="dsh-ocd-pill"><stop offset="0" stop-color="#7aaaff" stop-opacity=".16"/><stop offset="1" stop-color="#9370f0" stop-opacity=".10"/></linearGradient>
+    <linearGradient id="dsh-ocd-tile" x2="100%" y2="100%"><stop offset="0" stop-color="#7aaaff" stop-opacity=".20"/><stop offset="1" stop-color="#4868b2" stop-opacity=".24"/></linearGradient>
+    <radialGradient id="dsh-ocd-blue"><stop offset="0" stop-color="#7aaaff" stop-opacity=".22"/><stop offset="1" stop-color="#7aaaff" stop-opacity="0"/></radialGradient>
+    <radialGradient id="dsh-ocd-purple"><stop offset="0" stop-color="#9370f0" stop-opacity=".14"/><stop offset="1" stop-color="#9370f0" stop-opacity="0"/></radialGradient>
+    <pattern id="dsh-ocd-grid" width="34" height="34" patternUnits="userSpaceOnUse"><path d="M.5 34V.5H34" fill="none" stroke="#ffffff" stroke-opacity=".05"/></pattern>
+  </defs>
+  <style type="text/css">
+    .dsh-ocd text{font-family:Inter,'Segoe UI',Arial,sans-serif}
+    .dsh-ocd .ocd-brand{font-size:13px;font-weight:700;fill:url(#dsh-ocd-accent)} .dsh-ocd .ocd-title{font-size:31px;font-weight:700;fill:#f2f5fb}
+    .dsh-ocd .ocd-sub{font-size:15px;fill:#94a0b6} .dsh-ocd .ocd-section{font-size:17px;font-weight:700;fill:#f2f5fb}
+    .dsh-ocd .ocd-note{font-size:12px;fill:#94a0b6} .dsh-ocd .ocd-body{font-size:12.5px;fill:#d6deec}
+    .dsh-ocd .ocd-label{font-size:11.5px;font-weight:700;fill:#7aaaff} .dsh-ocd .ocd-badge{font-size:12.5px;font-weight:600;fill:#a7c7ff}
+    .dsh-ocd .ocd-mono{font-family:ui-monospace,Menlo,Consolas,'DejaVu Sans Mono',monospace;font-size:12px;fill:#a7c7ff}
+    .dsh-ocd .ocd-mono.ocd-default{fill:#79e3a1} .dsh-ocd .ocd-mono.ocd-version{font-size:15px;font-weight:700}
+    .dsh-ocd .ocd-panel{fill:#ffffff;fill-opacity:.045;stroke:#ffffff;stroke-opacity:.10} .dsh-ocd .ocd-card{fill:#ffffff;fill-opacity:.03;stroke:#ffffff;stroke-opacity:.07}
+    .dsh-ocd .ocd-pill{fill:url(#dsh-ocd-pill);stroke:#7aaaff;stroke-opacity:.35} .dsh-ocd .ocd-tile{fill:url(#dsh-ocd-tile);stroke:#7aaaff;stroke-opacity:.30}
+    .dsh-ocd .ocd-icon{fill:none;stroke:#7aaaff;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round} .dsh-ocd .ocd-rule{fill:none;stroke:#ffffff;stroke-opacity:.10}
+    .dsh-ocd .ocd-warn{fill:#f7ad31;fill-opacity:.10;stroke:#f7ad31;stroke-opacity:.36} .dsh-ocd .ocd-label.ocd-warn-label{fill:#f7ad31}
+  </style>
+
+  <g aria-hidden="true"><rect width="1180" height="720" fill="url(#dsh-ocd-bg)"/><circle cx="1015" cy="0" r="330" fill="url(#dsh-ocd-blue)"/><circle cx="0" cy="720" r="300" fill="url(#dsh-ocd-purple)"/><rect width="1180" height="720" fill="url(#dsh-ocd-grid)"/><rect width="1180" height="3" fill="url(#dsh-ocd-top)"/></g>
+  <text x="56" y="44" class="ocd-brand">DSH PLUGIN · OUTSIDE THE CARD</text>
+  <text x="56" y="82" class="ocd-title">Eleven deployment values, one external CLI</text>
+  <text x="56" y="112" class="ocd-sub">Set in the registration row's config: block, effective after restart; the CLI is found on PATH, never installed or upgraded.</text>
+  <rect x="952" y="52" width="104" height="30" rx="15" class="ocd-pill"/><circle cx="973" cy="67" r="3.5" fill="#7aaaff"/><text x="985" y="71.5" class="ocd-badge">11 values</text>
+  <rect x="1072" y="41" width="52" height="52" rx="16" class="ocd-tile"/><g transform="translate(1086 55)" class="ocd-icon" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9l3 3-3 3M13 15h4"/></g>
+
+  <g transform="translate(56 140)">
+    <rect width="624" height="488" rx="18" class="ocd-panel"/>
+    <text x="20" y="31" class="ocd-section">Deployment values</text><text x="604" y="31" text-anchor="end" class="ocd-note">config: block · 11, never on the card</text><path d="M20 47h584" class="ocd-rule"/>
+    <text x="20" y="67" class="ocd-label">TIME &amp; OUTPUT</text>
+    <g transform="translate(20 78)"><rect width="284" height="44" rx="8" class="ocd-card"/><text x="12" y="18" class="ocd-mono">llmTestTimeoutMs</text><text x="272" y="18" text-anchor="end" class="ocd-mono ocd-default">90000</text><text x="12" y="35" class="ocd-note">ocr llm test wall clock; auto + manual</text></g>
+    <g transform="translate(20 130)"><rect width="284" height="44" rx="8" class="ocd-card"/><text x="12" y="18" class="ocd-mono">ocrBackgroundMaxMs</text><text x="272" y="18" text-anchor="end" class="ocd-mono ocd-default">0</text><text x="12" y="35" class="ocd-note">background reap window; 0 = none</text></g>
+    <g transform="translate(20 182)"><rect width="284" height="44" rx="8" class="ocd-card"/><text x="12" y="18" class="ocd-mono">stdoutMaxBytes</text><text x="272" y="18" text-anchor="end" class="ocd-mono ocd-default">400000</text><text x="12" y="35" class="ocd-note">shell stdout buffer; both modes</text></g>
+    <g transform="translate(20 234)"><rect width="284" height="44" rx="8" class="ocd-card"/><text x="12" y="18" class="ocd-mono">toolTimeoutMs</text><text x="272" y="18" text-anchor="end" class="ocd-mono ocd-default">3600000</text><text x="12" y="35" class="ocd-note">wait=true only; not a review budget</text></g>
+    <text x="20" y="309" class="ocd-label">STARTUP &amp; INSTALL</text>
+    <g transform="translate(20 320)"><rect width="284" height="44" rx="8" class="ocd-card"/><text x="12" y="18" class="ocd-mono">startupVerify</text><text x="272" y="18" text-anchor="end" class="ocd-mono ocd-default">true</text><text x="12" y="35" class="ocd-note">local version probe only; no network</text></g>
+    <g transform="translate(20 372)"><rect width="284" height="44" rx="8" class="ocd-card"/><text x="12" y="18" class="ocd-mono">ocrNoAutoUpdate</text><text x="272" y="18" text-anchor="end" class="ocd-mono ocd-default">false</text><text x="12" y="35" class="ocd-note">true adds OCR_NO_UPDATE=1 to every run</text></g>
+    <g transform="translate(20 424)"><rect width="284" height="44" rx="8" class="ocd-card"/><text x="12" y="18" class="ocd-mono">ocrInstallHint</text><text x="272" y="18" text-anchor="end" class="ocd-mono ocd-default">both</text><text x="12" y="35" class="ocd-note">both / brew / npm; hint only</text></g>
+    <text x="320" y="67" class="ocd-label">SCAN &amp; SANDBOX</text>
+    <g transform="translate(320 78)"><rect width="284" height="44" rx="8" class="ocd-card"/><text x="12" y="18" class="ocd-mono">scanMaxTools</text><text x="272" y="18" text-anchor="end" class="ocd-mono ocd-default">0</text><text x="12" y="35" class="ocd-note">template 60; raise only; below 60 no-op</text></g>
+    <g transform="translate(320 130)"><rect width="284" height="58" rx="8" class="ocd-card"/><text x="12" y="18" class="ocd-mono">scanNoPlan</text><text x="272" y="18" text-anchor="end" class="ocd-mono ocd-default">false</text><text x="12" y="35" class="ocd-note">true adds --no-plan by default <tspan x="12" dy="15">skips the per-file plan pass</tspan></text></g>
+    <g transform="translate(320 196)"><rect width="284" height="58" rx="8" class="ocd-card"/><text x="12" y="18" class="ocd-mono">scanNoDedup</text><text x="272" y="18" text-anchor="end" class="ocd-mono ocd-default">false</text><text x="12" y="35" class="ocd-note">true adds --no-dedup by default <tspan x="12" dy="15">skips batch dedup</tspan></text></g>
+    <g transform="translate(320 262)"><rect width="284" height="74" rx="8" class="ocd-card"/><text x="12" y="18" class="ocd-mono">ocrSandbox</text><text x="272" y="18" text-anchor="end" class="ocd-mono ocd-default">full</text><text x="12" y="35" class="ocd-note">full / inherit; inherit rejects read-only <tspan x="12" dy="15">and Windows workspace-write</tspan> <tspan x="12" dy="15">full = danger-full-access</tspan></text></g>
+    <g transform="translate(320 354)"><rect width="284" height="114" rx="8" class="ocd-card"/><text x="14" y="20" class="ocd-label">THREE KINDS OF ZERO</text><text x="14" y="38" class="ocd-note">no window: ocrBackgroundMaxMs <tspan x="14" dy="15">no flag: scanMaxTools / scanMaxTokens</tspan> <tspan x="14" dy="15">template default: scanConcurrency = 8</tspan></text><path d="M14 77h256" class="ocd-rule"/><text x="14" y="89" class="ocd-note">Scan values are defaults; <tspan x="14" dy="15">explicit tool arguments win.</tspan></text></g>
+  </g>
+
+  <g transform="translate(700 140)">
+    <rect width="424" height="488" rx="18" class="ocd-panel"/>
+    <g transform="translate(20 12)" class="ocd-icon" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9l3 3-3 3M13 15h4"/></g><text x="52" y="31" class="ocd-section">External CLI and credentials</text><path d="M20 47h384" class="ocd-rule"/>
+    <rect x="20" y="60" width="384" height="46" rx="8" class="ocd-pill"/><text x="34" y="80" class="ocd-label">EXPECTED</text><text x="34" y="98" class="ocd-mono ocd-version">1.14.4</text><text x="105" y="98" class="ocd-note">package.json single source; mismatch = hint</text>
+    <text x="20" y="127" class="ocd-label">DISCOVERY</text><text x="20" y="145" class="ocd-note">PATH only; every probe forces OCR_NO_UPDATE=1 <tspan x="20" dy="16">never installs, upgrades or wraps the CLI</tspan></text>
+    <text x="20" y="185" class="ocd-label">INSTALL</text><text x="20" y="203" class="ocd-mono">brew install open-code-review</text><text x="20" y="220" class="ocd-mono">npm i -g @alibaba-group/open-code-review@1.14.4</text>
+    <text x="20" y="244" class="ocd-label">CREDENTIALS</text><text x="20" y="262" class="ocd-note">config stores api_key_cmd, never plaintext <tspan x="20" dy="16">get-cred order: refs &gt; process env &gt; $DSH_HOME/.env</tspan> <tspan x="20" dy="16">dsh strips KEY/PASSWORD/SECRET/TOKEN; repo .env unread</tspan> <tspan x="20" dy="16">unreachable at runtime is rejected before writing</tspan></text>
+    <text x="20" y="334" class="ocd-label">MIGRATION</text><text x="20" y="352" class="ocd-note">only plaintext keys the CLI can resolve <tspan x="20" dy="16">unreachable / unknown env stay untouched</tspan> <tspan x="20" dy="16">and are listed in skippedUnknown</tspan></text>
+    <rect x="20" y="404" width="384" height="64" rx="8" class="ocd-warn"/><text x="34" y="425" class="ocd-label ocd-warn-label">THE ONLY HARD PREREQUISITE</text><text x="34" y="444" class="ocd-note">Without the ocr CLI the plugin never installs it; <tspan x="34" dy="16">it only shows install hints.</tspan></text>
+  </g>
+
+  <g transform="translate(56 648)">
+    <rect width="1068" height="48" rx="14" class="ocd-panel"/><rect x="12" y="12" width="3" height="24" rx="1.5" fill="url(#dsh-ocd-accent)"/>
+    <g transform="translate(23 12)" class="ocd-icon" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></g>
+    <text x="54" y="19" class="ocd-body">The card goes through the host <tspan fill="#a7c7ff" font-weight="600">/api: ocrReview</tspan> with nine methods <tspan x="54" y="36">providers · select · migrate · test · probe · mcp · saveMcp · auth · chatGpt; no MCP service is exposed.</tspan></text>
+  </g>
+</svg>

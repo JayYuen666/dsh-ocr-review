@@ -11,13 +11,13 @@
 // （浏览器程序）钉住 src 侧的结构与「不得退回裸条目 id」。形状照抄已定案的
 // plugins/zvec-grep/test/build-client.test.ts 的 `profileBundleName()`。
 //
-// 证据（installed dsh 0.1.7，逐条复核）：
-//   · dsh-client-ui-plugin-manager/lib/client.js:1821
+// 证据（installed dsh，逐条复核）：
+//   · dsh-client-ui-plugin-manager/lib/client.js
 //     `renderSlot("plugins.bundle.config", { view: "page" }, { entryKey: pkg.name })`
-//   · 同文件 :2698 `configured: ledger.bundles.has(openPkg.name)`
-//   · dsh-client-ui-renderer/lib/client.js:1154
+//   · 同文件 `configured: ledger.bundles.has(openPkg.name)`
+//   · dsh-client-ui-renderer/lib/client.js
 //     `entriesOfSlot(slotKey).find((e) => e.options.key === opts?.entryKey)`（逐字相等）
-//   · dsh-client-ui-plugin-manager/lib/types/client/slot-contract.d.ts:96-100
+//   · dsh-client-ui-plugin-manager/lib/types/client/slot-contract.d.ts
 //     「keyed by the bundle's package name」
 // 写成裸条目 id 的后果不是报错而是**整张卡静默不渲染**——测试若跟着硬抄同一个错值
 // 就一直绿（本包早先的状态正是如此），所以这里坚持解析。
@@ -155,6 +155,7 @@ function patchEntryName(): string | undefined {
 
 interface LoadedModuleDef {
   id?: string;
+  meta?: () => { stylesheets?: Record<string, { text: () => string }> };
   factory?: (require: (name: string) => unknown) => unknown;
 }
 
@@ -237,9 +238,8 @@ function makeHost(form: FakeForm): { ctx: unknown; trace: HostTrace } {
   };
   const ctx = {
     // 只登记不执行：样式 effect 需要 document，产物侧用例要的是装配形状而非渲染。
-    effect: (factory: () => (() => void) | undefined, label?: string): void => {
+    effect: (_factory: () => (() => void) | undefined, label?: string): void => {
       trace.effects.push(label === undefined ? {} : { label });
-      void factory;
     },
     slots: {
       inject: (slot: string, factory: () => () => void): void => {
@@ -295,6 +295,7 @@ function makeHost(form: FakeForm): { ctx: unknown; trace: HostTrace } {
 async function loadClientExports(): Promise<{
   apply: (ctx: unknown) => void;
   inject: string[];
+  meta: LoadedModuleDef["meta"];
 }> {
   const out = readFileSync(path.join(PKG_DIR, "client.js"), "utf8");
   const sandbox: {
@@ -353,9 +354,6 @@ async function loadClientExports(): Promise<{
         ToggleField: () => null,
         claimApply: () => true,
         diffTouched: () => [],
-        ensureCardUiCss: () => () => {
-          void 0;
-        },
         errorText: String,
         fieldOf: (target: unknown, key: string) =>
           typeof target === "object" && target !== null
@@ -384,6 +382,7 @@ async function loadClientExports(): Promise<{
   return {
     apply: exported.apply as (ctx: unknown) => void,
     inject: [...(exported.inject as unknown[])] as string[],
+    meta: loaded.meta,
   };
 }
 
@@ -423,16 +422,29 @@ describe("client.js 装配契约（槽 key = bundle 包名，表单 = 裸条目 
     );
   });
 
+  it("模块加载器把插件样式表交给宿主 renderer 管理", async () => {
+    const { CARD_CSS } = await import("../src/client-styles.ts");
+    const { meta } = await loadClientExports();
+    assert.equal(typeof meta, "function", "样式表必须经 meta 注册");
+    const sheets = meta?.().stylesheets;
+    assert.deepEqual(Object.keys(sheets ?? {}), ["src/client-styles.ts"]);
+    assert.equal(sheets?.["src/client-styles.ts"]?.text(), CARD_CSS);
+  });
+
   it("四个贡献槽逐条对齐；卡片/指引按 bundle 包名 keyed，表单仍吃裸条目 id", async () => {
     const formTrace: FormTrace = { setCalls: [], disposeCalls: [] };
     const { apply } = await loadClientExports();
     const { ctx, trace } = makeHost(fakeForm(formTrace));
     apply(ctx);
 
-    // 样式注入与 locale 字典各一条：少了前者卡片无样式，少了后者提示回落成 key。
+    // 样式由宿主 renderer 管理，客户端只登记 locale 字典 effect。
     // 按 label 点名而不用总数：共享库的 claimApply 也会登记一条，总数会跟着它变。
     const effectLabels = new Set(trace.effects.map((one) => one.label));
-    assert.ok(effectLabels.has("ocr-review-card: styles"), "注册了样式注入 effect");
+    assert.equal(
+      effectLabels.has("ocr-review-card: styles"),
+      false,
+      "不得注册客户端样式注入 effect",
+    );
     assert.ok(
       effectLabels.has("ocr-review-card: locale dictionaries"),
       "注册了 locale 字典 effect",
@@ -442,8 +454,8 @@ describe("client.js 装配契约（槽 key = bundle 包名，表单 = 裸条目 
     // name 行与 package.json 的 name 同源：它是 client 半加载的隐含开关，漏改的症状
     // 是设置卡静默不渲染，所以必须在这里对质，不能靠上面的槽 key 断言间接盖住。
     assert.equal(patchEntryName(), PKG_NAME, "cordis.patch.yml 的 name 与 package.json.name 同源");
-    // 表单侧**不跟着槽 key 改**：0.1.7 起 settings 命名空间即条目 id，
-    // installed dsh-client-ui-settings/lib/client.js:1309-1315 把入参原样当命名空间用。
+    // 表单侧**不跟着槽 key 改**：当前宿主的 settings 命名空间即条目 id，
+    // installed dsh-client-ui-settings/lib/client.js 把入参原样当命名空间用。
     assert.deepEqual(trace.entryIds, bareIds, "只取本条目那张共享表单，且只取一次");
 
     // 贡献点逐个点名（顺序即 src 的注入顺序）：改名或漏注的症状都是那块表面静默不出现。
@@ -479,7 +491,7 @@ describe("client.js 装配契约（槽 key = bundle 包名，表单 = 裸条目 
       "bundle 槽的 key 不含 #（行槽才用 <pkg>#<rowId>）",
     );
     assert.equal(card.key, PKG_NAME, "槽 key 与本包 package.json 的 name 同源");
-    // 启用指引同为 keyed 槽（slot-contract.d.ts:92-96「keyed by npm package name」），
+    // 启用指引同为 keyed 槽（slot-contract.d.ts「keyed by npm package name」），
     // 和卡片用同一个键才会一起出现、一起消失；列表槽不读 key，带上等于把自己限定在某个 subject 之外。
     assert.equal(slotOf(trace, ACTIVATION_SLOT).key, card.key);
     assert.equal(slotOf(trace, BADGE_SLOT).key, undefined);

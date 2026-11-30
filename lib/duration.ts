@@ -7,18 +7,8 @@
 // 单位一律用缩写（h/m/s/ms）而不是「小时/分钟/秒」或 "hour/minute/second"：中文栏与英文栏
 // 共用同一份排好的字符串，语言差异留给外层模板的一句解释，这里不做本地化。
 //
-// 引用面（新建时探查，均零命中）：
-// · 仓库根 grep `duration.ts` → No matches found（无 import/引用者）
-// · test 层 grep `duration.ts` → No matches found（无测试触达；本轮新建 test/duration.test.ts）
-// · 文档层 grep `duration.ts|formatDuration` → No matches found（README/DETAIL/CHANGELOG 未提及）
-//
-// 用户指令原文（m25736 第 ④ 项裁定）：「sessionStats 不做 rtk，改为给 ocr 的前台作业加耗时
-// 统计，后台运行的不加」—— 所以计时只加在 runForeground（前台唯一入口），
-// startBackground 那条路径一个字都不动。
-//
-// 受影响的导出：本文件新增 `formatDuration(elapsedMs: number): string`，是 host.ts 的
-// 唯一消费者；不改任何既有导出、不改 render/schema 形状（耗时拼在 hint 尾部，属于既有的
-// string 字段，输出契约不变）。
+// 只服务前台长任务回执（host.ts 的 runForeground 计时处）：后台作业的耗时属于作业记录，
+// 模型用 job_output 看，不在这里重复排版。
 
 /**
  * 两位补零。

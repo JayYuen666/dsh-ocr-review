@@ -13,10 +13,9 @@
 //     credentials 之上还压着进程环境与项目/用户 .env 三层回退。手解 YAML 等于把宿主的
 //     私有布局固定在本包里——换 profile、换数据目录、换凭据后端都会静默失效。
 //   - 官方通道：ctx.settings.describe() 给出各命名空间**解析后的最终值**
-//     （packages/settings/settings/src/index.ts:319 —— `value = projectForm(form,
-//     plainConfig(entry.fiber.config))`，整个 describe() 是 :302-340），provider 清单即
-//     llm-pi-ai 那条的 value.providers；ctx.credentials 的 describe/resolve
-//     （packages/credentials/credentials/src/index.ts:183-191）给出 key 的存在性，
+//     （settings 服务的 `projectForm(form, plainConfig(entry.fiber.config))` 路径；
+//     provider 清单即 `llm-pi-ai` 那条的 value.providers，外加单 section 的
+//     `llm-deepseek-api-key`）；ctx.credentials 的 describe/resolve 给出 key 的存在性，
 //     本包不再假设任何磁盘结构。
 //
 // 安全设计（与「key 不落 OCR 配置」决策一致）：
@@ -44,7 +43,7 @@ import path from "node:path";
 // 偏好取一份注入——纯函数不读设置，所以 messages 是入参而不是模块常量。
 import { format } from "./messages.ts";
 import type { OcrReviewMessages } from "./messages.ts";
-import { fieldOf, isRecord } from "@jayyuen66/dsh-plugin-shared/lib/record";
+import { fieldOf, isRecord } from "@jayyuen66/dsh-plugin-shared/tool";
 // resolveDshHome：宿主数据目录的官方定位（$DSH_HOME > ~/.dsh，或显式 configured）。
 // 写 api_key_cmd 时把宿主侧解析出的数据目录作为 get-cred 的第一个显式参数——ocrConfigPath 重定向 HOME 后，
 // get-cred 自己的 homedir() 兜底会跟着跑偏，只有宿主侧此刻的解析值是准的。
@@ -90,7 +89,7 @@ function withoutKeyFlags(providers: DshProvider[]): DshProviderWithKey[] {
 /**
  * 自定义路径必须呈 `<X>/.opencodereview/config.json` 布局时返回 X（= 重定向给
  * ocr 子进程的 HOME），否则 null。OCR 端定位 config 只有一条路
- * `<HOME>/.opencodereview/config.json`（config_cmd.go:92-99，无 env/flag），本包
+ * `<HOME>/.opencodereview/config.json`（config_cmd.go 的 defaultConfigPath，无 env/flag），本包
  * 让自定义值生效的唯一通道是 HOME 注入（lib/cli.ts withHomeEnv）——任意形状的
  * 文件路径写下去 OCR 也读不到，只会静默失配，必须在设置层就拒绝。
  */
@@ -370,7 +369,7 @@ function migrateEntry(
   if (envKey === undefined || envKey === "" || !context.reachableEnvKeys.has(envKey)) {
     return "unknown";
   }
-  // 投影层（lib/provider-projection.ts）已经按 CREDENTIAL_ENV_KEY统一处理过：能走到这里的
+  // 投影层（lib/provider-projection.ts）已经按 CREDENTIAL_ENV_KEY 统一处理过：能走到这里的
   // env 名一定构造得出命令，故不再包 try/catch 留一条测不到的分支。
   entry["api_key_cmd"] = buildApiKeyCmd(
     context.scriptPath,

@@ -13,18 +13,7 @@
 // 信息的全部价值就是「模型读到它」，hint 那段本来就是教模型怎么读这份结果。
 //
 // 后台路径不经过这里：`wait: false` 启动即返回，耗时属于作业记录（模型用 job_output 看），
-// 本包不再重复报一遍（用户裁定：「sessionStats 不做 rtk，改为给 ocr 的前台作业加耗时统计，
-// 后台运行的不加」）。
-//
-// 引用面（新建时探查，均零命中）：仓库根 grep `foreground-summary.ts` → No matches found
-// （无 import/引用者；接线后 host.ts 的两个注册函数成为唯一消费者）；test 层 grep
-// `foreground-summary|foregroundSummaryOf` → No matches found（无测试触达；由
-// test/host.test.ts 的版本核对与前台耗时两组用例经工具路径间接覆盖）；文档层同 grep →
-// No matches found（README/DETAIL/CHANGELOG 未提及）。
-//
-// 受影响的导出：新增 `RAW_ECHO_LIMIT`（从 host.ts 迁入，host.ts 仍保留同名再导出以维持
-// 既有测试引用）与 `foregroundSummaryOf`；`withCliVersionNote` / `withElapsedNote` 变为本
-// 模块私有。不改任何 render/schema 形状。
+// 本包不再重复报一遍。
 
 import type { ReviewSummaryView } from "./parse.ts";
 import { parseReviewOutput, summarizeReview } from "./parse.ts";

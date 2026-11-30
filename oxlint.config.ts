@@ -10,8 +10,8 @@ export default definePluginConfig({
   // 仅测试用：mkdirSync、writeFileSync、truncateSync 只出现在 test/ 的夹具准备里（建目录、
   // 写 fixture、截出稀疏文件）。名单按 files 生效，超出名单的路径由 lint 直接判红；
   // test/write-surface.test.ts 另外核两件 lint 管不到的事：名单里每个名字都还在语料里
-  // 出现（改名不会留下死豁免），以及 build-*.mjs 那批脚本的位置——那批文件被
-  // SCRIPTS_OVERRIDES 把 node/no-sync 整条关掉，lint 在那里就不管这一条。
+  // 出现（改名不会留下死豁免），以及 build-*.mjs 那批脚本的位置——那批脚本没有同步写，
+  // node/no-sync 仍由基线判，不再由 SCRIPTS_OVERRIDES 整条关掉。
   syncIoScopes: [
     { files: ["lib/config-store.ts"], apis: ["rmSync", "writeFileSync"] },
     { files: ["host.ts", "lib/session-tool.ts"], apis: ["mkdtempSync", "rmSync"] },

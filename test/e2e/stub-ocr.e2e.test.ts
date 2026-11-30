@@ -66,7 +66,7 @@ async function boot(): Promise<Rig> {
     });
     await ctx.plugin(LocalJobRegistry);
     await ctx.plugin(LocalSubprocessRuntime);
-    (ctx.subprocess as LocalSubprocessRuntime).internals = { spillDir: path.join(dir, ".spill") };
+    Object.assign(ctx.subprocess as object, { internals: { spillDir: path.join(dir, ".spill") } });
     await ctx.plugin(LocalBashExecutor, { timeoutMs: 20_000, graceMs: 300 });
     const fs = await import("node:fs/promises");
     const project = path.join(dir, "repo");

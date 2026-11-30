@@ -22,8 +22,7 @@
 //   - host.ts resolveHost 的装载期守卫：此刻 settings 面还没验过，语言偏好无从读取。
 // lib/cli.ts 与 lib/output.ts 里被迁走的只是**拒绝理由那半句人话**：shq() 转义、
 // 白名单钳制与 key 脱敏的调用位置一字未动，各道校验闸的先后次序也没变。
-import type { MessagesCatalog } from "@jayyuen66/dsh-plugin-shared/lib/locale";
-import { fillPlaceholders } from "@jayyuen66/dsh-plugin-shared/lib/placeholder";
+import { type MessagesCatalog, fillPlaceholders } from "@jayyuen66/dsh-plugin-shared/tool";
 
 /** 本包 host 侧产出的全部人读文案。 */
 export interface OcrReviewMessages {
@@ -83,7 +82,6 @@ export interface OcrReviewMessages {
   readonly requiredItemNotString: string;
   readonly argsMustBeObject: string;
   readonly missingRequiredArgs: string;
-  readonly bodyMustBeObject: string;
   readonly outputFileMissing: string;
   /** --output 写到磁盘结果超过读取上限（不整份读进内存）。 */
   readonly outputFileTooLarge: string;
@@ -98,6 +96,8 @@ export interface OcrReviewMessages {
   readonly repoRequiredUnknownWorkspace: string;
   /** repo 不是绝对路径（点名收到的值）。 */
   readonly repoMustBeAbsolute: string;
+  /** repo 的 `..` 越过文件系统根：不先归一再看结果，避免借相对段逃逸调用方意图中的目录。 */
+  readonly repoRootEscapesFs: string;
   /** repo 归一后落在文件系统根（"/"、盘符根、UNC 共享根）：根下任意外部文件都会被当成仓内文件。 */
   readonly repoMustNotBeFilesystemRoot: string;
   /** 任意字符串参数里出现 NUL 字节。 */
@@ -223,10 +223,10 @@ export interface OcrReviewMessages {
   readonly paramSessionBranch: string;
   /** branch 用在带 id 的 show/comments 上（只有 list 与缺 id 的回退接受它）。 */
   readonly branchOnlyForList: string;
+  /** limit 用在带 id 的 show/comments 上（只有 list 与缺 id 的回退接受它）。 */
+  readonly limitOnlyForList: string;
   /** 前台非零退出但 --output 有可用覆盖：partial 摘要的 hint 尾注（coverage 在场）。 */
   readonly partialResultNote: string;
-  /** 同上，coverage 缺席的兜底措辞。 */
-  readonly partialResultNoCoverage: string;
   /** export 不接受 before/after/limit/severity/category。 */
   readonly exportRejectsArgs: string;
   /** export 必须由宿主给出输出路径。 */
@@ -293,8 +293,7 @@ export interface OcrReviewMessages {
   readonly probeTimedOut: string;
   // ── 端点回显 ──────────────────────────────────────────────────────────────
   readonly providerModelRequired: string;
-  readonly bodyParseFailed: string;
-  // ── 五个工具的 description ────────────────────────────────────────────────
+  // ── 七个工具的 description ────────────────────────────────────────────────
   readonly reviewToolDescription: string;
   readonly scanToolDescription: string;
   readonly previewToolDescription: string;
@@ -459,7 +458,6 @@ export const MESSAGES: MessagesCatalog<OcrReviewMessages> = {
     requiredItemNotString: "parameters.required 元素必须是字符串",
     argsMustBeObject: "ocr {name}: 入参必须是 JSON 对象（收到 {received}）",
     missingRequiredArgs: "ocr {name}: 缺少必填参数 {keys}（缺失即拒绝，不产生副作用）",
-    bodyMustBeObject: "body 必须是 JSON 对象",
     outputFileMissing:
       "ocr 未写出 --output 文件（{path}）：{cause}——请确认 ocr 版本支持 --output，或用 ocr_session 查询会话结果",
     outputFileTooLarge:
@@ -471,6 +469,7 @@ export const MESSAGES: MessagesCatalog<OcrReviewMessages> = {
     repoRequired: "repo 必填，且为 Git 仓库绝对路径",
     repoRequiredUnknownWorkspace: "repo 必填：当前会话工作区未知，请显式传入 Git 仓库绝对路径",
     repoMustBeAbsolute: "repo 必须是绝对路径：{root}",
+    repoRootEscapesFs: "repo 含越出文件系统根的 .. 段：{root}",
     repoMustNotBeFilesystemRoot:
       "repo 不能是文件系统根（{root}）：根下任何文件都会被当成仓内文件，" +
       "--rule / --background-file 会把仓库外的内容送进模型；请给出具体仓库目录",
@@ -535,9 +534,6 @@ export const MESSAGES: MessagesCatalog<OcrReviewMessages> = {
     partialResultNote:
       "评审不完整：CLI 以非零码退出，{failed}/{selected} 个条目未审成（{items}）。" +
       "以下评论只覆盖已完成的文件；完整会话用 ocr_session(action=show/comments, id=<session_id>) 查看。",
-    partialResultNoCoverage:
-      "评审不完整：CLI 以非零码退出，回执没有 coverage 明细，评论可能只覆盖部分文件；" +
-      "完整会话用 ocr_session(action=show/comments, id=<session_id>) 查看。",
     lineZeroNote: "(line 0: 定位失败，按 existing_code 手动定位)",
     pathUnknown: "(路径未知)",
     parseFailedWithReason:
@@ -640,7 +636,6 @@ export const MESSAGES: MessagesCatalog<OcrReviewMessages> = {
       "ocr version 超时（{seconds} 秒内没回来）：那条进程已被收走。稍后重试，" +
       "或直接在终端里跑 ocr version——本插件不会替它代跑安装或升级。",
     providerModelRequired: "provider 与 model 必填",
-    bodyParseFailed: "body 解析失败：{message}",
     reviewToolDescription:
       "用 open-code-review（ocr）对 Git 变更做深度学习代码审查：OCR 调用其自身配置的 LLM（provider/model 在 ocr-review 设置卡选择）独立审查，返回按严重度/类别聚合的评论摘要。scope=workspace 审工作区变更（默认；staged+unstaged+untracked 都算，且不套 .gitignore——被忽略的跟踪文件同样计入）；scope=commit 审单个提交；scope=branch 用从/到分支对比（merge-base）。常用先 ocr_delegate_preview 看范围。effort 控制深度（low=1 轮/medium=2/high=3，越深越贵）。analysis=true 额外跑一趟行为/影响分析（仅 commit/branch，不能与 preview/resume 同用；wait=true 时报告随摘要的 analysis 字段返回，后台模式的结果在会话的 analysis/ 目录）；分析失败不改变 review 结果。background 提供需求/业务上下文能显著提升质量。preview=true 只做文件选择（零 LLM、不建会话）；noFilter 保留全部评论；rule/backgroundFile 只收 repo 根内文件。注意：maxComments 是设置卡里的全局设置项，不是 ocr_review 的调用参数；调用时不要传 maxComments。另外，timeoutMinutes 是本次调用透传给 OCR 的每任务 --timeout，不是设置卡里的前台等待上限；设置卡字段叫 foregroundWaitMinutes，两者不互通。首次审查前确保 ocr 已配置且 'ocr llm test' 通过。",
     scanToolDescription:
@@ -673,8 +668,9 @@ export const MESSAGES: MessagesCatalog<OcrReviewMessages> = {
     paramWait:
       "false（缺省）=后台启动、立即返回作业 id，用 ocr_session 轮询结果——一次 review 是分钟级长任务，" +
       "阻塞等待会占住整轮；true=前台阻塞到完成并直接返回聚合摘要。后台模式的兜底窗口由设置项 " +
-      "ocrBackgroundMaxMs 给出（默认 0 = 不设窗口）；wait=true 的前台宿主等待上限是设置项 foregroundWaitMinutes，不是 OCR 的 --timeout。两种模式都带宿主回收守护：" +
-      "dsh 退出（含 kill -9）时 OCR 进程一并结束",
+      "ocrBackgroundMaxMs 给出（默认 0 = 不设窗口）；wait=true 的前台等待上限是设置项 foregroundWaitMinutes，" +
+      "该值为 0/unset 时落到宿主 shell 执行器（bash-local/pwsh-local）的 maxTimeoutMs（默认 10 分钟），不是 OCR 的 --timeout。" +
+      "两种模式都带宿主回收守护：dsh 退出（含 kill -9）时 OCR 进程一并结束",
     paramProvider: "本次运行临时指定已配置 provider",
     paramModel: "本次运行临时覆盖 model",
     paramResume: "从之前中断的会话 id 恢复（会话 id 在返回结果里）",
@@ -716,6 +712,7 @@ export const MESSAGES: MessagesCatalog<OcrReviewMessages> = {
     paramSessionCategory: "action=comments 时按类别过滤（如 bug/security）",
     paramSessionBranch: "action=list 时按分支过滤（与会话记录的分支精确匹配；先过滤后 limit）",
     branchOnlyForList: "branch 只适用于 action=list（show/comments 给了 id 时也不接受）",
+    limitOnlyForList: "limit 只适用于 action=list（show/comments 给了 id 时也不接受）",
     paramSessionLimit: "list 上限 1-100（缺省 10）",
     paramSessionCommentLimit: "comments 上限 1-500（缺省 100）；commentLimit 在 list/show 下不生效",
     paramSessionIncludeThinking:
@@ -755,8 +752,9 @@ export const MESSAGES: MessagesCatalog<OcrReviewMessages> = {
     llmHint:
       "providers 是内置清单，models 是 ChatGPT 账号专属列表；评审实际用哪个 provider/model 仍以 OCR 配置为准。",
     routingText: `
-- 用户要求「审查代码/Review/检查我的改动/审这个 commit/PR」时，用 ocr 工具做代码审查：
+- 用户要求「审查代码/Review/检查我的改动/审这个 commit/区间」时，用 ocr 工具做代码审查：
   - ocr_review：OCR 用自己配置的 LLM 独立审查工作区/commit/分支变更（effort 控制深度，可给 background 上下文）。
+    它不按 PR 号拉远端：审 PR 先 checkout，或显式传 from/to；按 PR 号直接审用上游 open-code-review skill 的 PR 模式。
     需要行为/影响分析时加 analysis=true（仅 commit/分支，不能与 preview/resume 同用；wait=true 时报告随摘要的
     analysis 字段返回，后台模式的结果在会话的 analysis/ 目录）；分析失败不改变 review 结果。
   - ocr_scan：对无 git 历史的目录或指定路径做全文件审查。
@@ -782,11 +780,12 @@ export const MESSAGES: MessagesCatalog<OcrReviewMessages> = {
   ocr_session 查 session_id、用 ocr_review --resume 恢复中断的评审（工作区/commit/区间都行，评审对象未变才放行），或 ocr_scan --resume 续扫。
 `.trim(),
     routingSummary: [
-      "用户要求「审查代码/Review/检查我的改动/审这个 commit/PR」时，用 ocr 工具做代码审查：",
+      "用户要求「审查代码/Review/检查我的改动/审这个 commit/区间」时，用 ocr 工具做代码审查：",
       "- 先判断要哪一种：ocr_review（工作区/commit/分支变更，OCR 用自己的 LLM 独立审）、" +
         "ocr_scan（无 git 历史的目录或指定路径，全文件审）、" +
         "ocr_delegate_preview / ocr_delegate_rule（只取「文件清单 + 适配规则」，OCR 端零 LLM，" +
         "配合 git diff 由你自己审）。",
+      "- 本插件不按 PR 号拉远端：审 PR 先 checkout 或传 from/to；按 PR 号直接审用上游 skill 的 PR 模式。",
       "- 不确定范围时先 ocr_delegate_preview 或 preview=true：只列文件选择与排除原因，零 LLM、不建会话；" +
         "范围过大用 exclude 收敛或按 commit 拆。",
       "- 调用 ocr_review / ocr_scan 前先用 git log/diff/提交信息提炼 3-5 句业务上下文放进 background。",
@@ -895,7 +894,6 @@ export const MESSAGES: MessagesCatalog<OcrReviewMessages> = {
     argsMustBeObject: "ocr {name}: arguments must be a JSON object (got {received})",
     missingRequiredArgs:
       "ocr {name}: missing required parameter(s) {keys} (rejected outright, no side effects)",
-    bodyMustBeObject: "body must be a JSON object",
     outputFileMissing:
       "ocr did not write the --output file ({path}): {cause} — check that your ocr version supports --output, or query the session with ocr_session",
     outputFileTooLarge:
@@ -910,6 +908,7 @@ export const MESSAGES: MessagesCatalog<OcrReviewMessages> = {
     repoRequiredUnknownWorkspace:
       "repo is required: the current session workspace is unknown, pass the absolute path of a Git repository explicitly",
     repoMustBeAbsolute: "repo must be an absolute path: {root}",
+    repoRootEscapesFs: "repo contains a .. segment that escapes the filesystem root: {root}",
     repoMustNotBeFilesystemRoot:
       "repo must not be a filesystem root ({root}): every file under it would count as inside the " +
       "repo, so --rule / --background-file could feed files from outside it to the model; pass a " +
@@ -984,9 +983,6 @@ export const MESSAGES: MessagesCatalog<OcrReviewMessages> = {
       "Review incomplete: the CLI exited non-zero; {failed}/{selected} selected item(s) failed ({items}). " +
       "Comments below cover completed files only; use ocr_session(action=show/comments, id=<session_id>) " +
       "for the full session.",
-    partialResultNoCoverage:
-      "Review incomplete: the CLI exited non-zero and the receipt has no coverage details, so comments may " +
-      "cover only part of the input; use ocr_session(action=show/comments, id=<session_id>) for the full session.",
     lineZeroNote: "(line 0: not anchored, locate it via existing_code)",
     pathUnknown: "(path unknown)",
     parseFailedWithReason:
@@ -1101,7 +1097,6 @@ export const MESSAGES: MessagesCatalog<OcrReviewMessages> = {
       "ocr version timed out (nothing back within {seconds}s): that process was reaped. Retry later, " +
       "or run ocr version in a terminal yourself — this plugin never runs an install or upgrade on your behalf",
     providerModelRequired: "provider and model are both required",
-    bodyParseFailed: "failed to parse the body: {message}",
     reviewToolDescription:
       "Deep code review of Git changes with open-code-review (ocr): OCR runs its own configured LLM " +
       "(provider/model picked in the ocr-review settings card) as an independent reviewer and returns " +
@@ -1181,8 +1176,8 @@ export const MESSAGES: MessagesCatalog<OcrReviewMessages> = {
       "a review is a minutes-long task and blocking the call ties up the whole turn; true = block until it " +
       "finishes and return the aggregated summary directly. The background backstop window is the " +
       "ocrBackgroundMaxMs setting (default 0 = none); the foreground host wait cap is foregroundWaitMinutes, " +
-      "not OCR's --timeout. Both modes carry the host reaper guard: when dsh " +
-      "exits (including kill -9) the OCR process is terminated too",
+      "and 0/unset falls through to the host shell executor's maxTimeoutMs (bash-local/pwsh-local, 10 minutes by default), not OCR's --timeout. " +
+      "Both modes carry the host reaper guard: when dsh exits (including kill -9) the OCR process is terminated too",
     paramProvider: "Temporarily use a configured provider for this run",
     paramModel: "Temporarily override the model for this run",
     paramResume: "Resume from a previously interrupted session id (the id is in the result)",
@@ -1227,6 +1222,7 @@ export const MESSAGES: MessagesCatalog<OcrReviewMessages> = {
       "filter list by branch (exact match against the session branch; filtering applies before limit)",
     branchOnlyForList:
       "branch applies to action=list only (show/comments with an id reject it too)",
+    limitOnlyForList: "limit applies to action=list only (show/comments with an id reject it too)",
     paramSessionLimit: "list cap 1-100 (default 10)",
     paramSessionCommentLimit:
       "comments cap 1-500 (default 100); commentLimit is ignored by list/show",
@@ -1271,8 +1267,10 @@ export const MESSAGES: MessagesCatalog<OcrReviewMessages> = {
     llmHint:
       "providers is the built-in catalogue; models is the ChatGPT account-specific list; the effective review provider/model still comes from OCR's own config.",
     routingText: `
-- When the user asks to "review the code / Review / check my changes / review this commit or PR", use the ocr tools:
+- When the user asks to "review the code / Review / check my changes / review this commit or range", use the ocr tools:
   - ocr_review: OCR reviews workspace/commit/branch changes with its own configured LLM (effort controls depth, background carries context).
+    It does not fetch a PR by number: check the PR out first, or pass from/to explicitly; to review a PR number directly,
+    use the upstream open-code-review skill's PR mode.
     Add analysis=true for a separate behavior/impact analysis (commit/branch only, not with preview/resume; the report is
     returned in the summary's analysis field and a failed analysis does not change the review result).
   - ocr_scan: whole-file review of directories without git history, or of given paths.
@@ -1305,11 +1303,13 @@ export const MESSAGES: MessagesCatalog<OcrReviewMessages> = {
   is unchanged), or ocr_scan --resume to continue a scan.
 `.trim(),
     routingSummary: [
-      'When the user asks to "review the code / Review / check my changes / review this commit or PR", use the ocr tools:',
+      'When the user asks to "review the code / Review / check my changes / review this commit or range", use the ocr tools:',
       "- Pick the entry point first: ocr_review (workspace/commit/branch changes reviewed independently by OCR's own LLM), " +
         "ocr_scan (whole-file review of directories without git history, or of given paths), " +
         'ocr_delegate_preview / ocr_delegate_rule (only "file list + fitting rules", zero LLM on the OCR side; ' +
         "pair it with git diff and review yourself).",
+      "- This plugin does not fetch a PR by number: check the PR out or pass from/to; to review a PR number directly, " +
+        "use the upstream skill's PR mode.",
       "- When the scope is uncertain, start with ocr_delegate_preview or preview=true: it only lists file selection " +
         "and exclusion reasons, costs no LLM, and creates no session; for large scopes use exclude or split by commit.",
       "- Before ocr_review / ocr_scan, skim git log/diff/the commit message and distill 3-5 sentences of business " +
@@ -1340,7 +1340,7 @@ export type MessageParams = Record<string, string>;
  * host 半的 `{name}` 插值：与卡片侧官方 Translate 同语法（宿主那份实现在
  * dsh-client-locale 里，host 侧没有 i18n 面，只能借 shared 的这份）。
  *
- * 实现已收进 shared 的 `@jayyuen66/dsh-plugin-shared/lib/placeholder`，语义统一成
+ * 实现已收进 shared 的 `@jayyuen66/dsh-plugin-shared/tool`，语义统一成
  * 「缺值保留原文」—— 漏传一个参数时原样留着的 `{xxx}` 一眼可见，不会让一句文案悄悄塌掉。
  * @param template - 带 `{name}` 占位符的文案模板。
  * @param params - 占位符 → 已字符串化的值。

@@ -7,7 +7,7 @@
 
 import { createHash } from "node:crypto";
 import { readFile, stat } from "node:fs/promises";
-import { isRecord } from "@jayyuen66/dsh-plugin-shared/lib/record";
+import { isEnoent, isRecord } from "@jayyuen66/dsh-plugin-shared/tool";
 import { format } from "./messages.ts";
 import type { OcrReviewMessages } from "./messages.ts";
 import {
@@ -357,10 +357,6 @@ function normalizeServers(
   return { ok: true, value: recordOf(entries) };
 }
 
-function isNotFound(error: unknown): boolean {
-  return isRecord(error) && error["code"] === "ENOENT";
-}
-
 /** header 里的 `$VAR` / `${VAR}`；OCR 连接时按自己的环境展开，展开为空会硬失败。 */
 const HEADER_ENV_REF = /\$\{?\w+\}?/gu;
 const HEADER_ENV_PREFIX = /^\$\{?/u;
@@ -444,7 +440,7 @@ export async function readMcpServers(
     }
     text = await readFile(configPath, "utf8");
   } catch (error) {
-    if (!isNotFound(error)) {
+    if (!isEnoent(error)) {
       return {
         ok: false,
         error: format(messages.mcpReadFailed, { where: configPath, cause: String(error) }),

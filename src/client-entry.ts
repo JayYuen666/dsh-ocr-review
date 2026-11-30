@@ -24,14 +24,14 @@ import type { ReactNode } from "react";
 import { z } from "zod";
 import type { Context } from "@deepseek-ai/cordis";
 import type { BuiltInLocaleId } from "@deepseek-ai/dsh-client-locale/client";
-import type { LocaleDictOf } from "@deepseek-ai/dsh-client-ui-slots";
+import type { LocaleDictOf } from "@deepseek-ai/dsh-client-ui-slots/client";
 import type { SlotRegistry } from "@deepseek-ai/dsh-client-ui-renderer/client";
 // 配置表单的类型取官方声明（type-only：产物 client.js 里对包名零引用，由 build-client.test.ts
 // 的 external 判定守着），不再照抄一份 `getSnapshot: () => unknown` 的镜像。
 import type { ConfigForm, ConfigFormSnapshot } from "@deepseek-ai/dsh-client-ui-settings/client";
 // 槽位契约的所有权在属主包：`plugins.bundle.config` 由 plugin-manager 通过
-// `declare module '@deepseek-ai/dsh-client-ui-slots' { interface SlotMap }` 交出
-// （installed `dsh-client-ui-plugin-manager/lib/types/client/slot-contract.d.ts:73-104`，
+// `declare module '@deepseek-ai/dsh-client-ui-slots/client' { interface SlotMap }` 交出
+// （installed `dsh-client-ui-plugin-manager/lib/types/client/slot-contract.d.ts`，
 // 文件头明写「A registrant merges this contract with `import type` and registers
 // through `ctx.slots`; it never imports this package at runtime」）。本包过去没有那份
 // merge，也没有照抄一份——结果是 `ctx.slots.inject("plugins.bundle.config", …)` 的槽位名
@@ -55,6 +55,7 @@ import {
   Field,
   FieldTwoCol,
   NumberField,
+  ProgressBar,
   SaveBar,
   Section,
   SelectField,
@@ -65,15 +66,15 @@ import {
   Badge,
   StatusDot,
   diffTouched,
-  ensureCardUiCss,
   fieldOf,
+  asText,
   isRecord,
+  numberBoundsOf,
   splitHint,
-  useInvalidFields,
+  useCardDraft,
 } from "@jayyuen66/dsh-plugin-shared/client";
 import type { BadgeTone, DotTone, SelectOption } from "@jayyuen66/dsh-plugin-shared/client";
 import { OCR_BUNDLE_PACKAGE } from "../lib/remote-shape.ts";
-import { OCR_LOGO_DATA_URI } from "./ocr-icon.ts";
 import { OCR_TOOLVIEW_NAMES, OcrToolRow } from "./toolview.ts";
 import { createOcrReader } from "./remote.ts";
 import type { OcrReader } from "./remote.ts";
@@ -82,21 +83,21 @@ import type { OcrSelectRequest } from "../lib/remote-shape.ts";
 const NS: LocaleNs = "ocr-review";
 /**
  * `plugins.bundle.config` 是 keyed 槽，宿主派发的 entryKey 就是 bundle 的 **npm 包名**：
- *   · installed dsh-client-ui-plugin-manager/lib/client.js:1821
+ *   · installed dsh-client-ui-plugin-manager/lib/client.js
  *     `renderSlot("plugins.bundle.config", { view: "page" }, { entryKey: pkg.name })`；
- *   · 同文件 :2698 `configured: ledger.bundles.has(openPkg.name)`（决定这一节画不画）；
- *   · installed dsh-client-ui-renderer/lib/client.js:1154
+ *   · 同文件 `configured: ledger.bundles.has(openPkg.name)`（决定这一节画不画）；
+ *   · installed dsh-client-ui-renderer/lib/client.js
  *     `entriesOfSlot(slotKey).find((e) => e.options.key === opts?.entryKey)` 逐字相等；
- *   · 契约 installed dsh-client-ui-plugin-manager/lib/types/client/slot-contract.d.ts:96-100
+ *   · 契约 installed dsh-client-ui-plugin-manager/lib/types/client/slot-contract.d.ts
  *     「keyed by the bundle's package name」；官方占位者
- *     dsh-experimental-client-ui-voice-input/lib/client.js:5659-5661 同样写包名。
+ *     dsh-experimental-client-ui-voice-input/lib/client.js 同样写包名。
  * 写成裸条目 id（`ocr-review`）匹配不到任何 entry → 整张卡在 bundle 页面上**静默不渲染**
  * （不是回落、不是报错）。值 = 本包 package.json 的 name，且必须出现在 profile 的
  * `dsh.profile.bundles` 里；test/build-client.test.ts 从
  * `~/.dsh/profiles/web/package.json` 解析校验，不在此处硬抄一份到测试。
  * 唯一定义在 lib/remote-shape.ts 的 OCR_BUNDLE_PACKAGE（descriptor id / $mount 位
  * 与这里是同一份值），设置命名空间**不跟着改**：下面 `ctx.configForms.get(NS)` 仍取
- * 裸条目 id（installed dsh-client-ui-settings/lib/client.js:1309-1315 把入参原样当
+ * 裸条目 id（installed dsh-client-ui-settings/lib/client.js 把入参原样当
  * settings 命名空间用）。
  */
 const BUNDLE_PKG = OCR_BUNDLE_PACKAGE;
@@ -107,11 +108,6 @@ const SECTION_ID = "ocr-review";
 
 /** 分区在导航里的位次：宿主已占 -10/0/10/15/20，本包三仓的分区排在 agent-presets 之后。 */
 const SECTION_ORDER = 32;
-
-/** 未知值 → 安全字符串（非字符串给 ''）。 */
-function strOf(value: unknown): string {
-  return typeof value === "string" ? value : "";
-}
 
 /** 设置行的取值域：枚举/计数都交给 zod 声明，界面只消费解析后的类型。 */
 const EFFORT_SCHEMA = z.enum(["auto", "low", "medium", "high"]);
@@ -273,16 +269,6 @@ const ACTIONS_CLASS = "dsu-actions";
 /** 小节标题的类名（详情页区块共用；sonarjs 的重复字面量门禁）。 */
 const CARD_NAME_CLASS = "ocr-card-name";
 
-const CARD_CSS = [
-  ".ocr-card-name{color:var(--dsw-alias-label-primary);font-size:14px;font-weight:600;line-height:1.4}",
-  // 管理区的大号 JSON 输入框：shared 的 textarea 高度不够放整段 servers 配置。
-  ".ocr-adminTextarea{min-height:160px}",
-  // 一级分区里没有插件页那层卡片外壳，自己给一点上下留白。
-  ".ocr-page{padding:4px 0 8px}",
-  // 导航图标：官方标记（绿底 + 黑眼睛）的 SVG 原样内联。图形自带对比度，两种主题都成立。
-  `.ocr-icon{display:inline-block;background-image:url(${OCR_LOGO_DATA_URI});background-size:100% 100%;background-repeat:no-repeat}`,
-].join("\n");
-
 export interface DshModel {
   id: string;
   name: string;
@@ -346,7 +332,7 @@ export type EntryForm = ConfigForm<Record<string, unknown>>;
 /**
  * 官方 `LocaleRuntime.register` 类型化重载的字典参数，取在本包命名空间上：
  * `Record<BuiltInLocaleId, LocaleDictOf<'ocr-review'>>`——两语（官方 `BuiltInLocaleId`
- * = `"zh" | "en"`，installed `dsh-client-locale/lib/types/locale-settings.d.ts:10-12`）
+ * = `"zh" | "en"`，installed `dsh-client-locale/lib/types/locale-settings.d.ts`）
  * 必须齐、每语的键集必须等于 `UiMessages`，都由官方表达式给出。
  */
 export type LocaleCatalog = Record<BuiltInLocaleId, LocaleDictOf<typeof NS>>;
@@ -354,7 +340,7 @@ export type LocaleCatalog = Record<BuiltInLocaleId, LocaleDictOf<typeof NS>>;
 /** 这张卡自己用的渲染视图（官方快照里有用的那部分 + 默认值）。
  *  `status`/`writable` 两位出自**同一个**官方源：属主包交给配置页的那份状态
  *  （`ConfigPageForm['state']`，installed `dsh-client-ui-plugin-manager/lib/types/client/
- *  slot-contract.d.ts:150-155`，其类型就是官方 `ConfigFormSnapshot<Record<string, unknown>>`
+ *  slot-contract.d.ts`，其类型就是官方 `ConfigFormSnapshot<Record<string, unknown>>`
  *  的再投影）。原先 `status` 已经从 `ConfigFormSnapshot` 取，`writable` 却还是自己抄来的
  *  `boolean`——两位两个来源就各漂各的，现在同源了。宿主把 status 的取值域或 writable 的
  *  必选性一改，这里当场红。
@@ -601,6 +587,7 @@ export function buildCliStatusRow(deps: OcrCardDeps): ReactNode {
     "div",
     { className: ACTIONS_CLASS, "data-field": "cli-status" },
     button,
+    deps.busy === "probe" ? createElement(ProgressBar, { label: t("detecting") }) : null,
   );
   const status = cliStatusLine(t, deps.binary);
   const versionText = cliVersionText(t, deps.binary);
@@ -903,10 +890,24 @@ function buildActionField(deps: OcrCardDeps): ReactNode {
     },
     t("migrateKeys"),
   );
+  const actionBusy = deps.busy === "apply" || deps.busy === "test" || deps.busy === "migrate";
+  let busyLabel = t("migrateKeys");
+  if (deps.busy === "apply") {
+    busyLabel = t("applying");
+  } else if (deps.busy === "test") {
+    busyLabel = t("testConnection");
+  }
   return createElement(
     Field,
     { label: t("actionsLabel"), wide: true },
-    createElement("div", { className: ACTIONS_CLASS }, applyBtn, testBtn, migrateBtn),
+    createElement(
+      "div",
+      { className: ACTIONS_CLASS },
+      applyBtn,
+      testBtn,
+      migrateBtn,
+      actionBusy ? createElement(ProgressBar, { label: busyLabel }) : null,
+    ),
   );
 }
 
@@ -1138,7 +1139,7 @@ export function buildSettingsSection(
     ...splitHint(t("maxCommentsHint")),
     field: "maxComments",
     value: deps.maxCommentsValue,
-    ...(COUNT_SCHEMA.minValue === null ? {} : { min: COUNT_SCHEMA.minValue }),
+    ...numberBoundsOf(COUNT_SCHEMA),
     step: 1,
     invalidHint: t("outOfRange"),
     disabled: !writable || deps.settingsBusy,
@@ -1155,7 +1156,7 @@ export function buildSettingsSection(
     ...splitHint(t("foregroundWaitHint")),
     field: "foregroundWaitMinutes",
     value: deps.foregroundWaitMinutesValue,
-    ...(COUNT_SCHEMA.minValue === null ? {} : { min: COUNT_SCHEMA.minValue }),
+    ...numberBoundsOf(COUNT_SCHEMA),
     step: 1,
     invalidHint: t("outOfRange"),
     disabled: !writable || deps.settingsBusy,
@@ -1248,7 +1249,7 @@ export function buildScanSection(
     ...splitHint(t("scanMaxTokensHint")),
     field: "scanMaxTokens",
     value: deps.scanMaxTokensValue,
-    ...(COUNT_SCHEMA.minValue === null ? {} : { min: COUNT_SCHEMA.minValue }),
+    ...numberBoundsOf(COUNT_SCHEMA),
     step: 1,
     invalidHint: t("outOfRange"),
     disabled: !writable || deps.settingsBusy,
@@ -1265,7 +1266,7 @@ export function buildScanSection(
     ...splitHint(t("scanConcurrencyHint")),
     field: "scanConcurrency",
     value: deps.scanConcurrencyValue,
-    ...(COUNT_SCHEMA.minValue === null ? {} : { min: COUNT_SCHEMA.minValue }),
+    ...numberBoundsOf(COUNT_SCHEMA),
     step: 1,
     invalidHint: t("outOfRange"),
     disabled: !writable || deps.settingsBusy,
@@ -1408,7 +1409,7 @@ async function refreshProviders(
     }
     const json = await reader.providers();
     if (fieldOf(json, "ok") === false) {
-      const detail = strOf(fieldOf(json, "error"));
+      const detail = asText(fieldOf(json, "error"));
       throw new Error(detail === "" ? t("remoteUnavailable") : detail);
     }
     const payload = providersPayloadOf(json);
@@ -1439,8 +1440,8 @@ function readerPost(reader: OcrReader | undefined, t: Translate): CardPost {
     }
     switch (action) {
       case "select": {
-        const provider = strOf(fieldOf(body, "provider"));
-        const model = strOf(fieldOf(body, "model"));
+        const provider = asText(fieldOf(body, "provider"));
+        const model = asText(fieldOf(body, "model"));
         const reply = await reader.select(provider, model);
         return { json: () => Promise.resolve(reply) };
       }
@@ -1505,7 +1506,7 @@ export async function runApplySelection(deps: ApplySelectionDeps): Promise<void>
       let verified = true;
       const llmTestRaw = fieldOf(selJson, "llmTest");
       if (isRecord(llmTestRaw)) {
-        const testOutput = strOf(fieldOf(llmTestRaw, "output")).slice(0, 400);
+        const testOutput = asText(fieldOf(llmTestRaw, "output")).slice(0, 400);
         verified = fieldOf(llmTestRaw, "ok") === true;
         testText = verified ? t("llmTestPassed") : `${t("llmTestFailed")}${testOutput}`;
       } else {
@@ -1519,7 +1520,7 @@ export async function runApplySelection(deps: ApplySelectionDeps): Promise<void>
       deps.setActionMsg({ ok: verified, text: appliedText });
       void deps.refresh();
     } else {
-      const failure = strOf(fieldOf(selJson, "error"));
+      const failure = asText(fieldOf(selJson, "error"));
       deps.setActionMsg({ ok: false, text: failure === "" ? t("applyFailed") : failure });
     }
   } catch (error: unknown) {
@@ -1570,7 +1571,7 @@ async function runTestConnection(deps: CardActionDeps): Promise<void> {
     const res = await deps.post("test");
     const json: unknown = await res.json();
     const ok = fieldOf(json, "ok") === true;
-    const testOutput = strOf(fieldOf(json, "output"));
+    const testOutput = asText(fieldOf(json, "output"));
     deps.setActionMsg({
       ok,
       text: (ok ? t("llmTestPassed") : t("llmTestFailed")) + testOutput,
@@ -1608,12 +1609,12 @@ export async function runProbe(deps: ProbeActionDeps): Promise<void> {
     const json: unknown = await res.json();
     const ok = fieldOf(json, "ok") === true;
     const head = ok
-      ? t("probeVersion", { version: strOf(fieldOf(json, "version")) })
-      : t("probeReason", { reason: strOf(fieldOf(json, "reason")) });
-    const output = strOf(fieldOf(json, "output"));
+      ? t("probeVersion", { version: asText(fieldOf(json, "version")) })
+      : t("probeReason", { reason: asText(fieldOf(json, "reason")) });
+    const output = asText(fieldOf(json, "output"));
     // `changeText` 是宿主按「实测版本 ≠ 核对版本」或「压根没装」才给的那句换版命令；
     // 一致时它是空串，这里就不许多嘴。
-    const change = strOf(fieldOf(json, "changeText"));
+    const change = asText(fieldOf(json, "changeText"));
     const lines = [head, change, output].filter((line) => line !== "");
     deps.setProbeMsg({ ok, text: lines.join("\n") });
     // 走完一次来回就重读载荷：状态那一行是页面装载时读的，而探测吃的是**此刻**的文件系统。
@@ -1654,7 +1655,7 @@ function keepNewerEdits(
 ): Record<string, unknown> {
   const kept: Record<string, unknown> = {};
   for (const [field, draft] of Object.entries(prev)) {
-    if (!(field in submitted) || submitted[field] !== draft) {
+    if (!Object.hasOwn(submitted, field) || submitted[field] !== draft) {
       kept[field] = draft;
     }
   }
@@ -1733,7 +1734,7 @@ function draftFieldsOf(
   value: Record<string, unknown>,
 ): DraftFields {
   const eff = (field: string, def: unknown): unknown =>
-    field in touched ? touched[field] : (value[field] ?? def);
+    Object.hasOwn(touched, field) ? touched[field] : (value[field] ?? def);
   return {
     effortValue: textOf(eff("effort", "auto"), EFFORT_SCHEMA, "auto"),
     languageValue: textOf(eff("language", "中文"), LANGUAGE_SCHEMA, "中文"),
@@ -1746,7 +1747,7 @@ function draftFieldsOf(
       0,
       COUNT_SCHEMA,
     ),
-    ocrConfigPathValue: strOf(eff("ocrConfigPath", "")),
+    ocrConfigPathValue: asText(eff("ocrConfigPath", "")),
     // 0 = 「不传该 flag、用 OCR 模板默认」，是合法初值而不是「未设置」。
     scanMaxTokensValue: numOf(eff("scanMaxTokens", 0), 0, COUNT_SCHEMA),
     scanConcurrencyValue: numOf(eff("scanConcurrency", 0), 0, COUNT_SCHEMA),
@@ -1989,21 +1990,16 @@ interface SettingsDrafts {
  * 行数留在这个仓的函数长度上限内（判据与 lesson-loop 的同名两处一致）。
  */
 function useSettingsDrafts(value: Record<string, unknown>): SettingsDrafts {
-  const [touched, setTouched] = useState<Record<string, unknown>>({});
   const [settingsBusy, setSettingsBusy] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
-  // 越界集与重置信号由 shared 的 `useInvalidFields()` 提供（六个仓共用同一套判定）。
-  const invalid = useInvalidFields();
+  // 越界集与重置信号由 shared 的 `useCardDraft()` 提供（七个仓共用同一套判定）。
+  const { touched, setTouched, invalid, dirtyKeys, setField, discard } = useCardDraft(value, {
+    onDiscard: () => {
+      setSaveError(null);
+    },
+  });
   const { blocked, resetToken, reportInvalid } = invalid;
-  const dirty = diffTouched(touched, value).length > 0;
-  const setField = (field: string, draft: unknown): void => {
-    setTouched((prev) => ({ ...prev, [field]: draft }));
-  };
-  const discard = (): void => {
-    setTouched({});
-    setSaveError(null);
-    invalid.clear();
-  };
+  const dirty = dirtyKeys.length > 0;
   return {
     touched,
     setTouched,
@@ -2020,7 +2016,6 @@ function useSettingsDrafts(value: Record<string, unknown>): SettingsDrafts {
   };
 }
 
-/** 管理区的状态与动作（MCP 配置 + ChatGPT 登录态/切换）；OcrCard 只负责摆位置。 */
 /** 管理区的状态与动作（MCP 配置 + ChatGPT 登录态/切换）；OcrCard 只负责摆位置。
  *  refresh：providers 载荷的重读口——写盘动作成功后必须重读，否则「当前配置」行与
  *  provider/model 预选继续显示旧值。 */
@@ -2299,42 +2294,42 @@ function OcrSection(props: CardSlotProps): ReactNode {
  * 这张卡用到的 ctx 上的成员：`effect` 和 `slots` 直接取官方服务的类型，`locale` 取官方**带类型的**
  * 重载，只有 `configForms` 仍是方法子集投影（原因见那一条）。
  *
- * - `effect`：cordis 官方效应面（installed `@deepseek-ai/cordis/lib/types/fiber.d.ts:8`
- *   的 `interface Context extends Pick<Fiber, 'effect'>`，:157/:159 两个重载）。原先这里
+ * - `effect`：cordis 官方效应面（installed `@deepseek-ai/cordis/lib/types/fiber.d.ts`
+ *   的 `interface Context extends Pick<Fiber, 'effect'>`，两个重载）。原先这里
  *   手写的是 `(factory: () => (() => void) | undefined, label?: string) => void`——返回位
  *   被抄成了 `void`，而官方交回的是可 await 的 `Disposable`/`AsyncDisposable`；抄一次就把
  *   cordis 形状变化时立刻报错的机会就丢掉了。
  * - `slots`：官方 `SlotRegistry`（renderer 把它增强进 cordis `Context`，installed
- *   `dsh-client-ui-renderer/lib/types/client/index.d.ts:27`）的**方法子集投影**。取 `Pick`
+ *   `dsh-client-ui-renderer/lib/types/client/index.d.ts`）的**方法子集投影**。取 `Pick`
  *   而不是 `Context["slots"]` 整个类型：`SlotRegistry` 是带 private 字段的 cordis
  *   `Service` 类（cordis 同目录的 registry.d.ts），TS 对它做名义比较，测试替身无法满足。
- *   `register` 逐字复用 `SlotCore['register']`（`registry.d.ts:85`，两个重载），
- *   `inject` 是 `registry.d.ts:111` 的「按槽位声明生命周期装 effect」那一位（disposer
- *   随 collapse 重跑工厂的语义就写在 :100）。合并进 `SlotMap` 的槽位键在这里是
+ *   `register` 逐字复用 `SlotCore['register']`（`registry.d.ts`，两个重载），
+ *   `inject` 是 `registry.d.ts` 的「按槽位声明生命周期装 effect」那一位（disposer
+ *   随 collapse 重跑工厂的语义就写在同文件）。合并进 `SlotMap` 的槽位键在这里是
  *   **编译期受检**的：`inject`/`register` 的 key 参数域就是 `keyof SlotMap & string`，
  *   `plugins.bundle.config` 能过靠的是文件头那条 `import type` 把属主 merge 载入 program。
  * - `configForms`：宿主的配置表单服务（installed
- *   `dsh-client-ui-settings/lib/types/client/config-form.d.ts:94-98` 交出
- *   `Context.configForms`，`get:142` 按 profile 条目 id 取那张共享表单）：取代已随宿主
+ *   `dsh-client-ui-settings/lib/types/client/config-form.d.ts` 交出
+ *   `Context.configForms`，`get` 按 profile 条目 id 取那张共享表单）：取代已随宿主
  *   移除的 `settingsScope`（installed 全树零命中）。只投影用到的 `get`：官方
  *   `ConfigForms.get` 是泛型（`<T>(entryId) => ConfigForm<T>`），且 `ConfigForms` 同样是
  *   Service 类 → 既不能整类型用，也不能把 `Pick` 交给测试替身；这里把 `T` 固定在这张卡唯一取的
  *   那张表单上，返回类型仍是官方 `ConfigForm`。写侧的 `remote.settings` 由 provider 自己的
  *   fiber 承担，故此处不必声明。
  * - `locale`：官方 `@deepseek-ai/dsh-client-locale` 的 client 面（`LocaleRuntime`，installed
- *   `lib/types/client/index.d.ts:97`）在**类型化**那两条重载上的投影：
- *   - `register`：`index.d.ts:199` 的 `register<N extends Extract<keyof
+ *   `lib/types/client/index.d.ts`）在**类型化**那两条重载上的投影：
+ *   - `register`：`index.d.ts` 的 `register<N extends Extract<keyof
  *     LocaleNamespaceMap, string>>(ns: N, dicts: Record<BuiltInLocaleId,
  *     LocaleDictOf<N>>)`，取在 `typeof NS` 上：字典参数即上面的 `LocaleCatalog`
  *     （两语必须一次交齐，缺一门即编译期红）。
- *     ⚠ 不用 :209 那条未类型化的三参重载（`dict: LocaleDict = Record<string, string>`）：
+ *     ⚠ 不用未类型化的三参重载（`dict: LocaleDict = Record<string, string>`）：
  *     `UiMessages` 按 lint 的 `consistent-type-definitions` 必须是 `interface`，而
  *     interface 拿不到隐式索引签名，走那条得先本包自己把字典再投影一次；有限键映射那条
  *     既满足官方契约、又让「少一门语言」「多一个键」都在编译期红。
- *   - `bind`：:219 的类型化那条（`bind<N>(ns: N): TranslateNS<N>`）。本包命名空间已 merge
+ *   - `bind`：类型化那条（`bind<N>(ns: N): TranslateNS<N>`）。本包命名空间已 merge
  *     进 `LocaleNamespaceMap`（见 ui-messages.ts），故取在 `typeof NS` 上就是本包键集收窄的
  *     `Translate`。
- *     ⚠ 不写成 `LocaleRuntime['bind']`：那会把 :226 的未类型化重载（返回
+ *     ⚠ 不写成 `LocaleRuntime['bind']`：那会把未类型化的重载（返回
  *     `Translate<string>`）一起带进目标类型，任何单一实现都满足不了两条（quality-gate 侧
  *     实测过这一位换成 `LocaleRuntime["bind"]` 后的报错：
  *     `Type 'string' is not assignable to type 'LocaleKeysOf<"quality-gate">'`）。
@@ -2359,17 +2354,6 @@ function apply(ctx: ClientCtx): void {
   if (!claimApply(ctx, "ocrReviewCardApplied", "ocr-review-card: apply claim")) {
     return;
   }
-  ctx.effect(() => {
-    const disposeShared = ensureCardUiCss();
-    const tag = document.createElement("style");
-    tag.id = "ocr-review-card-css";
-    tag.textContent = CARD_CSS;
-    document.head.append(tag);
-    return () => {
-      tag.remove();
-      disposeShared();
-    };
-  }, "ocr-review-card: styles");
   // 本包的共享表单：条目 id == cordis.patch.yml 里的裸 id `ocr-review`（隐式
   // settings 命名空间即条目 id，host.ts 隐式注册用的也是它），与 locale 命名空间同源，
   // 故直接复用 NS。
@@ -2379,7 +2363,7 @@ function apply(ctx: ClientCtx): void {
   // （官方要求每个内置 locale 都在，缺一门即编译期红；disposer 随 effect 回收），再
   // bind 出稳定的取文案函数交给卡片。语言切换由宿主驱动 slot 重渲染，无需重载页面。
   // 一次性交齐与旧的两份逐语注册在宿主侧是**同一条代码路径**：installed
-  // dsh-client-locale/lib/client.js:1379-1405 的 `register(ns, localeOrDicts, dict)` 在
+  // dsh-client-locale/lib/client.js 的 `register(ns, localeOrDicts, dict)` 在
   // 第二参不是字符串时走 `Object.entries(localeOrDicts)`，两份字典进同一个 `pairs`，
   // 返回的是**一个**回收全部 pairs 的 disposer（旧写法是两个 disposer 手工串起来）。
   ctx.effect(() => ctx.locale.register(NS, UI_MESSAGES), "ocr-review-card: locale dictionaries");
@@ -2422,7 +2406,7 @@ function apply(ctx: ClientCtx): void {
         // 本槽 plugins.bundle.config 按 bundle 包名 keyed。
         // 键值定案：宿主派发 `entryKey: pkg.name`（= bundle 的 npm 包名），
         // 证据见上面 BUNDLE_PKG 的注释块；按裸条目 id 注册 = renderer 逐字相等匹配不到
-        // （installed dsh-client-ui-renderer/lib/client.js:1154）= 卡片完全不渲染。
+        // （installed dsh-client-ui-renderer/lib/client.js）= 卡片完全不渲染。
         // 表单侧不变：上面 `ctx.configForms.get(NS)` 仍吃裸条目 id。
         name: "plugins.bundle.config",
         key: BUNDLE_PKG,
@@ -2431,12 +2415,12 @@ function apply(ctx: ClientCtx): void {
       OcrCard,
     );
     // disposer 只 unregister()，**不 dispose 表单**：宿主的 `configForms.get(entryId)`
-    // 交回的是 provider 自己持有的共享表单（installed config-form.d.ts:138-142
+    // 交回的是 provider 自己持有的共享表单（installed config-form.d.ts
     // "The entry's form, owned by this provider"），消费契约 `ConfigForm`
     //（config-form-types.d.ts 的 ConfigForm）里根本没有 dispose，消费者无从销毁；provider 在自己的
-    // fiber 上统一回收（installed lib/client.js:1290-1293）。slot collapse 会调用本
+    // fiber 上统一回收（installed lib/client.js）。slot collapse 会调用本
     // disposer 并在再次声明时**重跑工厂**（installed
-    // dsh-client-ui-renderer/lib/types/client/registry.d.ts:100 "Collapse disposes the
+    // dsh-client-ui-renderer/lib/types/client/registry.d.ts "Collapse disposes the
     // effect and a later declaration runs it again"）——表单共享且长活，所以重跑后写入
     // 依然写到磁盘；旧 `settingsScope` 那种「离开插件页一次之后 scope 永久 disposed、之后每次
     // 保存被静默丢弃」的坑（早先那个 fiber 级 dispose）随该服务一起消失。

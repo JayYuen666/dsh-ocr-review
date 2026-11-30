@@ -9,7 +9,7 @@
 // 安全规则和 lib/ocr-config.ts 一致：投影只搬形状，`apiKeyEnv` 是凭据 ref 的名字而不是 key 的值，
 // 本模块不读任何凭据，返回值里也不会出现 key。
 
-import { fieldOf, isRecord } from "@jayyuen66/dsh-plugin-shared/lib/record";
+import { fieldOf, isRecord } from "@jayyuen66/dsh-plugin-shared/tool";
 
 /** llm-pi-ai 命名空间里 provider 表的字段名。导出给 lib/provider-source.ts：读取时判断
  *  「命名空间里有 providers 表吗」用的是同一张表，两处各写一份字面量迟早会不一致。 */
@@ -31,6 +31,10 @@ export interface ProviderDefault {
   provider: string;
   displayName: string;
   settingsNs: string;
+  /** 宿主目录交出的 section 内路径：pi-ai 字典是 `["providers", <provider>]`，
+   *  provider row（整份 section 就是 profile）是 `[]`。旧宿主/旧夹具不交时按 pi-ai
+   *  字典处理（由 provider-source 侧只对显式 `[]` 启用 row 投影）。 */
+  settingsPath?: readonly string[];
   defaultBaseURL?: string;
 }
 
@@ -59,8 +63,8 @@ export interface DshProvider {
 /**
  * llm-pi-ai 的 `api` 协议 → OCR config 的 `protocol` 映射。
  *
- * 两侧枚举的对照（dsh packages/llm/llm-pi-ai/src/provider.ts:48-53 的 PROTOCOLS
- * 对 OCR config_cmd.go:796 的 "Protocol values: anthropic, anthropic-bedrock,
+ * 两侧枚举的对照（dsh packages/llm/llm-pi-ai/src/provider.ts 的 PROTOCOLS
+ * 对 OCR config_cmd.go 的 "Protocol values: anthropic, anthropic-bedrock,
  * openai, openai-responses"）：openai-completions 与 OCR 的 openai 是同一条
  * OpenAI Chat Completions 线协议；anthropic-messages 即 OCR 的 anthropic。
  * rc.2 新增的 google-generative-ai 不在下表：OCR 1.13.10 的 protocol 白名单没有
@@ -235,13 +239,18 @@ function providerFromRaw(name: string, raw: unknown, defaultBaseURL?: string): D
 export function providersFromSettingsValue(
   value: unknown,
   defaults: readonly ProviderDefault[] = [],
+  /** 由 provider row 生效的 route 名：宿主按 entry 顺序让后声明者胜，字典里可能仍有
+   *  同名旧条目。调用方必须把这一组排除，否则卡片会读错 section。 */
+  skip: ReadonlySet<string> = new Set(),
 ): DshProvider[] {
   const providers = fieldOf(value, PROVIDERS_FIELD);
   if (!isRecord(providers)) {
     return [];
   }
   const out: DshProvider[] = [];
-  for (const [name, raw] of Object.entries(providers)) {
+  for (const [name, raw] of Object.entries(providers).filter(
+    ([providerName]) => !skip.has(providerName),
+  )) {
     // provider 名是写侧落 `custom_providers.<name>` 的键：空名/全空白名、原型链危险键
     // 与 1.13.3 拒绝的空点号分段在投影层整条丢弃（写侧对普通对象赋值，
     // "__proto__" 是 setter、写进去会凭空丢失）。
@@ -294,5 +303,30 @@ export function providerFromProfile(value: unknown, profile: ProviderDefault): D
     protocol: "openai",
     baseURL,
     models,
+  };
+}
+
+/**
+ * 通用 provider row（`settingsPath: []`、整份 section 就是 pi-ai profile）→ DshProvider。
+ *
+ * 与 DeepSeek 单 section 的区别是**协议不能写死**：provider row 的 profile 允许 `api`
+ * 声明，按与 pi-ai 字典同一张映射表换算；未声明时才是 pi-ai 的 openai-completions 默认。
+ * 字段归一（baseURL 校验、apiKeyEnv 白名单、models 形状）全部复用 `providerFromRaw`，
+ * 避免两条投影各写一套判据。displayName 优先取目录的标签（catalog 行常把它放在目录里），
+ * profile 自己写了的非空值仍优先。
+ */
+export function providerFromRow(value: unknown, profile: ProviderDefault): DshProvider | null {
+  const parsed = providerFromRaw(profile.provider, value, profile.defaultBaseURL);
+  if (parsed === null) {
+    return null;
+  }
+  const fallbackDisplayName =
+    typeof profile.displayName === "string" ? profile.displayName.trim() : "";
+  return {
+    ...parsed,
+    displayName:
+      parsed.displayName === profile.provider && fallbackDisplayName !== ""
+        ? fallbackDisplayName
+        : parsed.displayName,
   };
 }

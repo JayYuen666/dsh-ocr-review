@@ -11,8 +11,8 @@
 // 不在此列的中文：`{ value: "中文", label: "中文" }` 那一行——value 是写进
 // config.language 并透传给外部 ocr CLI 的枚举值，label 是语言的自称（任何界面语言
 // 里「中文」都写作「中文」，翻成 Chinese 反而认错）。二者都不是界面文案。
-import type { TranslateNS as OfficialTranslateNS } from "@deepseek-ai/dsh-client-ui-slots";
-import type { MessagesCatalog } from "@jayyuen66/dsh-plugin-shared/lib/locale";
+import type { TranslateNS as OfficialTranslateNS } from "@deepseek-ai/dsh-client-ui-slots/client";
+import type { MessagesCatalog } from "@jayyuen66/dsh-plugin-shared/client";
 
 /** 本包设置卡产出的全部界面文案。 */
 export interface UiMessages {
@@ -115,8 +115,6 @@ export interface UiMessages {
   readonly languageHint: string;
   /** 自动验证行标题。 */
   readonly autoVerifyLabel: string;
-  /** 自动验证行说明。 */
-  readonly autoVerifyHint: string;
   /** maxComments 行标题。 */
   readonly maxCommentsLabel: string;
   /** maxComments 行说明。 */
@@ -214,8 +212,7 @@ export interface UiMessages {
   readonly probeReceipt: string;
   readonly copy: string;
   readonly copied: string;
-  /** 模型工具行的标题（Web Client 的 tool.call.toolview 卡）。 */
-  /** 工具行摘要里的标签与状态。 */
+  /** 模型工具行的标题（Web Client 的 tool.call.toolview 卡）与工具行摘要里的标签、状态。 */
   readonly toolRepoLabel: string;
   readonly toolPathsLabel: string;
   readonly toolScopeLabel: string;
@@ -237,29 +234,28 @@ export interface UiMessages {
   readonly toolRunning: string;
   readonly toolFailed: string;
   readonly toolDone: string;
-  readonly toolEmpty: string;
   readonly modelFreeHint: string;
   readonly modelPlaceholder: string;
 }
 
 /**
  * 本包的文案命名空间 merge 进官方的 `LocaleNamespaceMap`（installed
- * `dsh-client-ui-slots/lib/types/index.d.ts:22-31`「Locale namespace table. Dictionary
+ * `dsh-client-ui-slots/lib/types/client/index.d.ts`「Locale namespace table. Dictionary
  * owners extend via declaration merging (exactly like {@link SlotMap} …)」）。这不是可选
  * 的美化：官方 `LocaleRuntime.bind` 有两条重载（installed
- * `dsh-client-locale/lib/types/client/index.d.ts:219` 的类型化那条、:226 的
- * `bind(ns: string): Translate` 未类型化那条），不 merge 时本包命名空间只能落到后面那条，
+ * `dsh-client-locale/lib/types/client/index.d.ts` 的类型化那条与未类型化的
+ * `bind(ns: string): Translate`），不 merge 时本包命名空间只能落到后面那条，
  * 拿回来的 `t` 接受的键是宽 `string`——卡片要的那个只认自己那几个键的 `t` 于是**没有任何官方来源**，
  * 本地只好继续手写一个官方给不出的函数形状。实测撤掉下面这一行（本包不再 merge），
  * 官方 `LocaleDictOf` / `TranslateNS` 的约束域立刻只剩宿主包 merge 的那三个命名空间
  * （`Type '"ocr-review"' does not satisfy the constraint
  * '"common" | "pluginManager" | "settings.locale"'`，TS2344）：merge 是键的范围的**唯一**入口。
- * merge 之后键集由官方 `TranslateNS<NS>`（`index.d.ts:67`，`= Translate<LocaleKeysOf<N>>`，
- * :45/:59）表达，`t("拼错的键")` 在编译期红。
+ * merge 之后键集由官方 `TranslateNS<NS>`（`lib/types/client/index.d.ts`，`= Translate<LocaleKeysOf<N>>`，
+ * 同文件）表达，`t("拼错的键")` 在编译期红。
  * ⚠ 表的键必须是字面量（interface 的键不接受计算属性），所以下面那条等号常量是这里的唯一来源，
  * client-entry.ts 的 `NS` 按它的类型 `LocaleNs` 标注：两边哪天分叉，那行编译期就红。
  */
-declare module "@deepseek-ai/dsh-client-ui-slots" {
+declare module "@deepseek-ai/dsh-client-ui-slots/client" {
   interface LocaleNamespaceMap {
     /** 本包设置卡的全部界面文案键。 */
     "ocr-review": keyof UiMessages;
@@ -278,7 +274,7 @@ const LOCALE_NS_KEY = "ocr-review" as const;
 export type LocaleNs = typeof LOCALE_NS_KEY;
 
 /**
- * 卡片取文案的函数形状：官方 `TranslateNS<N>`（installed `index.d.ts:67`，
+ * 卡片取文案的函数形状：官方 `TranslateNS<N>`（installed `lib/types/client/index.d.ts`，
  * `= Translate<LocaleKeysOf<N>>`，而 `Translate<K> = (key: K, params?) => string`，
  * dsh-client-locale 的 index.d.ts 里 Translate 的声明）——允许的键就是上面 merge 出来的 `keyof UiMessages` **并上**官方 `common`
  * 命名空间的共享词（官方 `LocaleKeysOf` 的并集：宿主查找链在本命名空间 miss 之后确实
@@ -340,7 +336,6 @@ export const UI_MESSAGES: MessagesCatalog<UiMessages> = {
     languageLabel: "评审语言",
     languageHint: "OCR 评论输出语言（写入 config.language）",
     autoVerifyLabel: "应用后自动验证",
-    autoVerifyHint: "选择 provider/model 后自动跑 ocr llm test",
     maxCommentsLabel: "摘要评论条数 (maxComments)",
     maxCommentsHint:
       "返回给模型的 top 评论条数；0 = 全部（含未锚定行，输出大）（默认见本行设置项的初值）",
@@ -425,7 +420,6 @@ export const UI_MESSAGES: MessagesCatalog<UiMessages> = {
     toolRunning: "运行中",
     toolFailed: "失败",
     toolDone: "完成",
-    toolEmpty: "无结果",
     modelFreeHint: "该 provider 没有目录模型列表，可直接输入模型 ID。",
     modelPlaceholder: "例如 gpt-4o",
   },
@@ -485,7 +479,6 @@ export const UI_MESSAGES: MessagesCatalog<UiMessages> = {
     languageLabel: "Review language",
     languageHint: "Output language of OCR comments (written into config.language)",
     autoVerifyLabel: "Verify after applying",
-    autoVerifyHint: "Run `ocr llm test` automatically after picking a provider/model",
     maxCommentsLabel: "Summary comment cap (maxComments)",
     maxCommentsHint:
       "Top comments returned to the model; 0 = all (including unanchored lines, large output) (default: the row's initial value)",
@@ -575,7 +568,6 @@ export const UI_MESSAGES: MessagesCatalog<UiMessages> = {
     toolRunning: "running",
     toolFailed: "failed",
     toolDone: "done",
-    toolEmpty: "no result",
     modelFreeHint: "This provider has no catalog model list; enter the model ID directly.",
     modelPlaceholder: "e.g. gpt-4o",
   },

@@ -303,8 +303,7 @@ describe("assertAbsoluteRoot / resolveRoot", () => {
     expect(rootOf("/repo/")).toBe("/repo");
     expect(rootOf("/repo//sub/")).toBe("/repo/sub");
     expect(rootOf("/repo/./a")).toBe("/repo/a");
-    // 「..」段按 posix.normalize 的词法化简落到实际目标（"/repo/../.." 即根），
-    // 不存在解析后仍含「..」的形态。
+    // 「..」段按词法化简落到实际目标；越过根的形状由下一条用例单独拒绝。
     expect(rootOf("/repo/../other")).toBe("/other");
   });
 
@@ -312,7 +311,9 @@ describe("assertAbsoluteRoot / resolveRoot", () => {
     // 要判断的不是「能不能归一」，而是**归一的结果不能是根**：resolveRepoFile 的边界条件是
     // path.relative(rootReal, real) 不以 .. 开头，根为 / 时它对 /etc/passwd 给出
     // etc/passwd、恒成立，于是 --rule /etc/passwd 会被当成仓内文件读进 OCR 并送给 LLM。
-    expect(() => rootOf("/repo/../..")).toThrow(/不能是文件系统根/u);
+    // `..` 越过根在归一阶段就拒绝，不会先折叠成 `/` 再报「不能是根」。
+    expect(() => rootOf("/repo/../..")).toThrow(/越出文件系统根/u);
+    expect(() => rootOf("/a/../../b")).toThrow(/越出文件系统根/u);
     expect(() => rootOf("/")).toThrow(/不能是文件系统根/u);
     expect(() => rootOf("//")).toThrow(/不能是文件系统根/u);
     expect(() => rootOf("/repo/..")).toThrow(/不能是文件系统根/u);
@@ -784,6 +785,16 @@ describe("buildSessionCommand", () => {
     );
   });
 
+  it("limit 只随 list 出现；带 id 的 show/comments 拒绝而不是静默忽略", () => {
+    // 缺 id 的 comments/show 回退成 list，limit 在那一支仍有效。
+    expect(sessionCmd({ repo: "/r", action: "comments", limit: 3 }).command).toContain("--limit 3");
+    expect(sessionCmd({ repo: "/r", action: "show", limit: 3 }).command).toContain("--limit 3");
+    expect(() => sessionCmd({ repo: "/r", id: "abc", limit: 3 })).toThrow(/limit 只适用于/u);
+    expect(() => sessionCmd({ repo: "/r", action: "comments", id: "abc", limit: 3 })).toThrow(
+      /limit 只适用于/u,
+    );
+  });
+
   it("branch 透传 --branch（list）；带 id 的 show/comments、compare、export 拒绝", () => {
     // OCR 1.13.11 起 session list 注册 --branch（session_cmd.go）：精确匹配、先过滤后 limit。
     expect(sessionCmd({ repo: "/r", branch: "feature/x" }).command).toContain(
@@ -823,7 +834,7 @@ describe("withHomeEnv / buildLlmTestCommand", () => {
     expect(withHomeEnv(`${OCR} review`, "/da ta; x")).toBe(`HOME='/da ta; x' ${OCR} review`);
   });
 
-  it("llm test 与五个工具同一命令词解析源（随包装法下 PATH 上解析不到 ocr）", () => {
+  it("llm test 与七个工具同一命令词解析源（随包装法下 PATH 上解析不到 ocr）", () => {
     // OCR 常量就是 ocrCommand() 的记忆值：两条必须同源，否则 autoVerify/测试连接
     // 在「只随包装了 npm 包」的机器上永远 exit 127。
     expect(buildLlmTestCommand()).toBe(`${OCR} llm test --color never`);
@@ -831,7 +842,7 @@ describe("withHomeEnv / buildLlmTestCommand", () => {
 });
 
 describe("version 探测：命令词与版本解析", () => {
-  it("与五个工具同一解析源，且不套宿主回收守护（秒级本地打印）", () => {
+  it("与七个工具同一解析源，且不套宿主回收守护（秒级本地打印）", () => {
     expect(buildVersionCommand()).toBe(`${OCR} version`);
   });
 

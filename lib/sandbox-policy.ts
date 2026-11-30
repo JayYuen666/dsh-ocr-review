@@ -34,7 +34,7 @@ import { mkdir, realpath } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import type { SandboxExecutionPolicy } from "@deepseek-ai/dsh-sandbox";
-import { errorText } from "@jayyuen66/dsh-plugin-shared/lib/errors";
+import { errorText } from "@jayyuen66/dsh-plugin-shared/tool";
 import { format } from "./messages.ts";
 import type { OcrReviewMessages } from "./messages.ts";
 import type { OcrSandboxMode } from "./ocr-config.ts";

@@ -6,8 +6,7 @@
 import { readFileSync, statSync } from "node:fs";
 
 import type { ShellRunResult } from "@deepseek-ai/dsh-shell";
-import { errorText } from "@jayyuen66/dsh-plugin-shared/lib/errors";
-import { truncateEnd, truncateStart } from "@jayyuen66/dsh-plugin-shared/lib/text";
+import { errorText, truncateEnd, truncateStart } from "@jayyuen66/dsh-plugin-shared/tool";
 
 import { format } from "./messages.ts";
 import { redactKeyMaterial } from "./output.ts";

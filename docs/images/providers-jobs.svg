@@ -1,0 +1,104 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1180" height="720" viewBox="0 0 1180 720" preserveAspectRatio="xMidYMid meet" overflow="hidden" role="img" aria-labelledby="title desc" aria-describedby="desc" font-family="Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, 'Liberation Sans', 'Microsoft YaHei', sans-serif" font-weight="400">
+  <title id="title">DSH PLUGIN · PROVIDERS &amp; JOBS — Keys move by reference, jobs stay visible</title>
+  <desc id="desc">Plaintext keys never land in config.json; background runs are official host jobs.</desc>
+  <defs>
+    <linearGradient id="dsh-bg" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0" stop-color="#0c1018"/><stop offset="1" stop-color="#090c13"/></linearGradient>
+    <radialGradient id="dsh-glow-blue" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#7aaaff" stop-opacity=".22"/><stop offset="1" stop-color="#7aaaff" stop-opacity="0"/></radialGradient>
+    <radialGradient id="dsh-glow-purple" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#9370f0" stop-opacity=".14"/><stop offset="1" stop-color="#9370f0" stop-opacity="0"/></radialGradient>
+    <linearGradient id="dsh-accent"><stop offset="0" stop-color="#7aaaff"/><stop offset="1" stop-color="#9370f0"/></linearGradient>
+    <linearGradient id="dsh-top-bar"><stop offset="0" stop-color="#7aaaff" stop-opacity=".55"/><stop offset=".5" stop-color="#9370f0" stop-opacity=".55"/><stop offset="1" stop-color="#7aaaff" stop-opacity=".55"/></linearGradient>
+    <linearGradient id="dsh-badge-fill"><stop offset="0" stop-color="#7aaaff" stop-opacity=".16"/><stop offset="1" stop-color="#9370f0" stop-opacity=".10"/></linearGradient>
+    <linearGradient id="dsh-icon-fill" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0" stop-color="#7aaaff" stop-opacity=".20"/><stop offset="1" stop-color="#4868b2" stop-opacity=".24"/></linearGradient>
+    <linearGradient id="dsh-number-fill" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0" stop-color="#7aaaff"/><stop offset="1" stop-color="#4868b2"/></linearGradient>
+    <pattern id="dsh-grid" width="34" height="34" patternUnits="userSpaceOnUse"><path d="M0.5 34 V0.5 H34" fill="none" stroke="#fff" stroke-opacity=".05" stroke-width="1"/></pattern>
+    <marker id="dsh-arrow" markerUnits="userSpaceOnUse" markerWidth="10" markerHeight="10" viewBox="0 0 10 10" refX="9" refY="5" orient="auto"><path d="M1 1 L9 5 L1 9 Z" fill="#7aaaff" fill-opacity=".85" stroke="none"/></marker>
+      <symbol id="dsh-poster-mark" viewBox="0 0 24 24"><path d="M4 12h16M12 4v16"/></symbol>
+  </defs>
+  <style>
+    .dsh-heading { fill:#f2f5fb; font-weight:700; }
+    .dsh-body { fill:#d6deec; fill-opacity:.82; }
+    .dsh-muted { fill:#94a0b6; fill-opacity:.85; }
+    .dsh-panel { fill:#fff; fill-opacity:.045; stroke:#fff; stroke-opacity:.10; stroke-width:1; }
+    .dsh-soft { fill:#fff; fill-opacity:.03; stroke:#fff; stroke-opacity:.07; stroke-width:1; }
+    .dsh-dot { fill:#7aaaff; fill-opacity:.8; }
+    .dsh-number { fill:#0b0d12; font-size:13.5px; font-weight:700; text-anchor:middle; }
+    .dsh-icon-bg { fill:url(#dsh-icon-fill); stroke:#7aaaff; stroke-opacity:.28; stroke-width:1; }
+    .dsh-icon { fill:none; stroke:#7aaaff; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; }
+  </style>
+
+  <!-- Background -->
+  <rect width="1180" height="720" fill="url(#dsh-bg)"/>
+  <circle cx="1014.8" cy="0" r="330" fill="url(#dsh-glow-blue)"/>
+  <circle cx="0" cy="720" r="300" fill="url(#dsh-glow-purple)"/>
+  <rect width="1180" height="720" fill="url(#dsh-grid)"/>
+  <rect width="1180" height="3" fill="url(#dsh-top-bar)" opacity=".9"/>
+
+  <!-- Header -->
+  <text x="56" y="48" font-size="12.5" font-weight="700" letter-spacing="2.4" fill="url(#dsh-accent)">DSH PLUGIN · PROVIDERS &amp; JOBS</text>
+  <text x="56" y="86" font-size="31" class="dsh-heading">Keys move by reference, jobs stay visible</text>
+  <text x="56" y="122" font-size="15" class="dsh-muted">Plaintext keys never land in config.json; background runs are official host jobs.</text>
+  <rect x="888" y="45" width="168" height="30" rx="15" fill="url(#dsh-badge-fill)" stroke="#7aaaff" stroke-opacity=".4"/>
+  <circle cx="905" cy="60" r="3.5" fill="#7aaaff"/>
+  <text x="916" y="64.5" font-size="12.5" font-weight="600" fill="#7aaaff">api_key_cmd only</text>
+  <rect x="1072" y="34" width="52" height="52" rx="16" class="dsh-icon-bg"/>
+  <g transform="translate(1086 48)" class="dsh-icon"><circle cx="8" cy="16" r="5"/><path d="M15.5 7.5 L18.5 10.5 L22 7 L19 4 M11.5 12.5 L16 8"/></g>
+
+  <!-- Provider chain: 249px cards, 24px gutters -->
+  <text x="56" y="160" font-size="12" font-weight="700" letter-spacing="1.6" fill="#7aaaff">PROVIDER CHAIN</text>
+  <g transform="translate(56 176)">
+    <rect width="249" height="168" rx="18" class="dsh-panel"/>
+    <circle cx="27" cy="30" r="13" fill="url(#dsh-number-fill)" opacity=".92"/><text x="27" y="34.5" class="dsh-number">1</text>
+    <text x="50" y="35" font-size="14.5" class="dsh-heading">Key reachability</text>
+    <g class="dsh-dot"><circle cx="18" cy="68" r="2.2"/><circle cx="18" cy="100" r="2.2"/><circle cx="18" cy="132" r="2.2"/></g>
+    <g class="dsh-body" font-size="12.5"><text x="31" y="72">file / user-env reachable</text><text x="31" y="104">env only for non-secret names</text><text x="31" y="136">project .env never reachable</text></g>
+  </g>
+  <g transform="translate(329 176)">
+    <rect width="249" height="168" rx="18" class="dsh-panel"/>
+    <circle cx="27" cy="30" r="13" fill="url(#dsh-number-fill)" opacity=".92"/><text x="27" y="34.5" class="dsh-number">2</text>
+    <text x="50" y="35" font-size="14.5" class="dsh-heading">Apply (select)</text>
+    <g class="dsh-dot"><circle cx="18" cy="68" r="2.2"/><circle cx="18" cy="100" r="2.2"/><circle cx="18" cy="132" r="2.2"/></g>
+    <g class="dsh-body" font-size="12.5"><text x="31" y="72">api_key_cmd = get-cred call</text><text x="31" y="104">providers vs custom_providers</text><text x="31" y="136">.bak 0600 → rename + lock</text></g>
+  </g>
+  <g transform="translate(602 176)">
+    <rect width="249" height="168" rx="18" class="dsh-panel"/>
+    <circle cx="27" cy="30" r="13" fill="url(#dsh-number-fill)" opacity=".92"/><text x="27" y="34.5" class="dsh-number">3</text>
+    <text x="50" y="35" font-size="14.5" class="dsh-heading">Verify &amp; migrate</text>
+    <g class="dsh-dot"><circle cx="18" cy="68" r="2.2"/><circle cx="18" cy="100" r="2.2"/><circle cx="18" cy="132" r="2.2"/></g>
+    <g class="dsh-body" font-size="12.5"><text x="31" y="72">autoVerify → ocr llm test</text><text x="31" y="104">test output redacted, capped 8k</text><text x="31" y="136">migrate swaps plaintext</text></g>
+  </g>
+  <g transform="translate(875 176)">
+    <rect width="249" height="168" rx="18" class="dsh-panel"/>
+    <circle cx="27" cy="30" r="13" fill="url(#dsh-number-fill)" opacity=".92"/><text x="27" y="34.5" class="dsh-number">4</text>
+    <text x="50" y="35" font-size="14.5" class="dsh-heading">Runtime lookup</text>
+    <g class="dsh-dot"><circle cx="18" cy="68" r="2.2"/><circle cx="18" cy="100" r="2.2"/><circle cx="18" cy="132" r="2.2"/></g>
+    <g class="dsh-body" font-size="12.5"><text x="31" y="72">get-cred: refs &gt; env &gt; .env</text><text x="31" y="104">project .env never read</text><text x="31" y="136">dangling script paths self-heal</text></g>
+  </g>
+  <g fill="none" stroke="#7aaaff" stroke-opacity=".75" stroke-width="1.6">
+    <path d="M309 260 H325" marker-end="url(#dsh-arrow)"/><path d="M582 260 H598" marker-end="url(#dsh-arrow)"/><path d="M855 260 H871" marker-end="url(#dsh-arrow)"/>
+  </g>
+
+  <!-- Administration and host jobs -->
+  <g transform="translate(56 368)">
+    <rect width="522" height="228" rx="18" class="dsh-panel"/>
+    <rect x="20" y="20" width="36" height="36" rx="11" class="dsh-icon-bg"/>
+    <g transform="translate(29 29) scale(.75)" class="dsh-icon"><rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/><path d="M6 6h.01 M6 18h.01"/></g>
+    <text x="70" y="44" font-size="16" class="dsh-heading">MCP &amp; ChatGPT administration</text>
+    <g class="dsh-dot"><circle cx="24" cy="80" r="2.2"/><circle cx="24" cy="112" r="2.2"/><circle cx="24" cy="144" r="2.2"/></g>
+    <g class="dsh-body" font-size="13.5"><text x="38" y="84">read returns mcp_servers JSON + revision (sha256)</text><text x="38" y="116">save: ≤64 KiB, field validation; revision mismatch rejects</text><text x="38" y="148">ChatGPT: writes provider + model, drops key fields</text></g>
+  </g>
+  <g transform="translate(602 368)">
+    <rect width="522" height="228" rx="18" class="dsh-panel"/>
+    <rect x="20" y="20" width="36" height="36" rx="11" class="dsh-icon-bg"/>
+    <g transform="translate(29 29) scale(.75)" class="dsh-icon"><circle cx="12" cy="12" r="10"/><path d="M12 6 V12 L16 14"/></g>
+    <text x="70" y="44" font-size="16" class="dsh-heading">Background host jobs</text>
+    <g class="dsh-dot"><circle cx="24" cy="80" r="2.2"/><circle cx="24" cy="112" r="2.2"/><circle cx="24" cy="144" r="2.2"/></g>
+    <g class="dsh-body" font-size="13.5"><text x="38" y="84">kind ocr-review, id issued by the host registry</text><text x="38" y="116">owned jobs visible only in their session</text><text x="38" y="148">optional wait window: jobs.wait → kill on deadline</text></g>
+    <rect x="24" y="174" width="400" height="30" rx="15" fill="url(#dsh-badge-fill)" stroke="#f7ad31" stroke-opacity=".35"/>
+    <text x="38" y="193.5" font-size="12.5" font-weight="600" fill="#f7ad31">capacity per bucket — over-limit refuses new starts</text>
+  </g>
+
+  <!-- Footer -->
+  <rect x="56" y="620" width="1068" height="60" rx="14" class="dsh-soft"/>
+  <rect x="70" y="633" width="3" height="34" rx="1.5" fill="url(#dsh-accent)"/>
+  <text x="88" y="655" font-size="14" class="dsh-body">The plugin only drives the external ocr CLI — PATH lookup + version check, never installs it.</text>
+</svg>

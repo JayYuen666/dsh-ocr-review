@@ -1,0 +1,271 @@
+<svg xmlns="http://www.w3.org/2000/svg"
+     width="1180" height="888" viewBox="0 0 1180 888"
+     preserveAspectRatio="xMidYMid meet"
+     class="dsh-ocs" xml:lang="zh-CN"
+     role="img" aria-labelledby="dsh-ocs-title" aria-describedby="dsh-ocs-desc"
+     font-family="Inter, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Noto Sans SC', sans-serif"
+     font-size="13" fill="#94a0b6">
+  <title id="dsh-ocs-title">DSH 插件 · 设置卡：十项控件与两块管理</title>
+  <desc id="dsh-ocs-desc">设置卡分三节：模型五项（Provider、Model、effort、language、autoVerify），审查参数三项（maxComments、foregroundWaitMinutes、ocrConfigPath），扫描深度两项（scanMaxTokens、scanConcurrency），共十项控件。卡下还有 MCP servers 与 ChatGPT 两块管理区；密钥只写 api_key_cmd，不落明文。</desc>
+
+  <defs>
+    <linearGradient id="dsh-ocs-bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0c1018"/>
+      <stop offset="100%" stop-color="#090c13"/>
+    </linearGradient>
+
+    <linearGradient id="dsh-ocs-accent" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#8db7ff"/>
+      <stop offset="100%" stop-color="#b69aff"/>
+    </linearGradient>
+
+    <linearGradient id="dsh-ocs-top" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#7aaaff" stop-opacity="0.55"/>
+      <stop offset="50%" stop-color="#9370f0" stop-opacity="0.55"/>
+      <stop offset="100%" stop-color="#7aaaff" stop-opacity="0.55"/>
+    </linearGradient>
+
+    <linearGradient id="dsh-ocs-pill" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#7aaaff" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#9370f0" stop-opacity="0.10"/>
+    </linearGradient>
+
+    <linearGradient id="dsh-ocs-tile" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#7aaaff" stop-opacity="0.20"/>
+      <stop offset="100%" stop-color="#4868b2" stop-opacity="0.24"/>
+    </linearGradient>
+
+    <radialGradient id="dsh-ocs-blue" gradientUnits="userSpaceOnUse"
+                    cx="1015" cy="0" r="330">
+      <stop offset="0%" stop-color="#7aaaff" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#7aaaff" stop-opacity="0"/>
+    </radialGradient>
+
+    <radialGradient id="dsh-ocs-purple" gradientUnits="userSpaceOnUse"
+                    cx="0" cy="888" r="300">
+      <stop offset="0%" stop-color="#9370f0" stop-opacity="0.14"/>
+      <stop offset="100%" stop-color="#9370f0" stop-opacity="0"/>
+    </radialGradient>
+
+    <pattern id="dsh-ocs-grid" width="34" height="34" patternUnits="userSpaceOnUse">
+      <path d="M0 0H34V1H1V34H0Z" fill="#ffffff" fill-opacity="0.05"/>
+    </pattern>
+  </defs>
+
+  <!-- 背景 -->
+  <g aria-hidden="true">
+    <rect width="1180" height="888" fill="url(#dsh-ocs-bg)"/>
+    <rect width="1180" height="888" fill="url(#dsh-ocs-blue)"/>
+    <rect width="1180" height="888" fill="url(#dsh-ocs-purple)"/>
+    <rect width="1180" height="888" fill="url(#dsh-ocs-grid)"/>
+    <rect width="1180" height="3" fill="url(#dsh-ocs-top)"/>
+  </g>
+
+  <!-- 页眉 -->
+  <g>
+    <text x="56" y="46" font-size="14" font-weight="700" fill="url(#dsh-ocs-accent)">DSH 插件 · 设置卡</text>
+    <text x="56" y="88" font-size="34" font-weight="700" fill="#f2f5fb">十项控件，两块管理</text>
+    <text x="56" y="120" font-size="15">Provider 与 Model 来自宿主投影；其余是插件设置，按卡片提示生效。</text>
+
+    <g transform="translate(888 48)">
+      <rect width="168" height="34" rx="17" fill="url(#dsh-ocs-pill)"
+            stroke="#7aaaff" stroke-opacity="0.35"/>
+      <circle cx="17" cy="17" r="3.5" fill="#7aaaff"/>
+      <text x="34" y="22" font-weight="600" fill="#a7c7ff">10 控件 + 2 管理区</text>
+    </g>
+
+    <g transform="translate(1072 39)" aria-hidden="true">
+      <rect width="52" height="52" rx="16" fill="url(#dsh-ocs-tile)"
+            stroke="#7aaaff" stroke-opacity="0.30"/>
+      <g transform="translate(14 14)" fill="none" stroke="#7aaaff"
+         stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M4 3v7m0 4v7M12 3v5m0 4v9M20 3v9m0 4v5"/>
+        <rect x="1.5" y="10" width="5" height="4" rx="1"/>
+        <rect x="9.5" y="8" width="5" height="4" rx="1"/>
+        <rect x="17.5" y="12" width="5" height="4" rx="1"/>
+      </g>
+    </g>
+  </g>
+
+  <!-- 左栏：模型 -->
+  <g transform="translate(56 152)">
+    <rect width="500" height="532" rx="18"
+          fill="#ffffff" fill-opacity="0.045" stroke="#ffffff" stroke-opacity="0.10"/>
+    <text x="20" y="32" font-size="18" font-weight="700" fill="#f2f5fb">模型</text>
+    <text x="480" y="32" text-anchor="end">5 个控件</text>
+
+    <g transform="translate(20 46)">
+      <rect width="460" height="82" rx="12"
+            fill="#ffffff" fill-opacity="0.03" stroke="#ffffff" stroke-opacity="0.07"/>
+      <text x="16" y="31" font-size="14" fill="#a7c7ff"
+            font-family="ui-monospace, Menlo, Consolas, 'DejaVu Sans Mono', monospace">Provider</text>
+      <text x="16" y="58">宿主投影 · 来自 llm-pi-ai 命名空间；无 key 的条目禁用</text>
+    </g>
+
+    <g transform="translate(20 138)">
+      <rect width="460" height="82" rx="12"
+            fill="#ffffff" fill-opacity="0.03" stroke="#ffffff" stroke-opacity="0.07"/>
+      <text x="16" y="31" font-size="14" fill="#a7c7ff"
+            font-family="ui-monospace, Menlo, Consolas, 'DejaVu Sans Mono', monospace">Model</text>
+      <text x="16" y="58">目录有模型 → 下拉（提示带 base URL）；没有 → 自由输入</text>
+    </g>
+
+    <g transform="translate(20 230)">
+      <rect width="460" height="82" rx="12"
+            fill="#ffffff" fill-opacity="0.03" stroke="#ffffff" stroke-opacity="0.07"/>
+      <text x="16" y="31" font-size="14" fill="#a7c7ff"
+            font-family="ui-monospace, Menlo, Consolas, 'DejaVu Sans Mono', monospace">effort</text>
+
+      <g fill="url(#dsh-ocs-pill)" stroke="#7aaaff" stroke-opacity="0.35">
+        <rect x="132" y="14" width="52" height="26" rx="8"/>
+        <rect x="192" y="14" width="48" height="26" rx="8"/>
+        <rect x="248" y="14" width="68" height="26" rx="8"/>
+        <rect x="324" y="14" width="52" height="26" rx="8"/>
+      </g>
+      <g text-anchor="middle" font-size="12" fill="#a7c7ff"
+         font-family="ui-monospace, Menlo, Consolas, 'DejaVu Sans Mono', monospace">
+        <text x="158" y="31">auto</text>
+        <text x="216" y="31">low</text>
+        <text x="282" y="31">medium</text>
+        <text x="350" y="31">high</text>
+      </g>
+
+      <text x="16" y="58">仅 ocr_review；auto 跟随 OCR 自身配置，越深越贵</text>
+    </g>
+
+    <g transform="translate(20 322)">
+      <rect width="460" height="82" rx="12"
+            fill="#ffffff" fill-opacity="0.03" stroke="#ffffff" stroke-opacity="0.07"/>
+      <text x="16" y="31" font-size="14" fill="#a7c7ff"
+            font-family="ui-monospace, Menlo, Consolas, 'DejaVu Sans Mono', monospace">language</text>
+
+      <g fill="url(#dsh-ocs-pill)" stroke="#7aaaff" stroke-opacity="0.35">
+        <rect x="132" y="14" width="52" height="26" rx="8"/>
+        <rect x="192" y="14" width="72" height="26" rx="8"/>
+      </g>
+      <g text-anchor="middle" font-size="12" fill="#a7c7ff">
+        <text x="158" y="31">中文</text>
+        <text x="228" y="31"
+              font-family="ui-monospace, Menlo, Consolas, 'DejaVu Sans Mono', monospace">English</text>
+      </g>
+
+      <text x="16" y="58">随 provider/model 应用一起写入 OCR 配置，不是逐次评审生效</text>
+    </g>
+
+    <g transform="translate(20 414)">
+      <rect width="460" height="82" rx="12"
+            fill="#ffffff" fill-opacity="0.03" stroke="#ffffff" stroke-opacity="0.07"/>
+      <text x="16" y="31" font-size="14" fill="#a7c7ff"
+            font-family="ui-monospace, Menlo, Consolas, 'DejaVu Sans Mono', monospace">autoVerify</text>
+
+      <rect x="132" y="14" width="68" height="26" rx="8" fill="url(#dsh-ocs-pill)"
+            stroke="#7aaaff" stroke-opacity="0.35"/>
+      <text x="166" y="31" text-anchor="middle" font-size="12" fill="#a7c7ff">默认开</text>
+
+      <text x="16" y="58">应用后跑一次 ocr llm test；关掉只跳过自动测试，手动按钮仍在</text>
+    </g>
+
+    <text x="20" y="518">Provider / Model 是宿主投影，不存进本插件设置；密钥也不在卡上。</text>
+  </g>
+
+  <!-- 右栏上部：审查参数 -->
+  <g transform="translate(576 152)">
+    <rect width="548" height="288" rx="18"
+          fill="#ffffff" fill-opacity="0.045" stroke="#ffffff" stroke-opacity="0.10"/>
+    <text x="20" y="32" font-size="18" font-weight="700" fill="#f2f5fb">审查参数</text>
+    <text x="528" y="32" text-anchor="end">3 个控件</text>
+
+    <g transform="translate(20 46)">
+      <rect width="508" height="48" rx="12"
+            fill="#ffffff" fill-opacity="0.03" stroke="#ffffff" stroke-opacity="0.07"/>
+      <text x="16" y="19" font-size="14" fill="#a7c7ff"
+            font-family="ui-monospace, Menlo, Consolas, 'DejaVu Sans Mono', monospace">maxComments</text>
+      <text x="16" y="37">默认 12；0 = 全部（含未锚定行，输出更大）</text>
+    </g>
+
+    <g transform="translate(20 104)">
+      <rect width="508" height="68" rx="12"
+            fill="#ffffff" fill-opacity="0.03" stroke="#ffffff" stroke-opacity="0.07"/>
+      <text x="16" y="20" font-size="14" fill="#a7c7ff"
+            font-family="ui-monospace, Menlo, Consolas, 'DejaVu Sans Mono', monospace">foregroundWaitMinutes</text>
+      <text x="16" y="39">0 = 请求宿主上限；只用于 wait=true，不是 OCR 的 --timeout</text>
+      <text x="16" y="56">旧 timeoutMinutes 仅在它缺席时读取，与工具参数同名项无关</text>
+    </g>
+
+    <g transform="translate(20 182)">
+      <rect width="508" height="68" rx="12"
+            fill="#ffffff" fill-opacity="0.03" stroke="#ffffff" stroke-opacity="0.07"/>
+      <text x="16" y="20" font-size="14" fill="#a7c7ff"
+            font-family="ui-monospace, Menlo, Consolas, 'DejaVu Sans Mono', monospace">ocrConfigPath</text>
+      <text x="16" y="39">空 = ~/.opencodereview/config.json；</text>
+      <text x="16" y="56">自定义须为 &lt;X&gt;/.opencodereview/config.json</text>
+    </g>
+
+    <text x="20" y="274">POSIX 经 HOME 重定向生效；Windows 上形状通过，但 OCR 仍读默认路径。</text>
+  </g>
+
+  <!-- 右栏下部：扫描深度 -->
+  <g transform="translate(576 456)">
+    <rect width="548" height="228" rx="18"
+          fill="#ffffff" fill-opacity="0.045" stroke="#ffffff" stroke-opacity="0.10"/>
+    <text x="20" y="32" font-size="18" font-weight="700" fill="#f2f5fb">扫描深度</text>
+    <text x="528" y="32" text-anchor="end">2 个控件</text>
+
+    <g transform="translate(20 46)">
+      <rect width="508" height="68" rx="12"
+            fill="#ffffff" fill-opacity="0.03" stroke="#ffffff" stroke-opacity="0.07"/>
+      <text x="16" y="20" font-size="14" fill="#a7c7ff"
+            font-family="ui-monospace, Menlo, Consolas, 'DejaVu Sans Mono', monospace">scanMaxTokens</text>
+      <text x="16" y="39">0 = 用模板 58888；OCR 取 80% 作提示词上限，超了在文件级报错</text>
+      <text x="16" y="56">工具显式传参优先</text>
+    </g>
+
+    <g transform="translate(20 124)">
+      <rect width="508" height="68" rx="12"
+            fill="#ffffff" fill-opacity="0.03" stroke="#ffffff" stroke-opacity="0.07"/>
+      <text x="16" y="20" font-size="14" fill="#a7c7ff"
+            font-family="ui-monospace, Menlo, Consolas, 'DejaVu Sans Mono', monospace">scanConcurrency</text>
+      <text x="16" y="39">0 = OCR 默认 8；上游 provider 限速时调低这一位</text>
+      <text x="16" y="56">只影响 ocr_scan 的缺省值，review 的深度看 effort</text>
+    </g>
+
+    <text x="20" y="214">两枚都随下一次扫描生效，不需要重启宿主。</text>
+  </g>
+
+  <!-- 底部：管理区与密钥边界 -->
+  <g transform="translate(56 704)">
+    <rect width="1068" height="152" rx="18"
+          fill="#ffffff" fill-opacity="0.045" stroke="#ffffff" stroke-opacity="0.10"/>
+    <text x="20" y="32" font-size="18" font-weight="700" fill="#f2f5fb">卡下两块管理</text>
+    <text x="1048" y="32" text-anchor="end">写的是 OCR 自己的配置</text>
+
+    <g transform="translate(20 46)">
+      <rect width="352" height="68" rx="12"
+            fill="#ffffff" fill-opacity="0.03" stroke="#ffffff" stroke-opacity="0.07"/>
+      <text x="16" y="20" font-size="12" font-weight="700"
+            letter-spacing="0.4" fill="#7aaaff">MCP SERVERS</text>
+      <text x="16" y="39">JSON ≤64 KiB · revision 过期整笔拒绝</text>
+      <text x="16" y="56">stdio 评审时执行命令，只由人管；只写 mcp_servers</text>
+    </g>
+
+    <g transform="translate(388 46)">
+      <rect width="352" height="68" rx="12"
+            fill="#ffffff" fill-opacity="0.03" stroke="#ffffff" stroke-opacity="0.07"/>
+      <text x="16" y="20" font-size="12" font-weight="700"
+            letter-spacing="0.4" fill="#7aaaff">CHATGPT</text>
+      <text x="16" y="39">只读 auth status；写 model slug + provider chatgpt</text>
+      <text x="16" y="56">登录仍在终端完成，凭据留在 OCR 登录态</text>
+    </g>
+
+    <g transform="translate(756 46)">
+      <rect width="292" height="68" rx="12"
+            fill="#f7ad31" fill-opacity="0.10" stroke="#f7ad31" stroke-opacity="0.36"/>
+      <text x="16" y="20" font-size="12" font-weight="700"
+            letter-spacing="0.4" fill="#f7ad31">密钥边界</text>
+      <text x="16" y="39">配置只写 api_key_cmd，不落明文</text>
+      <text x="16" y="56">辅助脚本缺失只告警，不发请求</text>
+    </g>
+
+    <text x="20" y="138">卡片不保存密钥；明文迁移只在 CLI 运行时取得到 key 时发生。</text>
+  </g>
+</svg>

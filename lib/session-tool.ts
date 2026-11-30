@@ -10,16 +10,18 @@
 // 核对 HTML 真的出现。
 
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
 import type { JsonSchemaNode } from "@deepseek-ai/dsh-tools";
+import { isRecord } from "@jayyuen66/dsh-plugin-shared/tool";
 import { format } from "./messages.ts";
 import { completeOutputText, echoRaw } from "./output-file.ts";
-import { redactKeyMaterial } from "./output.ts";
+import { redactKeyMaterialDeep } from "./output.ts";
 import { RAW_ECHO_LIMIT } from "./foreground-summary.ts";
 import { parseSessionCompare } from "./parse.ts";
-import { parseSessionText } from "./session-view.ts";
+import { parseSessionText, withRetryReport } from "./session-view.ts";
 import { SESSION_OUTPUT_SCHEMA } from "./tool-schemas.ts";
 import { SESSION_EXPORT_PREFIX, sweepStaleSessionExports } from "./tmp-cleanup.ts";
 import { buildSessionCommand, describeValue } from "./cli.ts";
@@ -170,6 +172,39 @@ async function runExport(
   }
 }
 
+/**
+ * 读 `session_end` 里冻结的 retry report。1.14.4 的 JSONL 把这份报告放在最后一条
+ * 物理记录上，`session show --json` 不返回它；只有显式 show 才值得多读这一个文件。
+ * 文件缺失、最后一条不是 session_end、或内容不是 JSON 时返回 null，绝不把
+ * 「没读到」写成「零重试」。
+ */
+function retryReportOfRecord(record: unknown): unknown {
+  if (!isRecord(record) || record["type"] !== "session_end") {
+    return null;
+  }
+  return record["llm_retry_report"] ?? null;
+}
+
+async function readRetryReport(filePath: string): Promise<unknown> {
+  if (filePath === "") {
+    return null;
+  }
+  try {
+    const text = await readFile(filePath, "utf8");
+    const lines = text
+      .split("\n")
+      .map((line) => line.trim())
+      .filter((line) => line !== "");
+    const last = lines.at(-1);
+    if (last === undefined) {
+      return null;
+    }
+    return retryReportOfRecord(JSON.parse(last));
+  } catch {
+    return null;
+  }
+}
+
 async function runProjection(
   deps: SessionToolDeps,
   repo: string,
@@ -200,13 +235,17 @@ async function runProjection(
     commentLimit: commentLimitOf(args["commentLimit"], messages),
   });
   if (projected !== null) {
+    const { kind, value } = projected;
+    let output = value;
+    if ("summary" in value) {
+      const report = await readRetryReport(value.summary.filePath);
+      output = withRetryReport(value, report);
+    }
     return {
       // 投影同样是模型可见的原始输出出口：comments 的 content / existingCode / suggestionCode
-      // 与 items 的 error 都可能带着 OCR 回显的密钥或鉴权头；旧路径对短输出做过
-      // redactKeyMaterial，这里不能因为换成结构化 JSON 就绕过那道闸。
-      sessionOutput: redactKeyMaterial(
-        JSON.stringify({ kind: projected.kind, ...projected.value }),
-      ),
+      // 与 items 的 error 都可能带着 OCR 回显的密钥或鉴权头。这里直接返回结构化对象，
+      // 脱敏必须递归做在对象上，不能只对 JSON.stringify 后的整串做替换。
+      sessionOutput: redactKeyMaterialDeep({ kind, ...output }),
       hint: messages.sessionResumeHint,
     };
   }

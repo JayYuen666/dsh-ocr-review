@@ -21,11 +21,8 @@ import type {
   RemoteResult,
   TypertCodec,
 } from "@deepseek-ai/dsh-typert-protocol";
-import { isRecord } from "@jayyuen66/dsh-plugin-shared/client";
-import { isRemoteMounter } from "@jayyuen66/dsh-plugin-shared/lib/typert-client";
-import type { RemoteHost, RemoteMounter } from "@jayyuen66/dsh-plugin-shared/lib/typert-client";
-/** 客户端上下文里本模块用到的那一位：**显式读取**一个可选服务（见文件头为什么不用
- *  inject）。正主在 shared `./lib/typert-client`（含 isRemoteMounter，七份逐字副本收编）。 */
+import { isRecord, parseOrThrow, remoteMounterOf } from "@jayyuen66/dsh-plugin-shared/client";
+import type { RemoteHost, RemoteMounter } from "@jayyuen66/dsh-plugin-shared/client";
 import { z } from "zod";
 
 import { OCR_BUNDLE_PACKAGE, OCR_REMOTE_NAMESPACE } from "../lib/remote-shape.ts";
@@ -44,9 +41,7 @@ import type {
 } from "../lib/remote-shape.ts";
 
 /** 客户端上下文里本模块用到的那一位：**显式读取**一个可选服务（见文件头为什么不用
- *  inject）。正主在 shared `./lib/typert-client`（含 isRemoteMounter，七份逐字副本收编）。
- *  再导出放在 import 块之后：夹在中间会让后续 import 被判「不在文件顶部」。 */
-export type { RemoteHost } from "@jayyuen66/dsh-plugin-shared/lib/typert-client";
+ *  inject）。正主在 shared `./client`（含 isRemoteMounter，七份逐字副本收编）。 */
 /** 网关给命名空间注册的**服务键**：`remote.<namespace>`。它在 `$mount` 完成之后才存在，
  *  所以只能在挂载后按这个键去读，而不是提前 inject。 */
 const OCR_SERVICE_KEY = `remote.${OCR_REMOTE_NAMESPACE}`;
@@ -56,14 +51,6 @@ const OCR_SERVICE_KEY = `remote.${OCR_REMOTE_NAMESPACE}`;
 const PACKAGE_NAME = OCR_BUNDLE_PACKAGE;
 
 /** strict codec 的统一出口：失败交给 zod 的 `prettifyError`，读到的是一份带字段路径的说明。 */
-function parseOrThrow<Result>(schema: z.ZodType<Result>, value: unknown): Result {
-  const parsed = schema.safeParse(value);
-  if (!parsed.success) {
-    throw new TypeError(z.prettifyError(parsed.error));
-  }
-  return parsed.data;
-}
-
 const SELECT_MESSAGE = "select request requires string provider and model";
 const SELECT_SCHEMA = z.object(
   {
@@ -94,7 +81,7 @@ const SELECT_CODEC: TypertCodec<OcrSelectRequest> = {
   typeSymbol: `${PACKAGE_NAME}#select-request`,
   create: () => ({
     parse(value: unknown): OcrSelectRequest {
-      return parseOrThrow(SELECT_SCHEMA, value);
+      return parseOrThrow(SELECT_SCHEMA, value, z.prettifyError);
     },
   }),
 };
@@ -105,7 +92,7 @@ const MCP_SAVE_CODEC: TypertCodec<OcrMcpSaveRequest> = {
   typeSymbol: `${PACKAGE_NAME}#mcp-save-request`,
   create: () => ({
     parse(value: unknown): OcrMcpSaveRequest {
-      return parseOrThrow(MCP_SAVE_SCHEMA, value);
+      return parseOrThrow(MCP_SAVE_SCHEMA, value, z.prettifyError);
     },
   }),
 };
@@ -116,7 +103,7 @@ const CHAT_GPT_CODEC: TypertCodec<OcrChatGptRequest> = {
   typeSymbol: `${PACKAGE_NAME}#chatgpt-request`,
   create: () => ({
     parse(value: unknown): OcrChatGptRequest {
-      return parseOrThrow(CHAT_GPT_SCHEMA, value);
+      return parseOrThrow(CHAT_GPT_SCHEMA, value, z.prettifyError);
     },
   }),
 };
@@ -273,8 +260,8 @@ function buildOcrReader(ctx: RemoteHost): OcrReader {
   const remoteOf = (): RemoteMounter => {
     // strict 显式给 false：可选读取的语义钉在调用点，不依赖 cordis get 的默认值
     //（默认值变了，缺 remote 的部署就该在这里拿到 undefined 而不是抛错）。
-    const remote = ctx.get?.("remote", false);
-    if (!isRemoteMounter(remote)) {
+    const remote = remoteMounterOf(ctx, false);
+    if (remote === undefined) {
       throw new Error("remote 未提供：当前部署没有远程读面");
     }
     return remote;

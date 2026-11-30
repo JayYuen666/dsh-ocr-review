@@ -4,6 +4,7 @@
 // “范围不变”的规则可以逐条用单测钉住（工具级用例只覆盖得到最常用的一两条）。
 
 import path from "node:path";
+import { isPathInside as isPathInsideShared } from "@jayyuen66/dsh-plugin-shared/tool";
 
 /** 仓库相对选择器统一用 `/`：OCR 的 scan provider 先 `filepath.ToSlash`，再与
  *  `git ls-files` 输出的 `/` 路径做前缀匹配（provider.go 的 NewProvider）；exclude
@@ -12,10 +13,9 @@ function repoRelative(value: string): string {
   return value.split(path.sep).join("/");
 }
 
-/** target 是否落在 root 内（含相等）。两者都应是绝对路径。 */
+/** target 是否落在 root 内（含相等）。两者都应是绝对路径；判据本体在 shared `lib/path-scope`。 */
 export function isPathInside(root: string, target: string): boolean {
-  const rel = path.relative(root, target);
-  return rel === "" || (rel !== ".." && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel));
+  return isPathInsideShared(root, target, path);
 }
 
 /** 单条 scan path 从 from 根重基到 to 根；逃出 to 的条目保留绝对路径，语义不丢。
@@ -26,7 +26,8 @@ function rebaseScanPathItem(item: string, from: string, to: string): string {
   if (relative === "") {
     return ".";
   }
-  if (relative === ".." || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
+  // 逃出 to 的条目保留绝对路径，语义不丢；包含性判据与 shared（以及 repo 文件闸）同源。
+  if (!isPathInside(to, absolute)) {
     return absolute;
   }
   return repoRelative(relative);
@@ -111,12 +112,8 @@ export function rebaseScanScope(
     return args;
   }
   const prefix = path.relative(repo, from);
-  if (
-    prefix === "" ||
-    prefix === ".." ||
-    prefix.startsWith(`..${path.sep}`) ||
-    path.isAbsolute(prefix)
-  ) {
+  // `prefix === ""` 是"同物异写"（尾分隔符/大小写）：两串不同但同一个目录，保持原参数。
+  if (prefix === "" || !isPathInside(repo, from)) {
     // 原始目录不在规范化根内：保持原参数，宁可少一次归一化也不静默改范围。
     return args;
   }

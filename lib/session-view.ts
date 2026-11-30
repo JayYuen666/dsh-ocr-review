@@ -10,7 +10,7 @@
 // 文件读回完整文本，再调用这里。
 
 import { classifySeverity } from "./severity.ts";
-import { isRecord } from "@jayyuen66/dsh-plugin-shared/lib/record";
+import { arrayOf, isRecord, asText } from "@jayyuen66/dsh-plugin-shared/tool";
 
 export interface SessionRunFailureView {
   classification: string;
@@ -26,10 +26,43 @@ export interface SessionCoverageView {
   excluded: number;
 }
 
+export interface SessionResumeLineageView {
+  type: string;
+  schemaVersion: string;
+  runId: string;
+  parentRunId: string;
+  sourceProvider: string;
+  sourceModel: string;
+  targetProvider: string;
+  targetModel: string;
+}
+
+export interface SessionScopeView {
+  reviewMode: string;
+  diffFrom: string;
+  diffTo: string;
+  diffCommit: string;
+  resumedFrom: string;
+  resumeLineage: SessionResumeLineageView | null;
+}
+
+export interface SessionManifestInputView {
+  mode: string;
+  requestedFrom: string;
+  requestedHead: string;
+  resolvedBase: string;
+  resolvedHead: string;
+  exactRange: string;
+  sourceArtifactSha256: string;
+}
+
 export interface SessionManifestView {
   schemaVersion: string;
+  runId: string;
+  parentRunId: string;
   operation: string;
   terminalState: string;
+  input: SessionManifestInputView;
   elapsedMs: number;
   runFailure: SessionRunFailureView | null;
   coverage: SessionCoverageView;
@@ -42,6 +75,8 @@ export interface SessionSummaryView {
   gitBranch: string;
   model: string;
   reviewMode: string;
+  /** 本次会话的审查范围与恢复血缘；list/show 都带出，避免只看得到 review_mode。 */
+  scope: SessionScopeView;
   startTime: string;
   endTime: string;
   durationMs: number;
@@ -76,6 +111,18 @@ export interface SessionListView {
 export interface SessionShowView {
   summary: SessionSummaryView;
   items: SessionItemView[];
+  /** 1.14.4 的 session_end.llm_retry_report；只从会话 JSONL 末行读取，list 不扫文件。 */
+  retryReport: SessionRetryReportView | null;
+}
+
+export interface SessionRetryReportView {
+  schemaVersion: string;
+  totalRequests: number;
+  retriedRequests: number;
+  totalRetries: number;
+  recoveredRequests: number;
+  failedRequests: number;
+  cancelledRequests: number;
 }
 
 export interface SessionCommentView {
@@ -109,10 +156,6 @@ export interface SessionProjectionOptions {
   commentLimit: number;
 }
 
-function str(value: unknown): string {
-  return typeof value === "string" ? value : "";
-}
-
 function count(value: unknown): number {
   return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : 0;
 }
@@ -125,10 +168,6 @@ function record(value: unknown): Record<string, unknown> | undefined {
   return isRecord(value) ? value : undefined;
 }
 
-function array(value: unknown): unknown[] {
-  return Array.isArray(value) ? value : [];
-}
-
 const JSONL_SUFFIX = /\.jsonl$/u;
 
 function analysisDirOf(filePath: string): string | null {
@@ -138,12 +177,12 @@ function analysisDirOf(filePath: string): string | null {
 function coverageView(raw: unknown): SessionCoverageView {
   const coverage = record(raw);
   return {
-    selected: array(coverage?.["selected"]).length,
-    completed: array(coverage?.["completed"]).length,
-    reused: array(coverage?.["reused"]).length,
-    failed: array(coverage?.["failed"]).length,
-    waived: array(coverage?.["waived"]).length,
-    excluded: array(coverage?.["excluded"]).length,
+    selected: arrayOf(coverage?.["selected"]).length,
+    completed: arrayOf(coverage?.["completed"]).length,
+    reused: arrayOf(coverage?.["reused"]).length,
+    failed: arrayOf(coverage?.["failed"]).length,
+    waived: arrayOf(coverage?.["waived"]).length,
+    excluded: arrayOf(coverage?.["excluded"]).length,
   };
 }
 
@@ -152,9 +191,50 @@ function runFailureView(raw: unknown): SessionRunFailureView | null {
   if (failure === undefined) {
     return null;
   }
-  const classification = str(failure["classification"]);
-  const reason = str(failure["reason"]);
+  const classification = asText(failure["classification"]);
+  const reason = asText(failure["reason"]);
   return classification === "" && reason === "" ? null : { classification, reason };
+}
+
+function resumeLineageView(raw: unknown): SessionResumeLineageView | null {
+  const lineage = record(raw);
+  if (lineage === undefined) {
+    return null;
+  }
+  return {
+    type: asText(lineage["type"]),
+    schemaVersion: asText(lineage["schema_version"]),
+    runId: asText(lineage["run_id"]),
+    parentRunId: asText(lineage["parent_run_id"]),
+    sourceProvider: asText(lineage["source_provider"]),
+    sourceModel: asText(lineage["source_model"]),
+    targetProvider: asText(lineage["target_provider"]),
+    targetModel: asText(lineage["target_model"]),
+  };
+}
+
+function scopeView(summary: Record<string, unknown>): SessionScopeView {
+  return {
+    reviewMode: asText(summary["review_mode"]),
+    diffFrom: asText(summary["diff_from"]),
+    diffTo: asText(summary["diff_to"]),
+    diffCommit: asText(summary["diff_commit"]),
+    resumedFrom: asText(summary["resumed_from"]),
+    resumeLineage: resumeLineageView(summary["resume_lineage"]),
+  };
+}
+
+function manifestInputView(raw: unknown): SessionManifestInputView {
+  const input = record(raw);
+  return {
+    mode: asText(input?.["mode"]),
+    requestedFrom: asText(input?.["requested_from"]),
+    requestedHead: asText(input?.["requested_head"]),
+    resolvedBase: asText(input?.["resolved_base"]),
+    resolvedHead: asText(input?.["resolved_head"]),
+    exactRange: asText(input?.["exact_range"]),
+    sourceArtifactSha256: asText(input?.["source_artifact_sha256"]),
+  };
 }
 
 function manifestView(raw: unknown): SessionManifestView | null {
@@ -163,9 +243,12 @@ function manifestView(raw: unknown): SessionManifestView | null {
     return null;
   }
   return {
-    schemaVersion: str(manifest["schema_version"]),
-    operation: str(manifest["operation"]),
-    terminalState: str(manifest["terminal_state"]),
+    schemaVersion: asText(manifest["schema_version"]),
+    runId: asText(manifest["run_id"]),
+    parentRunId: asText(manifest["parent_run_id"]),
+    operation: asText(manifest["operation"]),
+    terminalState: asText(manifest["terminal_state"]),
+    input: manifestInputView(manifest["input"]),
     elapsedMs: count(manifest["elapsed_ms"]),
     runFailure: runFailureView(manifest["run_failure"]),
     coverage: coverageView(manifest["coverage"]),
@@ -177,17 +260,18 @@ function summaryView(raw: unknown): SessionSummaryView | null {
   if (summary === undefined) {
     return null;
   }
-  const filePath = str(summary["file_path"]);
+  const filePath = asText(summary["file_path"]);
   const analysis = record(summary["analysis"]);
   return {
-    sessionId: str(summary["session_id"]),
+    sessionId: asText(summary["session_id"]),
     filePath,
-    repoDir: str(summary["repo_dir"]),
-    gitBranch: str(summary["git_branch"]),
-    model: str(summary["model"]),
-    reviewMode: str(summary["review_mode"]),
-    startTime: str(summary["start_time"]),
-    endTime: str(summary["end_time"]),
+    repoDir: asText(summary["repo_dir"]),
+    gitBranch: asText(summary["git_branch"]),
+    model: asText(summary["model"]),
+    reviewMode: asText(summary["review_mode"]),
+    scope: scopeView(summary),
+    startTime: asText(summary["start_time"]),
+    endTime: asText(summary["end_time"]),
     durationMs: Math.round(count(summary["duration_ns"]) / 1_000_000),
     selectedFiles: count(summary["selected_files"]),
     completedFiles: count(summary["completed_files"]),
@@ -209,13 +293,13 @@ function itemView(raw: unknown): SessionItemView | null {
     return null;
   }
   return {
-    type: str(item["type"]),
-    timestamp: str(item["timestamp"]),
-    filePath: str(item["file_path"]),
-    oldPath: str(item["old_path"]),
-    newPath: str(item["new_path"]),
+    type: asText(item["type"]),
+    timestamp: asText(item["timestamp"]),
+    filePath: asText(item["file_path"]),
+    oldPath: asText(item["old_path"]),
+    newPath: asText(item["new_path"]),
     comments: count(item["comments"]),
-    error: str(item["error"]),
+    error: asText(item["error"]),
   };
 }
 
@@ -224,22 +308,22 @@ function commentView(raw: unknown): SessionCommentView | null {
   if (comment === undefined) {
     return null;
   }
-  const content = str(comment["content"]);
-  const thinking = str(comment["thinking"]);
+  const content = asText(comment["content"]);
+  const thinking = asText(comment["thinking"]);
   if (content === "" && thinking === "") {
     return null;
   }
-  const severity = str(comment["severity"]);
+  const severity = asText(comment["severity"]);
   return {
-    path: str(comment["path"]) || str(comment["file_path"]),
+    path: asText(comment["path"]) || asText(comment["file_path"]),
     content,
     severity,
     level: classifySeverity(severity).level,
-    category: str(comment["category"]),
+    category: asText(comment["category"]),
     startLine: count(comment["start_line"]),
     endLine: count(comment["end_line"]),
-    existingCode: str(comment["existing_code"]),
-    suggestionCode: str(comment["suggestion_code"]),
+    existingCode: asText(comment["existing_code"]),
+    suggestionCode: asText(comment["suggestion_code"]),
     ...(thinking === "" ? {} : { thinking }),
   };
 }
@@ -259,7 +343,33 @@ function showView(raw: Record<string, unknown>): SessionShowView | null {
   const items = raw["items"]
     .map((entry) => itemView(entry))
     .filter((entry): entry is SessionItemView => entry !== null);
-  return { summary, items };
+  return { summary, items, retryReport: null };
+}
+
+/**
+ * 给 show 投影挂上 `session_end.llm_retry_report`。报告住在会话 JSONL 的最后一行，
+ * 1.14.4 的 `session show --json` 不返回它；只有显式 show 时才读文件，list 不扫盘。
+ * 缺失、末行不是 `session_end` 或没有非空 `schema_version` 时保持 null，
+ * 不把「没读到」写成一次零重试。
+ */
+export function withRetryReport(view: SessionShowView, raw: unknown): SessionShowView {
+  const report = record(raw);
+  const schemaVersion = report === undefined ? "" : asText(report["schema_version"]).trim();
+  if (report === undefined || schemaVersion === "") {
+    return { ...view, retryReport: null };
+  }
+  return {
+    ...view,
+    retryReport: {
+      schemaVersion,
+      totalRequests: count(report["total_requests"]),
+      retriedRequests: count(report["retried_requests"]),
+      totalRetries: count(report["total_retries"]),
+      recoveredRequests: count(report["recovered_requests"]),
+      failedRequests: count(report["failed_requests"]),
+      cancelledRequests: count(report["cancelled_requests"]),
+    },
+  };
 }
 
 function commentsView(raw: unknown[], options: SessionProjectionOptions): SessionCommentsView {

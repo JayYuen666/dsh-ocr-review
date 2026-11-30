@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1180" height="852" viewBox="0 0 1180 852" preserveAspectRatio="xMidYMid meet" overflow="hidden"
+     class="dsh-ocs" role="img" aria-labelledby="dsh-ocs-title" aria-describedby="dsh-ocs-desc" xml:lang="en" lang="en">
+  <title id="dsh-ocs-title">DSH PLUGIN · Settings card: ten controls and two admin blocks</title>
+  <desc id="dsh-ocs-desc">The settings card has three sections: Model with Provider, Model, effort, language and autoVerify; Review parameters with maxComments, foregroundWaitMinutes and ocrConfigPath; Scan depth with scanMaxTokens and scanConcurrency &#x2014; ten controls. Below the card sit MCP servers and ChatGPT admin blocks; keys are written only as api_key_cmd, never plaintext.</desc>
+  <defs>
+    <linearGradient id="dsh-ocs-bg" x2="100%" y2="100%"><stop stop-color="#0c1018"/><stop offset="100%" stop-color="#090c13"/></linearGradient>
+    <linearGradient id="dsh-ocs-accent"><stop stop-color="#8db7ff"/><stop offset="100%" stop-color="#b69aff"/></linearGradient>
+    <linearGradient id="dsh-ocs-top"><stop stop-color="#7aaaff" stop-opacity=".55"/><stop offset="50%" stop-color="#9370f0" stop-opacity=".55"/><stop offset="100%" stop-color="#7aaaff" stop-opacity=".55"/></linearGradient>
+    <linearGradient id="dsh-ocs-pill"><stop stop-color="#7aaaff" stop-opacity=".16"/><stop offset="100%" stop-color="#9370f0" stop-opacity=".10"/></linearGradient>
+    <linearGradient id="dsh-ocs-tile" x2="100%" y2="100%"><stop stop-color="#7aaaff" stop-opacity=".20"/><stop offset="100%" stop-color="#4868b2" stop-opacity=".24"/></linearGradient>
+    <radialGradient id="dsh-ocs-blue"><stop stop-color="#7aaaff" stop-opacity=".22"/><stop offset="100%" stop-color="#7aaaff" stop-opacity="0"/></radialGradient>
+    <radialGradient id="dsh-ocs-purple"><stop stop-color="#9370f0" stop-opacity=".14"/><stop offset="100%" stop-color="#9370f0" stop-opacity="0"/></radialGradient>
+    <pattern id="dsh-ocs-grid" width="34" height="34" patternUnits="userSpaceOnUse"><path d="M0.5 34V0.5H34" fill="none" stroke="#fff" stroke-opacity=".05"/></pattern>
+  </defs>
+  <style type="text/css">
+    .dsh-ocs { font-family: Inter,"Segoe UI",Arial,"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif; }
+    .dsh-ocs .ocs-heading { font-size:16px; font-weight:700; fill:#f2f5fb; } .dsh-ocs .ocs-label { font-size:11px; font-weight:700; }
+    .dsh-ocs .ocs-mono { font-family:ui-monospace,Menlo,Consolas,"DejaVu Sans Mono",monospace; fill:#a7c7ff; } .dsh-ocs .ocs-pill { fill:url(#dsh-ocs-pill); stroke:#7aaaff; stroke-opacity:.35; }
+    .dsh-ocs .ocs-panel { fill:#fff; fill-opacity:.045; stroke:#fff; stroke-opacity:.10; } .dsh-ocs .ocs-rule { fill:none; stroke:#fff; stroke-opacity:.10; }
+  </style>
+  <g aria-hidden="true">
+    <rect width="1180" height="852" fill="url(#dsh-ocs-bg)"/><circle cx="1015" cy="0" r="330" fill="url(#dsh-ocs-blue)"/><circle cx="0" cy="852" r="300" fill="url(#dsh-ocs-purple)"/>
+    <rect width="1180" height="852" fill="url(#dsh-ocs-grid)"/><rect width="1180" height="3" fill="url(#dsh-ocs-top)"/>
+  </g>
+  <g font-size="12" fill="#94a0b6">
+    <text x="56" y="42" font-size="13" font-weight="700" fill="url(#dsh-ocs-accent)">DSH PLUGIN · SETTINGS CARD</text>
+    <text x="56" y="82" font-size="31" font-weight="700" fill="#f2f5fb">Ten controls, two admin blocks</text>
+    <text x="56" y="117" font-size="15">Provider and Model come from the host projection; the rest are plugin settings, applied as the card describes.</text>
+    <rect x="876" y="49" width="180" height="30" rx="15" class="ocs-pill"/><circle cx="893" cy="64" r="3.5" fill="#7aaaff"/><text x="975" y="68" text-anchor="middle" font-size="12.5" font-weight="600" fill="#a7c7ff">10 controls + 2 admin</text>
+    <g aria-hidden="true"><rect x="1072" y="38" width="52" height="52" rx="16" fill="url(#dsh-ocs-tile)" stroke="#7aaaff" stroke-opacity=".30"/>
+      <g transform="translate(1086 52)" fill="none" stroke="#7aaaff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 3v7m0 4v7M12 3v5m0 4v9M20 3v9m0 4v5"/><rect x="1.5" y="10" width="5" height="4" rx="1"/><rect x="9.5" y="8" width="5" height="4" rx="1"/><rect x="17.5" y="12" width="5" height="4" rx="1"/></g>
+    </g>
+    <rect x="56" y="146" width="502" height="478" rx="16" class="ocs-panel"/><path d="M76 193H538M76 250H538M76 324H538M76 403H538M76 482H538M76 561H538" class="ocs-rule"/>
+    <text x="76" y="178" class="ocs-heading">Model</text><text x="538" y="178" text-anchor="end">5 controls</text>
+    <text x="76" y="214" class="ocs-mono" font-size="13">Provider</text><text x="76" y="234">host projection · llm-pi-ai namespace · no-key entries disabled</text>
+    <text x="76" y="273" class="ocs-mono" font-size="13">Model</text><text x="76" y="292">catalog has models → dropdown (hint shows base URL); <tspan x="76" y="309">none → free input</tspan></text>
+    <text x="76" y="353" class="ocs-mono" font-size="13">effort</text><g class="ocs-mono" font-size="11" text-anchor="middle">
+      <rect x="198" y="336" width="56" height="26" rx="7" class="ocs-pill"/><rect x="262" y="336" width="48" height="26" rx="7" class="ocs-pill"/><rect x="318" y="336" width="66" height="26" rx="7" class="ocs-pill"/><rect x="392" y="336" width="54" height="26" rx="7" class="ocs-pill"/>
+      <text x="226" y="353">auto</text><text x="286" y="353">low</text><text x="351" y="353">medium</text><text x="419" y="353">high</text></g><text x="76" y="382">ocr_review only; auto follows OCR's own config; deeper costs more</text>
+    <text x="76" y="432" class="ocs-mono" font-size="13">language</text><g font-size="11" text-anchor="middle" fill="#a7c7ff"><rect x="198" y="415" width="56" height="26" rx="7" class="ocs-pill"/><rect x="262" y="415" width="72" height="26" rx="7" class="ocs-pill"/>
+      <text x="226" y="432" xml:lang="zh-Hans" lang="zh-Hans">中文</text><text x="298" y="432" class="ocs-mono">English</text></g><text x="76" y="461">applied with provider/model into OCR config, not per review</text>
+    <text x="76" y="511" class="ocs-mono" font-size="13">autoVerify</text><rect x="198" y="494" width="96" height="26" rx="7" class="ocs-pill"/><text x="246" y="511" class="ocs-mono" font-size="11" text-anchor="middle">default on</text>
+    <text x="76" y="540">runs ocr llm test after apply; off skips only the auto test</text><text x="76" y="594">Provider / Model are projections, not plugin settings; no keys here.</text>
+
+    <rect x="578" y="146" width="546" height="264" rx="16" class="ocs-panel"/><path d="M598 193H1104M598 250H1104M598 315H1104M598 380H1104" class="ocs-rule"/>
+    <text x="598" y="178" class="ocs-heading">Review parameters</text><text x="1104" y="178" text-anchor="end">3 controls</text>
+    <text x="598" y="214" class="ocs-mono" font-size="13">maxComments</text><text x="598" y="234">default 12; 0 = all (includes unanchored lines, larger output)</text>
+    <text x="598" y="268" class="ocs-mono" font-size="13">foregroundWaitMinutes</text><text x="598" y="286">0 = request host limit; wait=true only, not OCR's --timeout <tspan x="598" y="302">legacy timeoutMinutes is read only when this field is absent</tspan></text>
+    <text x="598" y="333" class="ocs-mono" font-size="13">ocrConfigPath</text><text x="598" y="351">blank = ~/.opencodereview/config.json; <tspan x="598" y="367">custom = &lt;X&gt;/.opencodereview/config.json</tspan></text>
+    <text x="598" y="399">POSIX uses an HOME redirect; Windows passes the shape but reads the default.</text>
+    <rect x="578" y="426" width="546" height="198" rx="16" class="ocs-panel"/><path d="M598 473H1104M598 534H1104M598 595H1104" class="ocs-rule"/>
+    <text x="598" y="458" class="ocs-heading">Scan depth</text><text x="1104" y="458" text-anchor="end">2 controls</text>
+    <text x="598" y="490" class="ocs-mono" font-size="13">scanMaxTokens</text><text x="598" y="508">0 = template 58888; OCR caps prompts at 80% <tspan x="598" y="524">overflow fails per file; explicit argument wins</tspan></text>
+    <text x="598" y="551" class="ocs-mono" font-size="13">scanConcurrency</text><text x="598" y="569">0 = OCR default 8; lower it under rate limits <tspan x="598" y="585">scan defaults only; review depth is effort</tspan></text>
+    <text x="598" y="612">Both apply to the next scan; no host restart.</text>
+
+    <rect x="56" y="644" width="1068" height="180" rx="16" class="ocs-panel"/><path d="M76 686H1104M578 698V746" class="ocs-rule"/>
+    <text x="76" y="674" class="ocs-heading">Two admin blocks below the card</text><text x="1104" y="674" text-anchor="end">they write OCR's own config</text>
+    <text x="76" y="706" class="ocs-label" fill="#7aaaff">MCP SERVERS</text><text x="76" y="724">JSON ≤64 KiB · writes mcp_servers only <tspan x="76" y="741">stale revision rejects all; stdio human-only</tspan></text>
+    <text x="598" y="706" class="ocs-label" fill="#7aaaff">CHATGPT</text><text x="598" y="724">read-only auth status · writes model slug <tspan x="598" y="741">login stays in terminal; no key stored</tspan></text>
+    <rect x="76" y="758" width="1028" height="48" rx="8" fill="#f7ad31" fill-opacity=".10" stroke="#f7ad31" stroke-opacity=".36"/>
+    <text x="90" y="777" class="ocs-label" fill="#f7ad31">KEY BOUNDARY</text><text x="222" y="777">config stores api_key_cmd, never plaintext</text><text x="598" y="777">missing helper warns, no unauthenticated call</text>
+    <text x="222" y="794">The card never stores keys; plaintext migration only happens when the CLI can resolve the key at runtime.</text>
+  </g>
+</svg>

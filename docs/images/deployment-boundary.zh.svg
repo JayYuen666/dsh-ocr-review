@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1180" height="720" viewBox="0 0 1180 720" class="dsh-ocd" role="img" aria-labelledby="dsh-ocd-title dsh-ocd-desc" xml:lang="zh-CN">
+  <title id="dsh-ocd-title">DSH 插件 · 卡外与 CLI：十一个部署值与一条外部 CLI</title>
+  <desc id="dsh-ocd-desc">十一个部署值写在注册行 config 块，改值随重启生效：时间与输出四项、启动与安装三项、扫描与沙箱四项。外部 ocr CLI 期望 1.14.4，只从 PATH 发现，不安装、不升级；配置只写 api_key_cmd，不落明文。卡片经宿主 /api 的 ocrReview 命名空间提供九个方法，不对外提供 MCP 服务。</desc>
+  <defs>
+    <linearGradient id="dsh-ocd-bg" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#0c1018"/><stop offset="100%" stop-color="#090c13"/></linearGradient>
+    <linearGradient id="dsh-ocd-accent"><stop offset="0%" stop-color="#8db7ff"/><stop offset="100%" stop-color="#b69aff"/></linearGradient>
+    <linearGradient id="dsh-ocd-top"><stop offset="0%" stop-color="#7aaaff" stop-opacity=".55"/><stop offset="50%" stop-color="#9370f0" stop-opacity=".55"/><stop offset="100%" stop-color="#7aaaff" stop-opacity=".55"/></linearGradient>
+    <linearGradient id="dsh-ocd-pill"><stop offset="0%" stop-color="#7aaaff" stop-opacity=".16"/><stop offset="100%" stop-color="#9370f0" stop-opacity=".10"/></linearGradient>
+    <linearGradient id="dsh-ocd-tile" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#7aaaff" stop-opacity=".20"/><stop offset="100%" stop-color="#4868b2" stop-opacity=".24"/></linearGradient>
+    <radialGradient id="dsh-ocd-blue"><stop offset="0%" stop-color="#7aaaff" stop-opacity=".22"/><stop offset="100%" stop-color="#7aaaff" stop-opacity="0"/></radialGradient>
+    <radialGradient id="dsh-ocd-purple"><stop offset="0%" stop-color="#9370f0" stop-opacity=".14"/><stop offset="100%" stop-color="#9370f0" stop-opacity="0"/></radialGradient>
+    <pattern id="dsh-ocd-grid" width="34" height="34" patternUnits="userSpaceOnUse"><path d="M0.5 34V0.5H34" fill="none" stroke="#ffffff" stroke-opacity=".05"/></pattern>
+    <symbol id="dsh-ocd-terminal" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9l3 3-3 3M13 15h4"/></symbol>
+    <symbol id="dsh-ocd-server" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><circle cx="7" cy="7.5" r=".85" fill="#7aaaff" stroke="none"/><circle cx="7" cy="16.5" r=".85" fill="#7aaaff" stroke="none"/></symbol>
+  </defs>
+  <style type="text/css">
+    .dsh-ocd text{font-family:Inter,'Segoe UI','PingFang SC','Microsoft YaHei','Noto Sans CJK SC',sans-serif}
+    .dsh-ocd .ocd-title{font-size:31px;font-weight:700;fill:#f2f5fb}.dsh-ocd .ocd-brand{font-size:13px;font-weight:700;fill:url(#dsh-ocd-accent)}.dsh-ocd .ocd-sub{font-size:15px;fill:#94a0b6}
+    .dsh-ocd .ocd-section{font-size:16px;font-weight:700;fill:#f2f5fb}.dsh-ocd .ocd-note{font-size:11.5px;fill:#94a0b6}.dsh-ocd .ocd-body{font-size:12.5px;fill:#d6deec}.dsh-ocd .ocd-label{font-size:11.5px;font-weight:700;fill:#7aaaff}
+    .dsh-ocd .ocd-mono,.dsh-ocd .ocd-default{font-family:ui-monospace,Menlo,Consolas,'DejaVu Sans Mono',monospace;font-size:12px}
+    .dsh-ocd .ocd-mono{fill:#a7c7ff}.dsh-ocd .ocd-default{fill:#79e3a1}.dsh-ocd .ocd-version{font-size:14px;font-weight:700}
+    .dsh-ocd .ocd-panel{fill:#ffffff;fill-opacity:.045;stroke:#ffffff;stroke-opacity:.10}.dsh-ocd .ocd-card{fill:#ffffff;fill-opacity:.03;stroke:#ffffff;stroke-opacity:.07}
+    .dsh-ocd .ocd-pill{fill:url(#dsh-ocd-pill);stroke:#7aaaff;stroke-opacity:.35}.dsh-ocd .ocd-tile{fill:url(#dsh-ocd-tile);stroke:#7aaaff;stroke-opacity:.30}
+    .dsh-ocd .ocd-warn{fill:#f7ad31;fill-opacity:.10;stroke:#f7ad31;stroke-opacity:.36}.dsh-ocd .ocd-alert{fill:#f7ad31}.dsh-ocd .ocd-rule{fill:none;stroke:#ffffff;stroke-opacity:.07}
+    .dsh-ocd .ocd-icon{fill:none;stroke:#7aaaff;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+  </style>
+  <g aria-hidden="true"><rect width="1180" height="720" fill="url(#dsh-ocd-bg)"/><circle cx="1015" cy="0" r="330" fill="url(#dsh-ocd-blue)"/><circle cx="0" cy="720" r="300" fill="url(#dsh-ocd-purple)"/><rect width="1180" height="720" fill="url(#dsh-ocd-grid)"/><rect width="1180" height="3" fill="url(#dsh-ocd-top)"/></g>
+  <text x="48" y="44" class="ocd-brand">DSH 插件 · 卡外与 CLI</text><text x="48" y="82" class="ocd-title">十一个部署值，一条外部 CLI</text>
+  <text x="48" y="115" class="ocd-sub">写在注册行 config:，改值随重启生效；CLI 只从 PATH 发现，不安装、不升级。</text>
+  <rect x="926" y="44" width="138" height="30" rx="15" class="ocd-pill"/><circle cx="942" cy="59" r="3.5" fill="#7aaaff"/><text x="954" y="63.5" font-size="12.5" font-weight="600" fill="#a7c7ff">11 个部署值</text>
+  <rect x="1080" y="33" width="52" height="52" rx="16" class="ocd-tile"/><use href="#dsh-ocd-terminal" xlink:href="#dsh-ocd-terminal" x="1094" y="47" width="24" height="24" class="ocd-icon" aria-hidden="true"/>
+
+  <rect x="48" y="144" width="628" height="492" rx="18" class="ocd-panel"/>
+  <text x="68" y="174" class="ocd-section">部署值</text><text x="126" y="174" class="ocd-note">注册行 config: · 11 个，不进设置卡</text><path d="M68 186h588" class="ocd-rule"/>
+  <text x="68" y="201" class="ocd-label">时间与输出</text>
+  <g transform="translate(68 210)"><rect width="286" height="46" rx="8" class="ocd-card"/><text x="12" y="18" class="ocd-mono">llmTestTimeoutMs</text><text x="274" y="18" text-anchor="end" class="ocd-default">90000</text><text x="12" y="35" class="ocd-note">ocr llm test 墙钟；自动与手动测试共用</text></g>
+  <g transform="translate(68 262)"><rect width="286" height="54" rx="8" class="ocd-card"/><text x="12" y="22" class="ocd-mono">ocrBackgroundMaxMs</text><text x="274" y="22" text-anchor="end" class="ocd-default">0</text><text x="12" y="39" class="ocd-note">后台兜底窗口；0 = 不设</text></g>
+  <g transform="translate(68 322)"><rect width="286" height="54" rx="8" class="ocd-card"/><text x="12" y="22" class="ocd-mono">stdoutMaxBytes</text><text x="274" y="22" text-anchor="end" class="ocd-default">400000</text><text x="12" y="39" class="ocd-note">shell stdout 缓冲；前后台共用</text></g>
+  <g transform="translate(68 382)"><rect width="286" height="70" rx="8" class="ocd-card"/><text x="12" y="30" class="ocd-mono">toolTimeoutMs</text><text x="274" y="30" text-anchor="end" class="ocd-default">3600000</text><text x="12" y="47" class="ocd-note">仅前台 wait=true；不是评审预算</text></g>
+  <text x="68" y="474" class="ocd-label">启动与安装</text>
+  <g transform="translate(68 484)"><rect width="286" height="40" rx="8" class="ocd-card"/><text x="12" y="16" class="ocd-mono">startupVerify</text><text x="274" y="16" text-anchor="end" class="ocd-default">true</text><text x="12" y="31" class="ocd-note">只本地量版本，不联网</text></g>
+  <g transform="translate(68 530)"><rect width="286" height="40" rx="8" class="ocd-card"/><text x="12" y="16" class="ocd-mono">ocrNoAutoUpdate</text><text x="274" y="16" text-anchor="end" class="ocd-default">false</text><text x="12" y="31" class="ocd-note">true 时命令带 OCR_NO_UPDATE=1</text></g>
+  <g transform="translate(68 576)"><rect width="286" height="40" rx="8" class="ocd-card"/><text x="12" y="16" class="ocd-mono">ocrInstallHint</text><text x="274" y="16" text-anchor="end" class="ocd-default">both</text><text x="12" y="31" class="ocd-note">both / brew / npm；只是提示</text></g>
+  <text x="370" y="201" class="ocd-label">扫描与沙箱</text>
+  <g transform="translate(370 210)"><rect width="286" height="46" rx="8" class="ocd-card"/><text x="12" y="18" class="ocd-mono">scanMaxTools</text><text x="274" y="18" text-anchor="end" class="ocd-default">0</text><text x="12" y="35" class="ocd-note">模板 60；只升不降，小于 60 无效</text></g>
+  <g transform="translate(370 262)"><rect width="286" height="54" rx="8" class="ocd-card"/><text x="12" y="17" class="ocd-mono">scanNoPlan</text><text x="274" y="17" text-anchor="end" class="ocd-default">false</text><text x="12" y="32" class="ocd-note">true = 默认带 --no-plan<tspan x="12" y="46">跳过逐文件 plan 预检</tspan></text></g>
+  <g transform="translate(370 322)"><rect width="286" height="54" rx="8" class="ocd-card"/><text x="12" y="17" class="ocd-mono">scanNoDedup</text><text x="274" y="17" text-anchor="end" class="ocd-default">false</text><text x="12" y="32" class="ocd-note">true = 默认带 --no-dedup<tspan x="12" y="46">跳过批内去重那道任务</tspan></text></g>
+  <g transform="translate(370 382)"><rect width="286" height="70" rx="8" class="ocd-card"/><text x="12" y="17" class="ocd-mono">ocrSandbox</text><text x="274" y="17" text-anchor="end" class="ocd-default">full</text><text x="12" y="32" class="ocd-note">full / inherit；inherit 拒绝 read-only<tspan x="12" y="47">与 Windows workspace-write</tspan><tspan x="12" y="61">full = danger-full-access 全放行</tspan></text></g>
+  <text x="370" y="474" class="ocd-label">零的三种读法</text><rect x="370" y="484" width="286" height="132" rx="8" class="ocd-card"/><path d="M384 554h258" class="ocd-rule"/>
+  <text x="384" y="506" class="ocd-note">不设窗口：ocrBackgroundMaxMs<tspan x="384" y="524">不传 flag：scanMaxTools / scanMaxTokens</tspan><tspan x="384" y="542">用模板默认：scanConcurrency = 8</tspan><tspan x="384" y="575">scan 三位只影响缺省姿态；</tspan><tspan x="384" y="593">工具显式传参优先。</tspan></text>
+
+  <rect x="696" y="144" width="436" height="492" rx="18" class="ocd-panel"/><use href="#dsh-ocd-terminal" xlink:href="#dsh-ocd-terminal" x="716" y="157" width="22" height="22" class="ocd-icon" aria-hidden="true"/><text x="746" y="174" class="ocd-section">外部 CLI 与凭据</text>
+  <path d="M716 186h396M716 317h396M716 381h396M716 480h396" class="ocd-rule"/>
+  <rect x="716" y="198" width="396" height="50" rx="8" class="ocd-pill"/><text x="730" y="219" class="ocd-label">期望版本</text><text x="786" y="219" class="ocd-mono ocd-version">1.14.4</text><text x="730" y="237" class="ocd-note">package.json 单一声明；不一致只提示</text>
+  <text x="716" y="270" class="ocd-label">发现与调用</text><text x="716" y="289" class="ocd-note">PATH only；每次探测强制 OCR_NO_UPDATE=1<tspan x="716" y="306">从不安装、升级或包装 CLI</tspan></text>
+  <text x="716" y="335" class="ocd-label">安装</text><text x="716" y="353" class="ocd-mono">brew install open-code-review</text><text x="716" y="370" class="ocd-mono">npm i -g @alibaba-group/open-code-review@1.14.4</text>
+  <text x="716" y="399" class="ocd-label">凭据</text><text x="716" y="418" class="ocd-note">配置只写 api_key_cmd，不落明文<tspan x="716" y="435">get-cred 顺序：refs &gt; 进程 env &gt; $DSH_HOME/.env</tspan><tspan x="716" y="452">dsh 剥 KEY/PASSWORD/SECRET/TOKEN；仓库 .env 不读</tspan><tspan x="716" y="469">运行时取不到就在写盘前拒绝</tspan></text>
+  <text x="716" y="498" class="ocd-label">明文迁移</text><text x="716" y="516" class="ocd-note">只迁 CLI 运行时可达的明文 key<tspan x="716" y="533">不可达 / 未知 env 原样不动</tspan><tspan x="716" y="550">并列入 skippedUnknown</tspan></text>
+  <rect x="716" y="566" width="396" height="50" rx="8" class="ocd-warn"/><text x="730" y="586" class="ocd-label ocd-alert">唯一硬前提</text><text x="730" y="604" class="ocd-note">没有 ocr CLI 时插件不安装它，只给安装提示。</text>
+
+  <rect x="48" y="652" width="1084" height="52" rx="14" class="ocd-panel"/><rect x="61" y="662" width="3" height="32" rx="1.5" fill="url(#dsh-ocd-accent)"/><use href="#dsh-ocd-server" xlink:href="#dsh-ocd-server" x="80" y="668" width="18" height="18" class="ocd-icon" aria-hidden="true"/>
+  <text x="108" y="672" class="ocd-body">卡片经宿主 <tspan class="ocd-mono">/api</tspan>：<tspan class="ocd-mono">ocrReview</tspan> 九方法</text>
+  <text x="108" y="690" class="ocd-body"><tspan class="ocd-mono">providers · select · migrate · test · probe · mcp · saveMcp · auth · chatGpt</tspan>；不对外提供 MCP 服务。</text>
+</svg>

@@ -427,13 +427,13 @@ export const PREVIEW_OUTPUT_SCHEMA = {
       properties: {
         mode: { type: "string" },
         repository: { type: "string" },
-        // OCR 端 merge_base 带 omitempty（delegate_cmd.go:263）：缺席落 null。
+        // OCR 端 merge_base 带 omitempty（delegate_cmd.go）：缺席落 null。
         mergeBase: NULLABLE_STRING,
         // 两个 count 是**完整清单**的规模；数组最多各 1000 条，超出部分只留 dropped 计数。
         totalFiles: { type: "number" },
         reviewableCount: { type: "integer" },
         excludedCount: { type: "integer" },
-        // num() 经 nonNegativeInt统一处理后恒为整数；写 number 是与 summary 同一条放宽规则。
+        // num() 经 nonNegativeInt 统一处理后恒为整数；写 number 是与 summary 同一条放宽规则。
         insertions: { type: "number" },
         deletions: { type: "number" },
         reviewableFiles: {
@@ -496,14 +496,33 @@ export const RULES_OUTPUT_SCHEMA = {
   ],
 } satisfies JsonSchemaNode;
 
-/** ocr_session：sessionOutput 本身就是一手透传的字符串（诚实的值），外层仍是对象
- *  好让 hint 有处安放。 */
+/** ocr_session 的原始文本/空态/导出路径：sessionOutput 是一手透传的字符串。 */
 const SESSION_RAW_SCHEMA = {
   type: "object",
   additionalProperties: false,
   required: ["sessionOutput", "hint"],
   properties: {
     sessionOutput: { type: "string" },
+    hint: { type: "string" },
+  },
+} satisfies JsonSchemaNode;
+
+/** list/show/comments 的结构化投影：宿主直接看到对象，不再在字符串里再套一层 JSON。
+ *  只钉 `kind` 这枚判别字段；具体字段随 OCR 版本增删，过窄的 required 会把上游新增
+ *  字段误判成输出违约。 */
+const SESSION_PROJECTION_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  required: ["sessionOutput", "hint"],
+  properties: {
+    sessionOutput: {
+      type: "object",
+      additionalProperties: true,
+      required: ["kind"],
+      properties: {
+        kind: { type: "string", enum: ["list", "show", "comments"] },
+      },
+    },
     hint: { type: "string" },
   },
 } satisfies JsonSchemaNode;
@@ -570,7 +589,7 @@ const SESSION_COMPARE_SCHEMA = {
 } satisfies JsonSchemaNode;
 
 export const SESSION_OUTPUT_SCHEMA = {
-  oneOf: [SESSION_RAW_SCHEMA, SESSION_COMPARE_SCHEMA],
+  oneOf: [SESSION_RAW_SCHEMA, SESSION_PROJECTION_SCHEMA, SESSION_COMPARE_SCHEMA],
 } satisfies JsonSchemaNode;
 
 /** rules check / llm 这类只读文本诊断工具：一手输出 + hint。 */

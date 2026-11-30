@@ -1,0 +1,109 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1180" height="720" viewBox="0 0 1180 720" preserveAspectRatio="xMidYMid meet" overflow="hidden" role="img" aria-labelledby="title desc" font-family="Inter,ui-sans-serif,-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif">
+  <title id="title">DSH PLUGIN · SESSIONS &amp; RULES — History you can diff, rules you can verify</title>
+  <desc id="desc">Both surfaces are diagnostic — neither one calls a model.</desc>
+
+  <defs>
+    <linearGradient id="dsh-sr-bg" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0" stop-color="#0c1018"/><stop offset="1" stop-color="#090c13"/></linearGradient>
+    <radialGradient id="dsh-sr-blue-glow"><stop offset="0" stop-color="#7aaaff" stop-opacity=".22"/><stop offset="1" stop-color="#7aaaff" stop-opacity="0"/></radialGradient>
+    <radialGradient id="dsh-sr-purple-glow"><stop offset="0" stop-color="#9370f0" stop-opacity=".14"/><stop offset="1" stop-color="#9370f0" stop-opacity="0"/></radialGradient>
+    <linearGradient id="dsh-sr-wash"><stop offset="0" stop-color="#7aaaff" stop-opacity=".16"/><stop offset="1" stop-color="#9370f0" stop-opacity=".10"/></linearGradient>
+    <linearGradient id="dsh-sr-icon-bg" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0" stop-color="#7aaaff" stop-opacity=".20"/><stop offset="1" stop-color="#4868b2" stop-opacity=".24"/></linearGradient>
+    <linearGradient id="dsh-sr-trim"><stop offset="0" stop-color="#7aaaff" stop-opacity=".55"/><stop offset=".5" stop-color="#9370f0" stop-opacity=".55"/><stop offset="1" stop-color="#7aaaff" stop-opacity=".55"/></linearGradient>
+    <linearGradient id="dsh-sr-accent"><stop offset="0" stop-color="#7aaaff"/><stop offset="1" stop-color="#9370f0"/></linearGradient>
+    <pattern id="dsh-sr-grid" width="34" height="34" patternUnits="userSpaceOnUse"><path d="M34 .5H.5V34" fill="none" stroke="#ffffff" stroke-opacity=".05" stroke-width="1"/></pattern>
+      <symbol id="dsh-poster-mark" viewBox="0 0 24 24"><path d="M4 12h16M12 4v16"/></symbol>
+  </defs>
+
+  <style>
+    .sr-title { fill:#f2f5fb; font-weight:700; }
+    .sr-body { fill:#d6deec; fill-opacity:.82; }
+    .sr-muted { fill:#94a0b6; fill-opacity:.85; }
+    .sr-code { fill:#7aaaff; font-size:13.4px; font-family:ui-monospace,'SF Mono',SFMono-Regular,Menlo,Monaco,Consolas,'Liberation Mono',monospace; }
+    .sr-section { font-size:12px; font-weight:700; letter-spacing:1.6px; }
+    .sr-panel { fill:#ffffff; fill-opacity:.045; stroke:#ffffff; stroke-opacity:.10; stroke-width:1; }
+    .sr-soft { fill:#ffffff; fill-opacity:.03; stroke:#ffffff; stroke-opacity:.07; stroke-width:1; }
+    .sr-panel-accent { fill:#ffffff; fill-opacity:.03; stroke:#7aaaff; stroke-opacity:.45; stroke-width:1.1; }
+    .sr-icon-box { fill:url(#dsh-sr-icon-bg); stroke:#7aaaff; stroke-opacity:.28; }
+    .sr-icon { fill:none; stroke:#7aaaff; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; }
+    .sr-divider { fill:none; stroke:#ffffff; stroke-opacity:.10; stroke-width:1; }
+    .sr-bullet { fill:#7aaaff; fill-opacity:.8; }
+  </style>
+
+  <!-- Background -->
+  <rect width="1180" height="720" fill="url(#dsh-sr-bg)"/>
+  <circle cx="1014.8" cy="0" r="330" fill="url(#dsh-sr-blue-glow)"/>
+  <circle cx="0" cy="720" r="300" fill="url(#dsh-sr-purple-glow)"/>
+  <rect width="1180" height="720" fill="url(#dsh-sr-grid)"/>
+  <rect width="1180" height="3" fill="url(#dsh-sr-trim)" opacity=".9"/>
+
+  <!-- Header -->
+  <text x="56" y="48" font-size="12.5" font-weight="700" letter-spacing="2.4" fill="url(#dsh-sr-accent)">DSH PLUGIN · SESSIONS &amp; RULES</text>
+  <text x="56" y="86" font-size="31" class="sr-title">History you can diff, rules you can verify</text>
+  <text x="56" y="120" font-size="15" class="sr-muted">Both surfaces are diagnostic — neither one calls a model.</text>
+  <rect x="912" y="45" width="144" height="30" rx="15" fill="url(#dsh-sr-wash)" stroke="#7aaaff" stroke-opacity=".4"/>
+  <circle cx="936" cy="60" r="3.5" fill="#7aaaff"/>
+  <text x="948" y="64.5" font-size="12.5" font-weight="650" fill="#7aaaff">zero LLM here</text>
+  <rect x="1072" y="34" width="52" height="52" rx="16" class="sr-icon-box"/>
+  <g transform="translate(1086 48)" class="sr-icon" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z M14 2v6h6 M13.3 15.8 15 17.5"/><circle cx="11.5" cy="14" r="2.5"/></g>
+
+  <!-- Sessions panel -->
+  <g id="dsh-sr-sessions" transform="translate(56 152)" font-size="13">
+    <rect width="520" height="476" rx="18" class="sr-panel"/>
+    <rect x="20" y="20" width="40" height="40" rx="12" class="sr-icon-box"/>
+    <g transform="translate(29.5 29.5) scale(.875)" class="sr-icon" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8 M3 3v5h5 M12 7v5l4 2"/></g>
+    <text x="74" y="46" font-size="17" class="sr-title">ocr_session — five sub-actions</text>
+    <text x="20" y="88" class="sr-section" fill="#7aaaff">ACTIONS</text>
+
+    <rect x="20" y="100" width="480" height="36" rx="11" class="sr-soft"/>
+    <text x="36" y="123" class="sr-code">list</text><text x="176" y="123" class="sr-body">paged session list</text>
+    <rect x="20" y="142" width="480" height="36" rx="11" class="sr-soft"/>
+    <text x="36" y="165" class="sr-code">show</text><text x="176" y="165" class="sr-body">one session in full</text>
+    <rect x="20" y="184" width="480" height="36" rx="11" class="sr-soft"/>
+    <text x="36" y="207" class="sr-code">comments</text><text x="176" y="207" class="sr-body">threads + filters</text>
+    <rect x="20" y="226" width="480" height="36" rx="11" class="sr-soft"/>
+    <text x="36" y="249" class="sr-code">compare</text><text x="176" y="249" class="sr-body">two sessions side by side</text>
+    <rect x="20" y="268" width="480" height="36" rx="11" class="sr-soft"/>
+    <text x="36" y="291" class="sr-code">export</text><text x="176" y="291" class="sr-body">HTML report to a path</text>
+
+    <path d="M20 320H500" class="sr-divider"/>
+    <text x="20" y="340" class="sr-section" fill="#f7ad31">GUARDS</text>
+    <circle cx="24" cy="355.5" r="2.2" class="sr-bullet"/>
+    <text x="36" y="360" class="sr-body"><tspan x="36">concurrencySafe: false —</tspan> <tspan x="36" y="377">one caller per sessions file</tspan></text>
+    <circle cx="24" cy="392.5" r="2.2" class="sr-bullet"/>
+    <text x="36" y="397" class="sr-body">export dir carries a 7-day TTL sweep</text>
+  </g>
+
+  <!-- Rules panel -->
+  <g id="dsh-sr-rules" transform="translate(604 152)" font-size="13">
+    <rect width="520" height="476" rx="18" class="sr-panel-accent"/>
+    <rect x="20" y="20" width="40" height="40" rx="12" class="sr-icon-box"/>
+    <g transform="translate(29.5 29.5) scale(.875)" class="sr-icon" aria-hidden="true"><path d="M3 17l2 2 4-4 M3 7l2 2 4-4 M13 6h8 M13 12h8 M13 18h8"/></g>
+    <text x="74" y="46" font-size="17" class="sr-title">Rules — group, check, guard</text>
+    <text x="20" y="88" class="sr-section" fill="#7aaaff">TOOLS</text>
+
+    <rect x="20" y="100" width="480" height="64" rx="11" class="sr-soft"/>
+    <text x="36" y="125" class="sr-code">delegate_preview</text>
+    <text x="36" y="144" class="sr-body">lists + mode buckets (≤1000)</text>
+    <rect x="20" y="170" width="480" height="64" rx="11" class="sr-soft"/>
+    <text x="36" y="195" class="sr-code">delegate_rule</text>
+    <text x="36" y="214" class="sr-body">group paths by rule files</text>
+    <rect x="20" y="240" width="480" height="64" rx="11" class="sr-soft"/>
+    <text x="36" y="265" class="sr-code">rules_check</text>
+    <text x="36" y="284" class="sr-body">winning layer + glob + text</text>
+
+    <path d="M20 320H500" class="sr-divider"/>
+    <text x="20" y="340" class="sr-section" fill="#f7ad31">GUARDS</text>
+    <circle cx="24" cy="355.5" r="2.2" class="sr-bullet"/>
+    <text x="36" y="360" class="sr-body"><tspan x="36">--rule / --background-file:</tspan> <tspan x="36" y="377">plain files inside repo root only</tspan></text>
+    <circle cx="24" cy="392.5" r="2.2" class="sr-bullet"/>
+    <text x="36" y="397" class="sr-body"><tspan x="36">symlinks resolved, escapes rejected;</tspan> <tspan x="36" y="414">rule 256 KiB · file 1 MiB</tspan></text>
+
+    <rect x="20" y="428" width="480" height="28" rx="14" fill="url(#dsh-sr-wash)" stroke="#4ed17e" stroke-opacity=".35"/>
+    <text x="260" y="446" text-anchor="middle" font-size="12" font-weight="600" fill="#4ed17e">rule text may reach the LLM via ocr; tools themselves do not</text>
+  </g>
+
+  <!-- Footer -->
+  <rect x="56" y="644" width="1068" height="52" rx="14" class="sr-soft"/>
+  <rect x="59" y="656" width="3" height="28" rx="1.5" fill="url(#dsh-sr-accent)"/>
+  <text x="80" y="675" font-size="13.5" class="sr-body">The plugin only drives the external ocr CLI — PATH lookup + version check, never installs it.</text>
+</svg>

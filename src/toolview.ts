@@ -12,10 +12,15 @@
 import { createElement } from "react";
 import type { ReactNode } from "react";
 import type { ToolCallViewProps } from "@deepseek-ai/dsh-client-ui-tool/client";
-import type { PropsLocale } from "@deepseek-ai/dsh-client-ui-slots";
-import { Badge, ToolRow, ToolRowGrid, ToolRowItem } from "@jayyuen66/dsh-plugin-shared/client";
+import type { PropsLocale } from "@deepseek-ai/dsh-client-ui-slots/client";
+import {
+  Badge,
+  ToolRow,
+  ToolRowGrid,
+  ToolRowItem,
+  isRecord,
+} from "@jayyuen66/dsh-plugin-shared/client";
 import type { BadgeTone, DotTone, ToolRowValueTone } from "@jayyuen66/dsh-plugin-shared/client";
-import { isRecord } from "@jayyuen66/dsh-plugin-shared/lib/record";
 import type { LocaleNs, Translate, UiMessages } from "./ui-messages.ts";
 
 export const OCR_TOOLVIEW_NAMES = [
@@ -153,7 +158,8 @@ function baseItems(args: Record<string, unknown> | null, t: Translate): RowItem[
   return rows;
 }
 
-/** 宿主把 `ocr_session` 投影成一个 JSON 字串放在 `sessionOutput` 里；也接受平铺形状。 */
+/** 宿主把 `ocr_session` 的结构化投影放在 `sessionOutput` 对象里；也接受旧版 JSON 字串
+ *  与 compare 的平铺形状。 */
 function sessionPayloadOf(result: Record<string, unknown> | null): Record<string, unknown> | null {
   if (result === null) {
     return null;
@@ -162,6 +168,9 @@ function sessionPayloadOf(result: Record<string, unknown> | null): Record<string
     return result;
   }
   const nested = result["sessionOutput"];
+  if (isRecord(nested)) {
+    return nested;
+  }
   if (typeof nested === "string") {
     const parsed = recordFromJson(nested);
     if (parsed !== null) {

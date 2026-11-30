@@ -18,11 +18,11 @@ import type { OcrReviewMessages } from "./messages.ts";
 import {
   PROVIDERS_FIELD,
   providerFromProfile,
+  providerFromRow,
   providersFromSettingsValue,
 } from "./provider-projection.ts";
 import type { DshProvider, ProviderDefault } from "./provider-projection.ts";
-import { errorText } from "@jayyuen66/dsh-plugin-shared/lib/errors";
-import { fieldOf, isRecord } from "@jayyuen66/dsh-plugin-shared/lib/record";
+import { errorText, fieldOf, isRecord } from "@jayyuen66/dsh-plugin-shared/tool";
 
 /** provider 清单所在的官方 settings 命名空间（base bundle 的 pi-ai 适配器注册）。 */
 export const PI_AI_NAMESPACE = "llm-pi-ai";
@@ -120,17 +120,66 @@ function settingsFailed(
   };
 }
 
-/** descriptors 里本包要读的两类 section；形状坏掉由调用方折进 settings-failed。 */
+/** 空投影的失败归因：优先点名坏掉的表，其次报 pi-ai 命名空间缺席；有 provider 时不判。 */
+function emptyProjectionSource(
+  projected: ReturnType<typeof projectProviders>,
+  messages: OcrReviewMessages,
+  piNs: string,
+): ProviderSource | null {
+  if (projected.providers.length > 0) {
+    return null;
+  }
+  if (projected.deepseekTableInvalid) {
+    return {
+      status: SOURCE_SETTINGS_FAILED,
+      message: format(messages.sourceProfileInvalid, { ns: projected.deepseekInvalidNs }),
+    };
+  }
+  if (projected.rowTableInvalid) {
+    return {
+      status: SOURCE_SETTINGS_FAILED,
+      message: format(messages.sourceProfileInvalid, { ns: projected.rowInvalidNs }),
+    };
+  }
+  if (projected.piTableMissing) {
+    return {
+      status: "namespace-unavailable",
+      message: format(messages.sourceNamespaceUnavailable, { ns: piNs }),
+    };
+  }
+  return null;
+}
+
+/** descriptors 里本包要读的三类 section；形状坏掉由调用方折进 settings-failed。 */
 function providerHitsOf(
   descriptors: ProviderDescriptor[],
   defaults: readonly ProviderDefault[],
-): { piHit: ProviderDescriptor | undefined; deepseekHits: ProviderDescriptor[] } {
+): {
+  piHit: ProviderDescriptor | undefined;
+  /** pi-ai 适配器行实际使用的 settings 命名空间；目录允许改 entry id，不能硬编码。 */
+  piNs: string;
+  deepseekHits: ProviderDescriptor[];
+  /** 通用 provider row：目录声明 `settingsPath: []`，且不是 DeepSeek 的单 section。 */
+  rowHits: { descriptor: ProviderDescriptor; profile: ProviderDefault }[];
+  /** 由 row 生效的 route 名：字典里同名旧条目必须排除（宿主后声明者胜）。 */
+  rowEffective: ReadonlySet<string>;
+} {
   // 非数组不是「命名空间没装」而是「这次 describe 的形状坏了」：两者都投影成 []，
   // 但原因不同——报成 namespace-unavailable 会让排查方向跑到「装没装 base bundle」上去。
   if (!Array.isArray(descriptors)) {
     throw new TypeError(`ctx.settings.describe() 没有给出数组（收到 ${typeof descriptors}）`);
   }
-  const piHit = descriptors.find((descriptor) => descriptor.ns === PI_AI_NAMESPACE);
+  // pi-ai 字典项的 settingsPath 是 ["providers", <provider>]；目录把它所在的 adapter
+  // entry id 放在 settingsNs 里。用户把 adapter 行改名后仍应读得到，所以先由目录反推，
+  // 旧宿主没有目录信息时才回退到默认命名空间。
+  const piNs =
+    defaults.find(
+      (entry) =>
+        Array.isArray(entry.settingsPath) &&
+        entry.settingsPath.length >= 2 &&
+        entry.settingsPath[0] === PROVIDERS_FIELD,
+    )?.settingsNs ?? PI_AI_NAMESPACE;
+  const piHit = descriptors.find((descriptor) => descriptor.ns === piNs);
   // DeepSeek 的 section 是整个 profile（`settingsPath: []`），名字由目录给出；不能只按
   // 默认命名空间硬匹配，用户把条目改名后目录仍知道它是 deepseek-official。
   const deepseekProfiles = new Set(
@@ -141,7 +190,29 @@ function providerHitsOf(
   const deepseekHits = descriptors.filter(
     (descriptor) => descriptor.ns === DEEPSEEK_NAMESPACE || deepseekProfiles.has(descriptor.ns),
   );
-  return { piHit, deepseekHits };
+  // 通用 provider row 是 alpha.3 的新面：目录里 `settingsPath: []` 表示「整份 section 就是
+  // 该 route 的 profile」。pi-ai 字典项的 settingsPath 是 `["providers", <p>]`，不在此列；
+  // DeepSeek 由上面那条单 section 分支负责，避免把同一份 profile 画两行。
+  const rowHits: { descriptor: ProviderDescriptor; profile: ProviderDefault }[] = [];
+  const rowEffective = new Set<string>();
+  const seenNs = new Set<string>();
+  for (const profile of defaults) {
+    const flatRow = profile.settingsPath?.length === 0;
+    if (flatRow && profile.provider !== DEEPSEEK_PROVIDER) {
+      // 目录条目只有在 describe() 里真有这个 section 时才算生效。行被目录声明、
+      // 但 settings 侧没有对应 section（比如宿主暂时降级）时，不能仅凭目录就
+      // 把字典里的同名 route 遮蔽掉，否则会从「读旧值」变成「ready + 空清单」。
+      const descriptor = descriptors.find((entry) => entry.ns === profile.settingsNs);
+      if (descriptor !== undefined) {
+        rowEffective.add(profile.provider);
+        if (!seenNs.has(profile.settingsNs)) {
+          rowHits.push({ descriptor, profile });
+          seenNs.add(profile.settingsNs);
+        }
+      }
+    }
+  }
+  return { piHit, piNs, deepseekHits, rowHits, rowEffective };
 }
 
 /** 一个单 section profile 的目录项；目录缺席时用最小回退（hits 只来自默认 ns 或目录）。 */
@@ -161,42 +232,88 @@ function deepseekProfileOf(
   );
 }
 
-/** pi-ai providers 表 + DeepSeek 单 section 的合并投影；同时回报 pi 表是否坏掉。 */
-function projectProviders(
-  piHit: ProviderDescriptor | undefined,
-  deepseekHits: readonly ProviderDescriptor[],
+/** 单 section profile（DeepSeek 系）逐条投影；一个都投不出时记下第一条坏 ns。 */
+function projectDeepseekRows(
+  providers: DshProvider[],
+  hits: readonly ProviderDescriptor[],
   defaults: readonly ProviderDefault[],
   messages: OcrReviewMessages,
-): {
+): { projected: number; invalidNs: string | undefined } {
+  let projected = 0;
+  let invalidNs: string | undefined;
+  for (const hit of hits) {
+    const provider = providerFromProfile(hit.value, deepseekProfileOf(hit, defaults, messages));
+    if (provider === null) {
+      invalidNs ??= hit.ns;
+    } else {
+      providers.push(provider);
+      projected += 1;
+    }
+  }
+  return { projected, invalidNs };
+}
+
+/** 通用 provider row 逐条投影；同名 route 以后声明者为准（宿主 last-wins）。 */
+function mergeRowProviders(
+  providers: DshProvider[],
+  rowHits: readonly { descriptor: ProviderDescriptor; profile: ProviderDefault }[],
+): { projected: number; invalidNs: string | undefined } {
+  let projected = 0;
+  let invalidNs: string | undefined;
+  for (const { descriptor, profile } of rowHits) {
+    const provider = providerFromRow(descriptor.value, profile);
+    if (provider === null) {
+      invalidNs ??= descriptor.ns;
+    } else {
+      const existing = providers.findIndex((entry) => entry.name === provider.name);
+      if (existing === -1) {
+        providers.push(provider);
+      } else {
+        providers[existing] = provider;
+      }
+      projected += 1;
+    }
+  }
+  return { projected, invalidNs };
+}
+
+/** pi-ai providers 表 + DeepSeek 单 section + 通用 provider row 的合并投影。
+ *  同时回报各类 section 是否坏掉。 */
+function projectProviders(input: {
+  piHit: ProviderDescriptor | undefined;
+  deepseekHits: readonly ProviderDescriptor[];
+  rowHits: readonly { descriptor: ProviderDescriptor; profile: ProviderDefault }[];
+  rowEffective: ReadonlySet<string>;
+  defaults: readonly ProviderDefault[];
+  messages: OcrReviewMessages;
+}): {
   providers: DshProvider[];
   piTableMissing: boolean;
   deepseekTableInvalid: boolean;
   deepseekInvalidNs: string;
+  rowTableInvalid: boolean;
+  rowInvalidNs: string;
 } {
-  const providers = piHit === undefined ? [] : providersFromSettingsValue(piHit.value, defaults);
-  let deepseekProjected = 0;
-  // 一个都投影不出来时，报错要指向真正坏掉的那枚 section；目录允许把 settingsNs 改名，
-  // 不能固定拿默认命名空间去格式化（否则用户会去查一个根本不存在的 section）。
-  let deepseekInvalidNs: string | undefined;
-  for (const hit of deepseekHits) {
-    const projected = providerFromProfile(hit.value, deepseekProfileOf(hit, defaults, messages));
-    if (projected === null) {
-      deepseekInvalidNs ??= hit.ns;
-    } else {
-      providers.push(projected);
-      deepseekProjected += 1;
-    }
-  }
+  const { piHit, deepseekHits, rowHits, rowEffective, defaults, messages } = input;
+  // 字典只负责「没有 row 覆盖」的 route。宿主对同名 route 的裁决是后声明者胜，
+  // 目录已经把生效的那一份标成 settingsPath: []；这里必须把这些名字从字典投影里排除，
+  // 否则卡片读到旧字典值，select 写进 OCR config 的 baseURL/apiKeyEnv 也是旧的。
+  const providers =
+    piHit === undefined ? [] : providersFromSettingsValue(piHit.value, defaults, rowEffective);
+  const deepseek = projectDeepseekRows(providers, deepseekHits, defaults, messages);
+  const rows = mergeRowProviders(providers, rowHits);
   return {
     providers,
-    // pi-ai 命中但 providers 表坏掉：只有 DeepSeek 也没有可用行时才按命名空间不可用报，
-    // 否则会把已经能画出的 DeepSeek 行一起吞掉。
+    // pi-ai 命中但 providers 表坏掉：只有 DeepSeek/row 也没有可用行时才按命名空间不可用报，
+    // 否则会把已经能画出的行一起吞掉。
     piTableMissing: piHit !== undefined && !isRecord(fieldOf(piHit.value, PROVIDERS_FIELD)),
     // DeepSeek 的 section 存在、但每条 profile 都投影不出可用行（缺 baseURL / 形状坏）：
     // 这不再是「没配置」而是「配置读不出来」，不能以 ready + 空清单让卡片只显示空白选择器。
-    deepseekTableInvalid: deepseekHits.length > 0 && deepseekProjected === 0,
+    deepseekTableInvalid: deepseekHits.length > 0 && deepseek.projected === 0,
     // 只有 invalid 分支消费这一格；没有坏 profile 时填默认值，保证消费侧不用再兜一层。
-    deepseekInvalidNs: deepseekInvalidNs ?? DEEPSEEK_NAMESPACE,
+    deepseekInvalidNs: deepseek.invalidNs ?? DEEPSEEK_NAMESPACE,
+    rowTableInvalid: rowHits.length > 0 && rows.projected === 0,
+    rowInvalidNs: rows.invalidNs ?? "",
   };
 }
 
@@ -260,12 +377,12 @@ export function readProviders(
   } catch (error) {
     return settingsFailed(messages, error);
   }
-  if (hits.piHit === undefined && hits.deepseekHits.length === 0) {
+  if (hits.piHit === undefined && hits.deepseekHits.length === 0 && hits.rowHits.length === 0) {
     return {
       providers: [],
       source: {
         status: "namespace-unavailable",
-        message: format(messages.sourceNamespaceUnavailable, { ns: PI_AI_NAMESPACE }),
+        message: format(messages.sourceNamespaceUnavailable, { ns: hits.piNs }),
       },
     };
   }
@@ -275,29 +392,20 @@ export function readProviders(
   // 属性读取、投影阶段的条目读取）由各自的 try 折进 settings-failed，见上方三个分支。
   let projected: ReturnType<typeof projectProviders>;
   try {
-    projected = projectProviders(hits.piHit, hits.deepseekHits, defaults, messages);
+    projected = projectProviders({
+      piHit: hits.piHit,
+      deepseekHits: hits.deepseekHits,
+      rowHits: hits.rowHits,
+      rowEffective: hits.rowEffective,
+      defaults,
+      messages,
+    });
   } catch (error) {
     return settingsFailed(messages, error);
   }
-  if (projected.providers.length === 0 && projected.deepseekTableInvalid) {
-    return {
-      providers: [],
-      source: {
-        status: SOURCE_SETTINGS_FAILED,
-        message: format(messages.sourceProfileInvalid, {
-          ns: projected.deepseekInvalidNs,
-        }),
-      },
-    };
-  }
-  if (projected.providers.length === 0 && projected.piTableMissing) {
-    return {
-      providers: [],
-      source: {
-        status: "namespace-unavailable",
-        message: format(messages.sourceNamespaceUnavailable, { ns: PI_AI_NAMESPACE }),
-      },
-    };
+  const emptySource = emptyProjectionSource(projected, messages, hits.piNs);
+  if (emptySource !== null) {
+    return { providers: [], source: emptySource };
   }
   const { providers } = projected;
   if (!credentialsUp) {

@@ -6,7 +6,12 @@
 // （每次 execute 产出的内容都会在 define() 那里过一遍守卫）。
 import { describe, expect, it } from "vitest";
 import type { JsonSchemaNode } from "@deepseek-ai/dsh-tools";
-import { assertToolOutput, redactKeyMaterial, stripAnsi } from "../lib/output.ts";
+import {
+  assertToolOutput,
+  redactKeyMaterial,
+  redactKeyMaterialDeep,
+  stripAnsi,
+} from "../lib/output.ts";
 import { MESSAGES } from "../lib/messages.ts";
 import type { OcrReviewMessages } from "../lib/messages.ts";
 
@@ -379,6 +384,21 @@ describe("redactKeyMaterial", () => {
     const started = performance.now();
     expect(redactKeyMaterial(input)).toBe(input);
     expect(performance.now() - started).toBeLessThan(10_000);
+  });
+
+  it("结构化结果递归脱敏：数组、嵌套对象、非字符串叶子一并保留", () => {
+    const deep = redactKeyMaterialDeep({
+      comments: [{ body: "sk-abcdefghijklmnopqrstuvwxyz012345", count: 2, ok: true }],
+      nested: { note: "DEEPSEEK_API_KEY=sk-live-abcdefghijklmnop" },
+      nil: null,
+      number: 7,
+    });
+    expect(deep).toStrictEqual({
+      comments: [{ body: "***REDACTED***", count: 2, ok: true }],
+      nested: { note: "DEEPSEEK_API_KEY=***REDACTED***" },
+      nil: null,
+      number: 7,
+    });
   });
 });
 

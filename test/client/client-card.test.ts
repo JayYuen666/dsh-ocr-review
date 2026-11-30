@@ -3,7 +3,7 @@
 // 本文件位于 test/client/：client 程序（tsconfig.client.json）按**目录**收录成员，
 // 宿主程序按同一目录排除——归属由路径决定，不靠两份清单逐文件登记。
 //
-// 与 ctx-observe 的同名测试同形态，但**没有 jsdom / @testing-library 可用**
+// 与同批插件的同名测试同形态，但**没有 jsdom / @testing-library 可用**
 // （本包 devDeps 里没有，全仓也不为此新装依赖）：改用两步等价验证——
 //   1. `apply(fakeCtx)`：断言两语字典都注册进官方 locale、bind 到的 translator
 //      以 `t` 经 slots.register 的 payload 下发；
@@ -43,7 +43,7 @@ import {
   currentConfigText,
   providerOptionLabel,
 } from "../../src/client-entry.ts";
-import { SaveBar } from "@jayyuen66/dsh-plugin-shared/lib/card-ui";
+import { ProgressBar, SaveBar } from "@jayyuen66/dsh-plugin-shared/client";
 import type {
   CardActionKind,
   OcrBinaryView,
@@ -59,7 +59,7 @@ import type { LocaleNs, Translate } from "../../src/ui-messages.ts";
 import type { OcrReader } from "../../src/remote.ts";
 import type { Context } from "@deepseek-ai/cordis";
 import type { BuiltInLocaleId } from "@deepseek-ai/dsh-client-locale/client";
-import type { LocaleDictOf } from "@deepseek-ai/dsh-client-ui-slots";
+import type { LocaleDictOf } from "@deepseek-ai/dsh-client-ui-slots/client";
 import type { ConfigForm, ConfigFormSnapshot } from "@deepseek-ai/dsh-client-ui-settings/client";
 
 type Snap = ConfigFormSnapshot<Record<string, unknown>>;
@@ -92,7 +92,7 @@ function fillTemplate(text: string, params: Record<string, unknown>): string {
 /**
  * 官方 locale 的取值语义（测试侧复刻）：本包字典命中即用，未命中回落**键名本身**
  * （官方 `LocaleRuntime.translate` 在 active 链与 common 命名空间都 miss 后的行为，
- * installed dsh-client-locale/lib/client.js:1415-1417）。
+ * installed dsh-client-locale/lib/client.js）。
  * 表按 `Record<string, string>` 承载而不是 `UiMessages`：merge 进 `LocaleNamespaceMap`
  * 之后 `TranslateNS<NS>` 的键域是「本包键 ∪ common 命名空间键」（官方 `LocaleKeysOf`），
  * 按 `UiMessages` 索引那条并集会在编译期红（实测
@@ -152,6 +152,9 @@ interface ElementProps {
   field?: string;
   tone?: string;
   dot?: string;
+  role?: string;
+  "aria-label"?: string;
+  label?: string;
 }
 
 /** 元素树里按 data-field 找一位：文本断言看不出 class 与 disabled，属性得单独取。 */
@@ -176,21 +179,29 @@ function fieldProps(node: unknown, field: string): ElementProps | null {
   return hitHere ? props : fieldProps(props.children, field);
 }
 
+/** 元素树里所有 `ProgressBar` 的 label：函数组件尚未展开，只能按组件身份与 props 取。 */
+function progressLabels(node: unknown): string[] {
+  if (typeof node !== "object" || node === null) {
+    return [];
+  }
+  if (Array.isArray(node)) {
+    return node.flatMap((item) => progressLabels(item));
+  }
+  const holder = node as { type?: unknown; props?: ElementProps };
+  const here =
+    holder.type === ProgressBar && typeof holder.props?.label === "string"
+      ? [holder.props.label]
+      : [];
+  return [...here, ...progressLabels(holder.props?.children)];
+}
+
 // ── 最小 document 替身（node 环境没有 jsdom）────────────────────────────────
-// apply 的样式 effect 只用到 createElement / head.append / remove 三件事，
-// 断言也只问「这条 id 的 style 在不在 head 里」——不必为此装一个 jsdom。
+// 只用于接住并断言 apply 不写样式；正常路径下 injectedStyles 始终为空。
 interface StubStyle {
   id: string;
   textContent: string;
   remove: () => void;
 }
-/** 卡片注入的那枚 <style> 的 id（替身按 id 认标签，remove() 也按它回收）。 */
-const CARD_STYLE_ID = "ocr-review-card-css";
-/** 上面那枚 id 的选择器形态：document.head.querySelector 只吃 `#id`。 */
-const CARD_STYLE_SELECTOR = `#${CARD_STYLE_ID}`;
-/** 共享设置卡样式的固定 id；由 shared 的 ensureCardUiCss 注入。 */
-const SHARED_STYLE_ID = "dsh-card-ui-css";
-const SHARED_STYLE_SELECTOR = `#${SHARED_STYLE_ID}`;
 const injectedStyles: StubStyle[] = [];
 const stubDocument = {
   querySelector: (selector: string): StubStyle | null =>
@@ -213,9 +224,7 @@ const stubDocument = {
       injectedStyles.push(tag);
     },
     querySelector: (selector: string): StubStyle | null =>
-      selector === CARD_STYLE_SELECTOR
-        ? (injectedStyles.find((tag) => tag.id === CARD_STYLE_ID) ?? null)
-        : null,
+      injectedStyles.find((tag) => `#${tag.id}` === selector) ?? null,
   },
 };
 // stubGlobal 进出平衡的回收挂在文件**末尾**的 describe（见文件末）：
@@ -583,19 +592,18 @@ describe("cardStore 取官方快照的三态", () => {
 describe("apply 的官方 locale 接线", () => {
   afterEach(() => {
     globalThis.ocrReviewCardApplied = undefined;
-    document.head.querySelector(CARD_STYLE_SELECTOR)?.remove();
-    document.querySelector(SHARED_STYLE_SELECTOR)?.remove();
+    injectedStyles.length = 0;
   });
 
   it("inject 声明 locale；两语字典一次性注册进官方 locale", () => {
-    // inject 清单就是装配契约：`settingsScope` 在 installed 0.1.7 全树零命中，留着它整条
+    // inject 清单就是装配契约：`settingsScope` 在当前宿主全树零命中，留着它整条
     // client 入口挂不上（症状正是「设置卡静默消失」）。替代入口 = configForms（installed
-    // dsh-client-ui-settings/lib/types/client/config-form.d.ts:94-98 的 Context 增强、
-    // :142 的 get<T>(entryId): ConfigForm<T>）。精确全等，不放宽为包含判定。
+    // dsh-client-ui-settings/lib/types/client/config-form.d.ts 的 Context 增强、
+    // 同文件的 get<T>(entryId): ConfigForm<T>）。精确全等，不放宽为包含判定。
     expect(inject).toStrictEqual(["slots", "configForms", "locale"]);
     const harness = makeCtx();
     apply(harness.ctx);
-    // 表单按 **profile 条目 id** 取（0.1.7 起设置命名空间即条目 id），本包那一行是
+    // 表单按 **profile 条目 id** 取（当前宿主的设置命名空间即条目 id），本包那一行是
     // cordis.patch.yml 里的不带前缀的 id `ocr-review`（和下面装配那条用例用同一个判断）。
     expect(harness.formEntryIds).toStrictEqual([PLUGIN_ENTRY_ID]);
     // 七个槽：插件页卡片、详情页徽章、详情页区块、启用指引，设置页一级分区与它的导航图标，
@@ -647,23 +655,23 @@ describe("apply 的官方 locale 接线", () => {
     expect(injected.t("applied", { provider: "amd", model: "m", test: "t" })).toBe(
       "Applied: amd / m\nt",
     );
-    // 三个 effect：apply claim + 样式 + locale 字典（locale 字典随 effect 回收）。
-    expect(harness.effects).toHaveLength(3);
+    // 两个 effect：apply claim + locale 字典（locale 字典随 effect 回收）。
+    expect(harness.effects).toHaveLength(2);
     expect(harness.slotCleanups).toHaveLength(7);
-    expect(document.head.querySelector(CARD_STYLE_SELECTOR)).not.toBeNull();
+    expect(injectedStyles).toHaveLength(0);
     harness.cleanSlots();
     expect(harness.payloadOf()).toBeNull();
-    // 0.1.7 契约移动：`configForms.get()` 交回的是 provider 持有的**共享**表单
-    //（installed config-form.d.ts:138-142 "owned by this provider"），消费契约 `ConfigForm`
+    // 当前宿主契约：`configForms.get()` 交回的是 provider 持有的**共享**表单
+    //（installed config-form.d.ts "owned by this provider"），消费契约 `ConfigForm`
     //（config-form-types.d.ts 的 ConfigForm）里根本没有 dispose，provider 在自己的 fiber 上统一回收
-    //（installed lib/client.js:1290-1293）。故 slot disposer 只注销登记、绊线计数恒 0
+    //（installed lib/client.js）。故 slot disposer 只注销登记、绊线计数恒 0
     //（迁移前这里是 `toBe(1)`：卡片自己 dispose 那张共享表单，重挂之后每次保存被静默丢弃）。
     // mock 的 dispose 是一根会抛的绊线，真被调用时 cleanSlots() 就直接炸在这里。
     expect(harness.disposedOf()).toBe(0);
     for (const teardown of harness.effects) {
       teardown();
     }
-    expect(document.head.querySelector(CARD_STYLE_SELECTOR)).toBeNull();
+    expect(injectedStyles).toHaveLength(0);
     expect(globalThis.ocrReviewCardApplied).toBeUndefined();
   });
 
@@ -678,28 +686,28 @@ describe("apply 的官方 locale 接线", () => {
     expect(harness.registered.flatMap((row) => Object.keys(row.dicts))).toStrictEqual(["zh", "en"]);
   });
 
-  // ── 0.1.7 装配契约：入口从 settingsScope 换成 ctx.configForms（迁移回归锚点）────
-  it("0.1.7 装配：inject 不再索要 settingsScope；表单按条目 id 取一次；disposer 不销毁表单", () => {
-    // `settingsScope` 在 installed 0.1.7 全树零命中，留在清单里 = 整条 client 入口挂不上
+  // ── 当前装配契约：入口从 settingsScope 换成 ctx.configForms（迁移回归锚点）────
+  it("装配：inject 不再索要 settingsScope；表单按条目 id 取一次；disposer 不销毁表单", () => {
+    // `settingsScope` 在当前宿主全树零命中，留在清单里 = 整条 client 入口挂不上
     //（症状正是「设置卡静默消失」）。替代入口 = configForms（installed
-    // dsh-client-ui-settings/lib/types/client/config-form.d.ts:94-98 的 Context 增强、
-    // :142 的 get<T>(entryId)）。本文件跑在 tsconfig.client.json 的浏览器工程里（types:[]，
+    // dsh-client-ui-settings/lib/types/client/config-form.d.ts 的 Context 增强、
+    // 同文件的 get<T>(entryId)）。本文件跑在 tsconfig.client.json 的浏览器工程里（types:[]，
     // 读不了 cordis.patch.yml），条目 id 与那一行的对拍靠上面 formEntryIds 的精确断言 +
     // node 侧 test/build-client.test.ts（那里解析 cordis.patch.yml 与 profile 的 bundles 清单）。
     expect(inject).not.toContain("settingsScope");
     const harness = makeCtx();
     apply(harness.ctx);
     // 只取一次，取的是本包在 cordis.patch.yml 里声明的那一行 `ocr-review`
-    //（0.1.7 起设置命名空间即条目 id；本包没有 danger-guard 那种持 Config 的 bulkhead 行）。
+    //（当前宿主的设置命名空间即条目 id；本包没有 danger-guard 那种持 Config 的 bulkhead 行）。
     expect(harness.formEntryIds).toStrictEqual([PLUGIN_ENTRY_ID]);
     // 槽位名和"只注册这一张槽"在这里钉住；槽 key 的**值**由 node 那侧
     // test/build-client.test.ts 用 profileBundleName() 从
     // `~/.dsh/profiles/web/package.json` 解析出来钉住（宿主派发用的是 bundle 包名：
-    // dsh-client-ui-plugin-manager/lib/client.js:1821 `entryKey: pkg.name` +
-    // slot-contract.d.ts:96-100）。本工程 types:[]（浏览器项目）读不了文件，故不能在此
+    // dsh-client-ui-plugin-manager/lib/client.js 的 `entryKey: pkg.name` 与
+    // slot-contract.d.ts 的 keyed 约定）。本工程 types:[]（浏览器项目）读不了文件，故不能在此
     // 解析；反过来也**不硬抄**那串包名——硬抄一个错值就会像之前那样一路绿到页面上什么都不渲染。
     // 这里只留反向漂移钉：key 必须是非空字符串，且绝不能再退回裸条目 id `ocr-review`
-    //（installed dsh-client-ui-renderer/lib/client.js:1154 逐字相等，退回 = 卡片静默消失）。
+    //（installed dsh-client-ui-renderer/lib/client.js 逐字相等，退回 = 卡片静默消失）。
     // tool.call.toolview 的 7 个 key 在上面单独钉；这里只点设置卡那 6 条。
     const surfaceSlots = harness.slotDescs.filter((one) => one.name !== TOOLVIEW_SLOT);
     expect(surfaceSlots).toHaveLength(6);
@@ -1119,6 +1127,9 @@ describe("外部 CLI 状态行：wire 形状、四档文本与检测回执", () 
     expect(props?.disabled).toBe(true);
     expect(textOf(node)).toContain("检测中…");
     expect(textOf(fieldProps(node, "probe"))).not.toContain("检测版本");
+    expect(progressLabels(node)).toStrictEqual(["检测中…"]);
+    const idleRow = buildCliStatusRow(depsWith(tZh, {}));
+    expect(progressLabels(idleRow)).toStrictEqual([]);
   });
 
   it("文案只跟着**自己**那条动作走：探测在飞时「应用」不许读成「应用中…」", () => {
@@ -1134,6 +1145,7 @@ describe("外部 CLI 状态行：wire 形状、四档文本与检测回执", () 
       depsWith(tZh, { data: READY_DATA, ready: true, busy: "apply" }),
     );
     expect(textOf(applying)).toContain("应用中");
+    expect(progressLabels(applying)).toStrictEqual(["应用中…"]);
     const statusRow = buildCliStatusRow(depsWith(tZh, { busy: "apply" }));
     // 别人在飞时本按钮同样禁用（同一时刻只跑一条），但文案仍是「检测版本」。
     expect(fieldProps(statusRow, "probe")?.disabled).toBe(true);

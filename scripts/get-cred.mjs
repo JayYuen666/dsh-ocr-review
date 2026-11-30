@@ -13,7 +13,7 @@
 //     createGateway），本脚本负责让 OCR 自己也能取到同一个值。
 //
 // 谁调用它：外部 ocr CLI 本身（每次取 key 起一个进程，60s 超时），命令串由
-// lib/config-store.ts buildApiKeyCmd() 生成：`node <本文件绝对路径> <REF_NAME>`。
+// lib/config-store.ts buildApiKeyCmd() 生成：`node <本文件绝对路径> <REF_NAME> [<DSH_DATA_DIR>]`。
 // 本包代码不会 import 它，也没有别的调用点。
 //
 // 数据目录怎么找（刻意不写死 ~/.dsh）：显式第三参数 > $DSH_HOME > os.homedir()/.dsh
@@ -48,7 +48,7 @@
 // 防注入：ref 名要过白名单 ^[A-Z0-9_]+$，绝不做 shell 字符串拼接。
 //
 // 顶部 node reference：oxlint 类型检查对 .mjs 不自动加载 @types/node，需显式
-// 声明才能解析 node:fs/node:os/node:process/process（否则整文件按 error 类型
+// 声明才能解析 node:fs/node:os/node:path/process（否则整文件按 error 类型
 // 误报 unsafe）。
 
 import { readFileSync } from "node:fs";
@@ -56,7 +56,7 @@ import { homedir } from "node:os";
 import path from "node:path";
 import { load } from "js-yaml";
 
-/** 官方 ref 语法（credentials/src/index.ts:19 REF_PATTERN）。 */
+/** 官方 ref 语法（credentials 包的 `REF_PATTERN`）。 */
 const REF_PATTERN = /^[A-Z0-9_]+$/u;
 
 /** 托管凭据文档的固定文件名（credentials-local 的 CREDENTIALS_FILENAME）。 */
@@ -76,7 +76,7 @@ function fail(message) {
 }
 
 /**
- * 对象守卫（shared/lib/tool-events 同款防御）：typeof 收窄为 Record 而不经断言。
+ * 对象守卫（shared 的 `tool-events` 同款防御）：typeof 收窄为 Record 而不经断言。
  * @param {unknown} value
  * @returns {value is Record<string, unknown>}
  */

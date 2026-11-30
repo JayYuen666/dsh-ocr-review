@@ -2,7 +2,7 @@
 // 逗号列表规范化、枚举与数值钳制。
 //
 // 为什么从 lib/cli.ts 拆出来：这几族东西共同回答一个问题——「这串用户可控输入能不能进最终
-// 命令」。这条判断本身与「命令长什么样」无关（cli.ts 里五条命令的构造和回收守护只是逐个槽位来问一
+// 命令」。这条判断本身与「命令长什么样」无关（cli.ts 里七条工具命令的构造和回收守护只是逐个槽位来问一
 // 次），故与 cli.ts 分家。
 //
 // 报错文案两种语言：和 lib/cli.ts 用同一种做法——文案表（lib/messages.ts 里那一份）由调用点作为参数
@@ -10,85 +10,49 @@
 
 import { realpathSync, statSync } from "node:fs";
 import path from "node:path";
+import {
+  assertAbsoluteRoot as sharedAssertAbsoluteRoot,
+  isPathInside as sharedIsPathInside,
+  shq as sharedShq,
+} from "@jayyuen66/dsh-plugin-shared/tool";
 
 import { format } from "./messages.ts";
 import type { OcrReviewMessages } from "./messages.ts";
 
-/** 归一后剥掉的尾随分隔符。 */
-const TRAILING_POSIX_SLASHES = /\/+$/u;
-const TRAILING_PATH_SEPARATORS = /[\\/]+$/u;
-
 /**
  * POSIX sh 单引号转义：' → '\''。把任意字符串安全放进单引号内，防注入。
  *
- * NUL 一律拒绝：POSIX 命令串根本无法表示 NUL 字节，含 NUL 的值经 `bash -c '<inner>'`
- * 会被截断或报错，产出「看起来成功但 argv 被截断」的不确定行为。当前各调用点恰好都先
- * 做了 NUL 拒绝，但那是靠调用顺序维持的隐式不变量；这里把这道判断放进实现自身，让
- * 「转义后的串一定能被 shell 完整读回」由本函数保证，而不是指望每个新调用点记得先查一遍。
+ * 实现已收进 shared `lib/cli-safety`：那里把「函数内拒 NUL」变成实现自身的保证，而不是
+ * 靠每个调用点记得先查一遍。本仓只做 POSIX，故显式传 "posix"，不让平台默认值漂移。
  */
 export function shq(value: string): string {
-  if (value.includes("\u0000")) {
-    // 刻意不走消息表：这不该由用户输入触发——各入口（assertAbsoluteRoot /
-    // takeTrimmedItems）都已先拒过 NUL，能走到这里说明是**内部不变量**破了，
-    // 文案要的是给维护者看「哪条路径漏了检查」，而不是给用户看的可翻译拒绝理由。
-    throw new Error(
-      "shq：值里含 NUL 字节，转义后的命令串无法被 shell 完整读回（漏了上游 NUL 检查）",
-    );
-  }
-  return `'${value.replaceAll("'", String.raw`'\''`)}'`;
+  return sharedShq(value, "posix");
 }
 
 /**
  * 绝对路径校验：非空、trim 后是绝对路径、无 NUL 字节；交出前按路径形态归一成唯一形态。
  *
- * 先 trim 再判：调用点会先 trim 再传进来，而直接调用 `args.repo` 的路径若带首尾空白，
- * 会被「必须是绝对路径」这条误导性文案拦下——读起来像是路径写错了格式，实际只是多了
- * 几个空格。顺带也挡住全空白（trim 后为空 ⇒ 触发 repoRequired）。
+ * 校验与归一走 shared `lib/path-scope` 的严格实现：`..` 越过文件系统根即拒绝，而不是
+ * 先 `normalize` 再判结果。形态优先于平台：`/repo` 在 Windows 上也按 POSIX 形归一，
+ * Windows 盘符/UNC 只在 win32 上接受；反过来（POSIX 上放行 `C:\repo`）会把一个 shell
+ * 解释不了的字符串当成已校验的根交给下游，所以不跨平台放宽。
  *
- * 归一（posix.normalize + 去尾随斜杠）的目的：同一个仓库只允许一种字符串形态到达下游。
- * `/repo//sub`、`/repo/./a`、`/repo/` 与 `/repo/sub` 是同一目录的几种写法，而会话目录
- * 等按路径派生的键会把这些写法各存一份；`..` 段按词法化简成实际目标（`/repo/../..`
- * 落到 `/`）——化简是 normalize 对绝对路径的既有行为，不存在「解析后仍含 ..」的形态。
- *
- * 但**化简到文件系统根必须拒绝**，这不是防御性噪音：/repo/../.. 与 / 都归一成 /，而下游
- * resolveRepoFile 的边界条件是 path.relative(rootReal, real) 不以 .. 开头——根为 / 时它对
- * /etc/passwd 给出 etc/passwd，这个条件永远成立，于是 --rule /etc/passwd 会被当成仓内文件读进
- * OCR 并送给 LLM（子进程跑在 danger-full-access 下）。所以归一后落在根上的输入一律按
- * 「repo 给得太宽」拒绝；win32 用 path.win32.parse 解出的根与归一结果比较，覆盖盘符根
- * 与 UNC 共享根（两者的根形态各不止一种，不能只比字面量）。
+ * 归一的目的：同一个仓库只允许一种字符串形态到达下游（`/repo//sub`、`/repo/./a`、
+ * `/repo/` 都是同一个目录）；归一后落在根上必须拒绝，否则下游 `relative(root, file)`
+ * 的边界条件对根恒成立，仓外文件会被当成仓内文件。
  */
 export function assertAbsoluteRoot(root: unknown, messages: OcrReviewMessages): string {
-  const trimmed = typeof root === "string" ? root.trim() : "";
-  if (trimmed.length === 0) {
-    throw new Error(messages.repoRequired);
-  }
-  if (trimmed.includes("\u0000")) {
-    throw new Error(format(messages.noNulBytes, { name: "repo" }));
-  }
-  // 形态优先于平台：`/repo` 在 Windows 上也按 POSIX 形归一，Windows 盘符/UNC 只在
-  // win32 上接受。反过来（POSIX 上放行 `C:\repo`）会把一个 shell 解释不了的字符串
-  // 当成已校验的根交给下游，所以不跨平台放宽。
-  if (trimmed.startsWith("/")) {
-    const normalized = path.posix.normalize(trimmed);
-    const collapsed =
-      normalized.length > 1 ? normalized.replace(TRAILING_POSIX_SLASHES, "") : normalized;
-    if (collapsed === "/") {
-      throw new Error(format(messages.repoMustNotBeFilesystemRoot, { root: trimmed }));
-    }
-    return collapsed;
-  }
-  if (process.platform === "win32" && path.win32.isAbsolute(trimmed)) {
-    const normalized = path.win32.normalize(trimmed);
-    // 盘符根 `C:\` 保留反斜杠；其余形态收成无尾随分隔符的目录。
-    const collapsed =
-      normalized.length > 3 ? normalized.replace(TRAILING_PATH_SEPARATORS, "") : normalized;
-    // 盘符根与 UNC 共享根：比「解出来的根」而不是字面量，两者形态各不止一种。
-    if (path.win32.parse(collapsed).root === collapsed) {
-      throw new Error(format(messages.repoMustNotBeFilesystemRoot, { root: trimmed }));
-    }
-    return collapsed;
-  }
-  throw new Error(format(messages.repoMustBeAbsolute, { root: trimmed }));
+  const shapeIsPosix = typeof root === "string" && root.trim().startsWith("/");
+  const platform = process.platform === "win32" && !shapeIsPosix ? "win32" : "posix";
+  return sharedAssertAbsoluteRoot(root, platform, {
+    mustBeAbsolute: (input: string): string => format(messages.repoMustBeAbsolute, { root: input }),
+    escapesRoot: (input: string): string => format(messages.repoRootEscapesFs, { root: input }),
+    typeError: (): string => messages.repoRequired,
+    required: messages.repoRequired,
+    nul: format(messages.noNulBytes, { name: "repo" }),
+    filesystemRoot: (input: string): string =>
+      format(messages.repoMustNotBeFilesystemRoot, { root: input }),
+  });
 }
 
 /**
@@ -135,8 +99,9 @@ export function resolveRepoFile(
   } catch (error) {
     throw new Error(format(messages.repoFileMissing, { name, path: text }), { cause: error });
   }
-  const rel = path.relative(rootReal, real);
-  if (path.isAbsolute(rel) || rel === ".." || rel.startsWith(`..${path.sep}`)) {
+  // 包含性判据走 shared `lib/path-scope`（等值、`..cache`、跨盘符、Windows 分隔符
+  // 四个边界与其余仓同源）。两边都已 realpath ⇒ 比较的是同一路径世界里的形。
+  if (!sharedIsPathInside(rootReal, real, path)) {
     throw new Error(format(messages.repoFileOutside, { name, path: text }));
   }
   // 两次路径解析之间文件可能被删掉/换掉（TOCTOU）：realpath 已经成功、stat 却拿到 ENOENT

@@ -240,6 +240,25 @@ describe("随包文档的版本声明同源", () => {
     );
   });
 
+  it("两侧 README 的 shared 下限与 catalog 同源", async () => {
+    // 这句话是用户决定 profile overrides / 单仓 CI 时的判据；只写「0.3.2」而不写
+    // `^0.3.2` 时，读者仍可能把范围降到 0.3.1，设置卡样式会被静默丢掉。
+    const workspace = await readFile(path.join(pkgDir, WORKSPACE_FILE), "utf8");
+    const sharedVersion = /"@jayyuen66\/dsh-plugin-shared":\s*(?<version>\S+)/u.exec(workspace)
+      ?.groups?.["version"];
+    if (sharedVersion === undefined) {
+      throw new Error(`${WORKSPACE_FILE} 的 catalog 里没有 @jayyuen66/dsh-plugin-shared`);
+    }
+    const en = await readReadme("en");
+    const zh = await readReadme("zh");
+    expect(en, "README.md 的 shared 声明下限没跟上 catalog").toContain(
+      `This package declares \`${sharedVersion}\``,
+    );
+    expect(zh, "README.zh-CN.md 的 shared 声明下限没跟上 catalog").toContain(
+      `本包声明 \`${sharedVersion}\``,
+    );
+  });
+
   it("两侧 README 的宿主支持窗口都来自 manifest 的 engines.dsh", async () => {
     const manifest = JSON.parse(
       await readFile(path.join(pkgDir, MANIFEST_FILE), "utf8"),
