@@ -74,8 +74,10 @@ function sameKeys(left: string[], right: string[]): boolean {
 describe("字典键集与值形态", () => {
   it.each(DICTS)("%s：zh / en 键集一致，值都非空", (_name, catalog) => {
     const keys = keysOf(catalog);
+
     expect(keys.length).toBeGreaterThan(10);
     expect(sameKeys(keys, Object.keys(catalog.en))).toBe(true);
+
     for (const key of keys) {
       expect((catalog.zh[key] ?? "").trim().length, `${key} 中文文案缺失`).toBeGreaterThan(0);
       expect((catalog.en[key] ?? "").trim().length, `${key} 英文文案缺失`).toBeGreaterThan(0);
@@ -94,6 +96,7 @@ describe("模板两侧的 {占位符} 集合一致", () => {
     for (const key of keysOf(catalog)) {
       const zhKeys = placeholders(catalog.zh[key] ?? "");
       const enKeys = placeholders(catalog.en[key] ?? "");
+
       expect(sameKeys([...zhKeys], [...enKeys]), `${key} 占位符不一致`).toBe(true);
     }
   });
@@ -102,12 +105,14 @@ describe("模板两侧的 {占位符} 集合一致", () => {
 describe("host 半 format()（host 侧没有官方插值，自带同语法）", () => {
   it("按 {name} 替换，缺值保留原文", () => {
     const params = { count: "3", namespace: "llm-pi-ai" };
+
     expect(format("共 {count} 个 · {namespace}", params)).toBe("共 3 个 · llm-pi-ai");
     expect(format("缺一个 {miss} 键", { here: "x" })).toBe("缺一个 {miss} 键");
   });
 
   it(String.raw`非 \w+ 的花括号片段（如评论格式示例）原样保留`, () => {
     const shape = "输出评论建议格式：{path, content, start_line}。";
+
     expect(format(shape, { path: "被吃掉就说明规则错了" })).toBe(shape);
     expect(MESSAGES.en.ruleHint, "英文示例应保留花括号格式").toContain("{path");
     expect(placeholders(MESSAGES.en.ruleHint).size, "示例里的花括号被当成了占位符").toBe(0);

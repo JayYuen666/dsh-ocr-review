@@ -54,6 +54,7 @@ describe("ocr-review host 构建", () => {
     // 本文件其余用例读的是**内存**里构建的产物，产物过期时它们全都通过；只有逐字节比对磁盘
     // 上那一份才管得住「改了源必须重建」（判据见 test/host-freshness.ts）。
     const { pkgName, pkgDir, onDisk, built } = await hostFreshnessEvidence(import.meta.url);
+
     expect(
       onDisk,
       `[${pkgName}] host.js 已过期：host.ts（或其依赖）变更后未重建。请运行：cd ${pkgDir} && node build-host.mjs`,
@@ -62,6 +63,7 @@ describe("ocr-review host 构建", () => {
 
   it("shared /tool 已拆成 internal/tool 外部导入，其余跨包依赖保持 external", async () => {
     const text = await hostText();
+
     // `/tool` 在构建期被拆成 `internal/tool/<module>` 外部导入；整条 barrel 不应残留。
     // 压缩档下 import 语句没有空格（`import{a}from"x"`），所以判据一律按引号包住的说明符取。
     expect(text).not.toContain(`"${SHARED_TOOL_SPECIFIER}"`);
@@ -71,6 +73,7 @@ describe("ocr-review host 构建", () => {
 
   it("host.js 保留宿主 fork schemastery裸说明符（external 未被内联）", async () => {
     const text = await hostText();
+
     expect(text).toMatch(/from\s*["']@deepseek-ai\/schemastery["']/u);
     // 反向锁：不得退回公共 schemastery——它没有 `.volatile()`，解析出的 volatile 字段
     // 仍是普通值，设置卡写进去的值永远读不到（0.1.7 迁移的真正的原因）。
@@ -82,6 +85,7 @@ describe("ocr-review host 构建", () => {
     // 本包唯一的 YAML 读者是独立脚本 scripts/get-cred.mjs（OCR 另起进程执行）。
     // 产物里再出现 js-yaml 就说明有人把宿主文件的解析写回来了。
     const text = await hostText();
+
     expect(text).not.toContain("js-yaml");
   });
 
@@ -120,6 +124,7 @@ describe("ocr-review host 构建", () => {
     // 蒙过去；只断"函数体不在"则可能它压根没被用到。本包用的是两个纯 branded-string
     // 构造器（credentialRef、isCredentialRefName），凭据服务仍然走 ctx.credentials。
     const text = await hostText();
+
     expect(text).toMatch(/from\s*["']@deepseek-ai\/dsh-credentials["']/u);
     // 按函数名加行首判「没被内联」，在改名（credentialRef2）、折成 const 箭头或
     // `export function` 时全都匹配不到——内联了也照样绿。官方实现体里 TypeError 的那句
@@ -136,6 +141,7 @@ describe("ocr-review host 构建", () => {
 
   it("产物里没有本地 .ts说明符残留", async () => {
     const text = await hostText();
+
     // 覆盖 from / 副作用 import / 动态 import：Node 在 node_modules 里对这三种 .ts 形式的
     // 说明符都会抛 ERR_UNSUPPORTED_NODE_MODULES_TYPE_STRIPPING。
     expect(text).not.toMatch(/(?:from|import)\s*\(?\s*["'][^"']*\.ts["']/u);
@@ -143,21 +149,26 @@ describe("ocr-review host 构建", () => {
 
   it("产物落包根：路径锚点仍是 import.meta.dirname，且包内脚本随包存在", async () => {
     const text = await hostText();
+
     // 压缩档会把常量名压成短名（实测产物是 `const Mo=import.meta.dirname`），所以只锁
     // 「某个 const 直接等于 import.meta.dirname」这个形状；变量叫什么都不影响这条判据。
     expect(text).toMatch(/const\s+[A-Za-z_$][\w$]*\s*=\s*import\.meta\.dirname/u);
+
     // 构建脚本的写入目标 = 脚本自身目录（= 包根）；改这一行必须同步改本断言。
     // 原子的写入磁盘与构建编排已经移到 @jayyuen66/dsh-plugin-shared 的统一构建实现里
     // （怎么写盘的验证由 shared 自己的测试负责）；这里只断目标路径仍然按本仓的声明。
     const builder = await readFile(path.join(PKG_ROOT, "build-host.mjs"), "utf8");
+
     expect(builder).toContain("const root = import.meta.dirname;");
     expect(builder).toContain('const HOST_OUTPUT = "host.js";');
     expect(builder).toContain("writeArtifact(path.join(root, HOST_OUTPUT), out);");
     expect(builder).toContain('from "@jayyuen66/dsh-plugin-shared/lib/build-host"');
+
     // 产物缺失时 `stat` 抛 ENOENT 会直接红在异常栈上，下面两条带提示的断言永远执行不到；
     // 折成 undefined 让断言自己说出「先跑 build」。
     const artifactStat = await stat(path.join(PKG_ROOT, "host.js")).catch(() => null);
     const credStat = await stat(path.join(PKG_ROOT, "scripts", "get-cred.mjs")).catch(() => null);
+
     expect(artifactStat?.isFile(), "host.js 已产出（npm run build）").toBe(true);
     expect(credStat?.isFile(), "api_key_cmd 脚本必须随包发布（files 含 scripts）").toBe(true);
   });

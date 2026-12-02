@@ -38,8 +38,11 @@ function configOf(over: Partial<Record<string, unknown>> = {}): {
 describe("readScanNumber：非负安全整数才收，否则回落", () => {
   it("volatile 引用里是合法值时现读它（改 ref 即改结果）", () => {
     const field = refOf(1024);
+
     expect(readScanNumber(field, 7)).toBe(1024);
+
     field.value = 2048;
+
     expect(readScanNumber(field, 7)).toBe(2048);
   });
 
@@ -61,6 +64,7 @@ describe("readScanNumber：非负安全整数才收，否则回落", () => {
 describe("applyScanDefaults：只补缺的，且 0/false 不落键", () => {
   it("设置全为 0/false ⇒ 一个键都不补，入参原样", () => {
     const args = { repo: "/repo", path: ["a.ts"] };
+
     expect(applyScanDefaults(args, configOf())).toStrictEqual(args);
   });
 
@@ -69,6 +73,7 @@ describe("applyScanDefaults：只补缺的，且 0/false 不落键", () => {
       { repo: "/repo" },
       configOf({ scanMaxTokens: 30_000, scanConcurrency: 4, scanMaxTools: 120 }),
     );
+
     expect(filled["maxTokens"]).toBe(30_000);
     expect(filled["concurrency"]).toBe(4);
     expect(filled["maxTools"]).toBe(120);
@@ -79,9 +84,12 @@ describe("applyScanDefaults：只补缺的，且 0/false 不落键", () => {
 
   it("布尔位打开 ⇒ 落 true；打开的那一位不影响另一位", () => {
     const onlyPlan = applyScanDefaults({ repo: "/repo" }, configOf({ scanNoPlan: true }));
+
     expect(onlyPlan["noPlan"]).toBe(true);
     expect("noDedup" in onlyPlan).toBe(false);
+
     const onlyDedup = applyScanDefaults({ repo: "/repo" }, configOf({ scanNoDedup: true }));
+
     expect(onlyDedup["noDedup"]).toBe(true);
     expect("noPlan" in onlyDedup).toBe(false);
   });
@@ -92,6 +100,7 @@ describe("applyScanDefaults：只补缺的，且 0/false 不落键", () => {
       { repo: "/repo", maxTokens: 0, concurrency: 0, noPlan: false },
       configOf({ scanMaxTokens: 99_999, scanConcurrency: 16, scanNoPlan: true }),
     );
+
     expect(explicit["maxTokens"]).toBe(0);
     expect(explicit["concurrency"]).toBe(0);
     expect(explicit["noPlan"]).toBe(false);
@@ -100,6 +109,7 @@ describe("applyScanDefaults：只补缺的，且 0/false 不落键", () => {
   it("不改入参（返回新对象）", () => {
     const args = { repo: "/repo" };
     const filled = applyScanDefaults(args, configOf({ scanMaxTokens: 1024 }));
+
     expect(filled).not.toBe(args);
     expect("maxTokens" in args).toBe(false);
   });

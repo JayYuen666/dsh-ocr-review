@@ -293,7 +293,9 @@ describe("发布形态", () => {
   it("files 覆盖全部入口目标（换个发布器也不会发出悬空入口）", async () => {
     const { manifest, shipped } = await readSurface();
     const targets = entryFiles(manifest);
+
     expect(targets.length, "入口面不该是空的").toBeGreaterThan(0);
+
     for (const target of targets) {
       expect(
         shipped.has(asRelative(target.file)),
@@ -306,7 +308,9 @@ describe("发布形态", () => {
     const { shipped } = await readSurface();
     const localeDir = path.join(pkgDir, "locale");
     const packs = existsSync(localeDir) ? await readdir(localeDir) : [];
+
     expect(packs.length, "locale 目录里一份语言包都没有").toBeGreaterThan(0);
+
     for (const name of packs) {
       expect(
         shipped.has(path.posix.join("locale", name)),
@@ -336,6 +340,7 @@ describe("外部 CLI 的版本声明与依赖边界", () => {
     // 少了这道门，「README 教用户装 A 版本、插件按 B 版本核对」是自洽的——两端各自绿，
     // 用户照着装完才发现提示里那句「与核对版本不一致」永真。
     const { manifest } = await readSurface();
+
     expect(
       manifest.ocrCliVersion,
       "package.json 的 ocrCliVersion 必须与 lib/cli.ts 的 EXPECTED_OCR_CLI_VERSION 同值",
@@ -348,6 +353,7 @@ describe("外部 CLI 的版本声明与依赖边界", () => {
     // 升级了 CLI、插件仍跑随包那份旧版，卡片报的版本与他终端里跑的永远对不上。
     // 这里只断「这张表为空」：它防的是整类「装上本插件就顺带装别的东西」，不是某一个包名。
     const { manifest } = await readSurface();
+
     expect(manifest.optionalDependencies, "本包不随包分发外部 CLI").toBeUndefined();
   });
 });
@@ -368,6 +374,7 @@ describe("版本与变更记录", () => {
     if (top === undefined) {
       throw new Error("CHANGELOG.md 里没有任何版本标题");
     }
+
     expect(top, "CHANGELOG 顶部版本必须与 package.json 的 version 一致").toBe(manifest.version);
   });
 });
@@ -391,6 +398,7 @@ describe("宿主依赖的版本形状（升级防线）", () => {
     const leaked = Object.keys(manifest.dependencies ?? {}).filter((name) =>
       name.startsWith("@deepseek-ai/"),
     );
+
     expect(leaked, "这些宿主包会随消费方装进 profile，物化出第二份实例").toStrictEqual([]);
   });
 
@@ -405,11 +413,14 @@ describe("宿主依赖的版本形状（升级防线）", () => {
     const dshDev = Object.entries(manifest.devDependencies ?? {}).filter(([name]) =>
       name.startsWith(DSH_PREFIX),
     );
+
     expect(
       dshDev.length,
       "至少要有一个固定版本的 dsh-* 开发依赖，否则下面两条没有实际校验作用",
     ).toBeGreaterThan(0);
+
     const ranged = dshDev.filter(([, range]) => !EXACT_VERSION.test(range));
+
     expect(ranged, "这些 dsh-* 开发依赖没有精确钉住版本").toStrictEqual([]);
   });
 
@@ -423,12 +434,15 @@ describe("宿主依赖的版本形状（升级防线）", () => {
     const dshDev = Object.entries(manifest.devDependencies ?? {}).filter(([name]) =>
       name.startsWith(DSH_PREFIX),
     );
+
     expect(
       dshDev.length,
       "至少要有一个固定版本的 dsh-* 开发依赖，否则同版本这一条无从校验",
     ).toBeGreaterThan(0);
+
     const baseline = dshDev[0]?.[1];
     const drifted = dshDev.filter(([, range]) => range !== baseline);
+
     expect(drifted, `这些 dsh-* 与 ${baseline} 不同版本`).toStrictEqual([]);
   });
 
@@ -440,10 +454,13 @@ describe("宿主依赖的版本形状（升级防线）", () => {
     // 本包不从宿主主包导入任何符号，因此没有裸 `@deepseek-ai/dsh` 那条 peer；
     // 基准取 engines.dsh——那才是宿主用来判「装不装得下」的那一条。
     const bare = manifest.peerDependencies?.["@deepseek-ai/dsh"] ?? manifest.engines?.["dsh"] ?? "";
+
     expect(bare, "既没有裸 dsh 的 peer 也没有 engines.dsh：支持窗口就失去基准了").toMatch(/^\^/u);
+
     const offPolicy = Object.entries(manifest.peerDependencies ?? {}).filter(
       ([name, range]) => name.startsWith(DSH_PREFIX) && range !== bare,
     );
+
     expect(offPolicy, "这些 dsh-* peer 与裸 dsh 不是同一条范围").toStrictEqual([]);
   });
 });
@@ -462,6 +479,7 @@ describe("harnessError 是宿主那一份（错误码靠 instanceof 才到得了
     const specifiers = new Set(
       Array.from(code.matchAll(/\bfrom\s*"(?<spec>[^"]+)"/gu), (found) => found.groups?.["spec"]),
     );
+
     expect(specifiers.has("@deepseek-ai/dsh-error")).toBe(true);
   });
 
@@ -474,12 +492,15 @@ describe("harnessError 是宿主那一份（错误码靠 instanceof 才到得了
     const { OCR_TOOL_ERROR_CODES, OcrToolError } = await import("../lib/tool-error.ts");
     const { HarnessError } = await import("@deepseek-ai/dsh-error");
     const error = new OcrToolError(OCR_TOOL_ERROR_CODES.badArguments, "缺参数");
+
     expect(error).toBeInstanceOf(HarnessError);
     expect((error as { code?: string }).code).toBe("OCR_BAD_ARGUMENTS");
     // name 报自己的类名：宿主把它写进 ToolFailure.info.name，取父类名会让「哪个插件错的」丢失。
     expect(error.name).toBe("OcrToolError");
+
     // 码表里两个键给同一个串，等于「按码判读」有两个来源：消费方分不出它们。
     const values = Object.values(OCR_TOOL_ERROR_CODES);
+
     expect(new Set(values).size).toBe(values.length);
   });
 });
@@ -505,9 +526,11 @@ describe("产物值导入的宿主包必须是非 optional 的 peer", () => {
         (found) => found.groups?.["spec"]?.split("/").slice(0, 2).join("/"),
       ).filter((name): name is string => name !== undefined),
     );
+
     expect(imported.size, "产物里一枚宿主包都没抓到：这道门在空转，判据本身要复核").toBeGreaterThan(
       0,
     );
+
     const { manifest } = await readSurface();
     const optional = new Set(
       Object.entries(manifest.peerDependenciesMeta ?? {})
@@ -515,6 +538,7 @@ describe("产物值导入的宿主包必须是非 optional 的 peer", () => {
         .map(([name]) => name),
     );
     const offenders = [...imported].filter((name) => optional.has(name)).toSorted();
+
     expect(
       offenders,
       "这些包在产物里是值导入、却标了 optional peer：npm 不会替我们装，装出去就 ERR_MODULE_NOT_FOUND",
@@ -529,6 +553,7 @@ describe("形状判断自身（files 通配、exports 三种形态、精确版�
       mkdirSync(path.join(dir, "dist", "nested"), { recursive: true });
       writeFileSync(path.join(dir, "dist", "host.js"), "");
       writeFileSync(path.join(dir, "dist", "nested", "deep.js"), "");
+
       // `dist/*` 只看单层：`extension` 为空（不是 `*`），`recursive` 为 false。
       expect(shapeOf("dist/*")).toStrictEqual({
         kind: "glob",
@@ -549,7 +574,9 @@ describe("形状判断自身（files 通配、exports 三种形态、精确版�
         recursive: false,
       });
       await expect(expand(shapeOf("*.js"), dir)).resolves.toStrictEqual([]);
+
       writeFileSync(path.join(dir, "top.js"), "");
+
       await expect(expand(shapeOf("*.js"), dir)).resolves.toStrictEqual(["top.js"]);
     } finally {
       rmSync(dir, { recursive: true, force: true });
@@ -591,7 +618,9 @@ describe("注释与文档没有内部指涉", () => {
   it("源码与文档的注释里没有日期", async () => {
     const collected = await collectSources(pkgDir, "");
     const sources = collected.toSorted();
+
     expect(sources.length, "至少要扫到源码文件").toBeGreaterThan(0);
+
     const texts = await Promise.all(
       sources.map(async (file) => ({
         file,

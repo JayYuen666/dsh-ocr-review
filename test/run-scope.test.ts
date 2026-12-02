@@ -16,8 +16,11 @@ describe("生命周期取消域", () => {
   it("release 断掉 signal，且之后不再把这个宿主当已装载", () => {
     const host = {};
     const lifetime = bindLifetime(host);
+
     expect(lifetime.signal.aborted).toBe(false);
+
     lifetime.release();
+
     expect(lifetime.signal.aborted).toBe(true);
     // 释放之后 combineSignals 读不到它：卸载后的调用不该再拿到一条已经断掉的 signal
     //（拿到也没害，但「已注销」这件事必须能被观察到）。
@@ -26,21 +29,32 @@ describe("生命周期取消域", () => {
 
   it("combineSignals：全空给 undefined，单条原样透传，两条谁断都断", () => {
     const host = {};
+
     expect(combineSignals([], host)).toBeUndefined();
+
     const caller = new AbortController();
     const single = combineSignals([caller.signal], host);
+
     expect(single).toBeDefined();
+
     caller.abort();
+
     expect(single?.aborted).toBe(true);
+
     const live = new AbortController();
     const lifetime = bindLifetime(host);
     const owner = new AbortController();
     const combined = combineSignals([owner.signal], host);
+
     expect(combined).toBeDefined();
+
     owner.abort();
+
     expect(combined?.aborted).toBe(true);
+
     const other = combineSignals([live.signal], host);
     lifetime.release();
+
     expect(other?.aborted).toBe(true);
   });
 });
@@ -54,10 +68,13 @@ describe("前台截止策略", () => {
     const host = {};
     const caller = new AbortController();
     const expiry = runExpiry(host, MAX_TIMEOUT_REQUEST_MS, caller.signal);
+
     expect(expiry.spec).toStrictEqual({ timeoutMs: MAX_TIMEOUT_REQUEST_MS });
     expect(expiry.deadline).toBeUndefined();
+
     // 调用方取消仍要能传下去：这是前台唯一的取消权。
     caller.abort();
+
     expect(expiry.signal?.aborted).toBe(true);
   });
 
@@ -66,12 +83,16 @@ describe("前台截止策略", () => {
     const host = {};
     const caller = new AbortController();
     const expiry = runExpiry(host, 30 * 60_000, caller.signal);
+
     expect(expiry.spec).toStrictEqual({ timeoutMs: 30 * 60_000, onExpiry: "none" });
     expect(expiry.deadline).toBeDefined();
     expect(expiry.deadline?.fired()).toBe(false);
+
     vi.advanceTimersByTime(30 * 60_000);
+
     expect(expiry.deadline?.fired()).toBe(true);
     expect(expiry.signal?.aborted).toBe(true);
+
     expiry.deadline?.cancel();
   });
 
@@ -81,6 +102,7 @@ describe("前台截止策略", () => {
     const expiry = runExpiry(host, 60_000, new AbortController().signal);
     expiry.deadline?.cancel();
     vi.advanceTimersByTime(60_000);
+
     expect(expiry.deadline?.fired()).toBe(false);
     expect(expiry.signal?.aborted).toBe(false);
   });
@@ -93,6 +115,7 @@ describe("装载期兜底", () => {
       ran = true;
       await Promise.resolve();
     });
+
     expect(ran).toBe(true);
   });
 

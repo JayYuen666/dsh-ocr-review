@@ -85,7 +85,9 @@ describe("parseReviewOutput — 真实评审（complete）", () => {
 
   it("评论字段完整（含 severity/category）", () => {
     expect(parsed.comments).toHaveLength(3);
+
     const [c0] = parsed.comments;
+
     expect(c0?.path).toBe("app.js");
     expect(c0?.severity).toBe("critical");
     expect(c0?.category).toBe("bug");
@@ -95,6 +97,7 @@ describe("parseReviewOutput — 真实评审（complete）", () => {
 
   it("聚合按严重度/类别计数", () => {
     const agg = aggregateComments(parsed.comments);
+
     expect(agg.total).toBe(3);
     expect(Object.values(agg.bySeverity).reduce((acc, val) => acc + val, 0)).toBe(3);
   });
@@ -105,6 +108,7 @@ describe("parseReviewOutput — 真实评审（complete）", () => {
       topComments: unknown[];
       hint: string;
     };
+
     expect(summary.aggregation.total).toBe(3);
     expect(summary.topComments.length).toBeGreaterThan(0);
     expect(summary.hint).toBeTypeOf("string");
@@ -125,6 +129,7 @@ describe("parseReviewOutput — 真实评审（complete）", () => {
     const full = summarizeView(bulkParsed, { maxComments: 0 }) as {
       topComments: { location: string }[];
     };
+
     expect(full.topComments).toHaveLength(55);
     expect(full.topComments.some((cm) => cm.location.endsWith(":0"))).toBe(true);
   });
@@ -144,6 +149,7 @@ describe("parseReviewOutput — 真实评审（complete）", () => {
     const summary = summarizeView(cappedParsed, { maxComments: 60 }) as {
       topComments: unknown[];
     };
+
     expect(summary.topComments).toHaveLength(55);
   });
 });
@@ -189,6 +195,7 @@ describe("aggregateComments 的 unknownSeverityCount 与 category 的归一规�
       severityCase("critical "),
       severityCase(""),
     ]);
+
     expect(agg.unknownSeverityCount).toBe(2);
     expect(agg.bySeverity).toStrictEqual({ critical: 2, high: 0, medium: 2, low: 0 });
     expect(agg.total).toBe(4);
@@ -198,6 +205,7 @@ describe("aggregateComments 的 unknownSeverityCount 与 category 的归一规�
     // trim 合并空白异形；大小写刻意保留（category 是自由标签，没有可对表的枚举，
     // 和 severity 的白名单归一不是同一条规则）。
     const agg = aggregateComments([mk(" Security"), mk("security"), mk("   "), mk("")]);
+
     // 用 entries 而不是 toStrictEqual(对象字面量)：后者比的是「可枚举键值」，读法更贴近
     // 消费方（JSON 序列化），且不依赖对象原型——byCategory 现在是 null 原型，见下一条。
     expect(Object.entries(agg.byCategory)).toStrictEqual([
@@ -231,6 +239,7 @@ describe("classifySeverity：聚合和排序共用的唯一一处归一", () => 
 describe("aggregateComments 的 category 计数不被原型链污染", () => {
   it("constructor / toString 按普通键计数，不被写成函数字符串", () => {
     const agg = aggregateComments([mk(ctorKey), mk(toStringKey), mk(ctorKey)]);
+
     expect(agg.byCategory[ctorKey]).toBe(2);
     expect(agg.byCategory[toStringKey]).toBe(1);
   });
@@ -240,6 +249,7 @@ describe("aggregateComments 的 category 计数不被原型链污染", () => {
     // 于是 byCategory["toString"] 会拿到继承函数，按真值判断的消费方会被误判成真有计数。
     // null 原型让「没出现过」与 Map 的读取语义一致。
     const agg = aggregateComments([mk("security")]);
+
     expect(Object.getPrototypeOf(agg.byCategory)).toBeNull();
     expect(Object.hasOwn(agg.byCategory, "toString")).toBe(false);
     expect(Object.hasOwn(agg.byCategory, "constructor")).toBe(false);
@@ -250,10 +260,13 @@ describe("aggregateComments 的 category 计数不被原型链污染", () => {
 
   it("__proto__ 是普通自有键：计数不消失，克隆后仍在", () => {
     const agg = aggregateComments([mk(protoKey), mk(protoKey)]);
+
     expect(agg.byCategory[protoKey]).toBe(2);
+
     // 修复前 __proto__ 是 setter，赋值被静默忽略、这条评论的计数直接消失；
     // 这里断它是一个真·自有属性（getOwnPropertyDescriptor 取得到值）。
     const cloned = structuredClone(agg.byCategory);
+
     expect(Object.getOwnPropertyDescriptor(cloned, protoKey)?.value).toBe(2);
   });
 });
@@ -271,6 +284,7 @@ describe("parseReviewOutput — skipped 外壳（无变更可审）", () => {
 describe("parseReviewOutput — 非法 JSON", () => {
   it("返回 ok=false 而非抛错", () => {
     const parsed = parseOcr("not json at all");
+
     expect(parsed.ok).toBe(false);
     expect(parsed.status).toBe("unparseable");
   });
@@ -279,6 +293,7 @@ describe("parseReviewOutput — 非法 JSON", () => {
 describe("delegate 解析", () => {
   it("preview：文件清单 + 统计", () => {
     const preview = parseDelegatePreview(read("delegate-preview.json"));
+
     expect(preview.ok).toBe(true);
     expect(preview.mode).toBe("workspace");
     expect(preview.reviewable).toHaveLength(1);
@@ -293,11 +308,14 @@ describe("delegate 解析", () => {
     // 那个键不存在 ⇒ 每条 excluded 的 reason 都是空串，而工具描述与 output schema
     // 都在承诺「被排除文件及原因」。
     const preview = parseDelegatePreview(read("delegate-preview.json"));
+
     expect(preview.excluded).toStrictEqual([{ path: "package-lock.json", reason: "default_path" }]);
+
     // 旧形态（只有 `reason`）仍读得出来：回退不是死分支。
     const legacy = parseDelegatePreview(
       '{"mode":"workspace","reviewable_files":[],"excluded_files":[{"path":"a.ts","reason":"binary"}]}',
     );
+
     expect(legacy.excluded).toStrictEqual([{ path: "a.ts", reason: "binary" }]);
   });
 
@@ -305,6 +323,7 @@ describe("delegate 解析", () => {
     const fallback = parseDelegatePreview(
       '{"mode":"branch","reviewable_count":3,"reviewable_files":[]}',
     );
+
     expect(fallback.totalFiles).toBe(3);
     expect(parseDelegatePreview("nope").ok).toBe(false);
     expect(parseDelegatePreview("[1,2]").ok).toBe(false);
@@ -315,6 +334,7 @@ describe("delegate 解析", () => {
 
   it("rules：按内容分组且 rule 非空", () => {
     const rules = parseDelegateRules(read("delegate-rules.json"));
+
     expect(rules.ok).toBe(true);
     expect(rules.groups.length).toBeGreaterThan(0);
     expect(rules.groups[0]?.files).toContain("app.js");
@@ -324,9 +344,11 @@ describe("delegate 解析", () => {
   it("rules：坏 JSON / 非对象 / 非对象分组 / 空 files 分组都被剔除", () => {
     expect(parseDelegateRules("x").ok).toBe(false);
     expect(parseDelegateRules("[]").ok).toBe(false);
+
     const parsed = parseDelegateRules(
       '{"groups":[null,{"group_id":"7","files":[null,"a.ts",""]},{"files":[]}]}',
     );
+
     expect(parsed.ok).toBe(true);
     expect(parsed.groups).toHaveLength(1);
     // group_id 是数字字符串也必须读出来（num() 接受数字串）
@@ -344,15 +366,18 @@ describe("parseReviewOutput — 契约收紧（finding 1/2/9 回归钉）", () =
         comments: [{ path: "a.ts", content: "c", start_line: "42", end_line: "43" }],
       }),
     );
+
     expect(parsed.comments[0]?.startLine).toBe(42);
     expect(parsed.comments[0]?.endLine).toBe(43);
     expect(parsed.summary?.filesReviewed).toBe(2);
     expect(parsed.summary?.totalTokens).toBe(1500);
+
     // 关键：数字串锚定的评论必须进摘要（此前 "42"→0 → startLine>0 过滤 → 被丢）
     const view = summarizeView(parsed, { maxComments: 12 }) as {
       topComments: { location: string }[];
       droppedCount: number;
     };
+
     expect(view.topComments[0]?.location).toBe("a.ts:42-43");
     expect(view.droppedCount).toBe(0);
   });
@@ -364,6 +389,7 @@ describe("parseReviewOutput — 契约收紧（finding 1/2/9 回归钉）", () =
       '{"status":"success","summary":{"files_reviewed":"abc","comments":"","total_tokens":1e999},' +
         '"comments":[{"path":"a","content":"c","start_line":"-5","end_line":null}]}',
     );
+
     expect(parsed.summary?.filesReviewed).toBe(0);
     expect(parsed.summary?.comments).toBe(0);
     expect(parsed.summary?.totalTokens).toBe(0);
@@ -373,18 +399,22 @@ describe("parseReviewOutput — 契约收紧（finding 1/2/9 回归钉）", () =
 
   it("status 的白名单：只有 error 字段的 exit 0 错误对象 ⇒ ok:false", () => {
     const bad = parseOcr('{"error":"auth failed"}');
+
     expect(bad.ok).toBe(false);
     expect(bad.status).toBe("invalid");
     expect(bad.message).toMatch(/status 非法或缺失/u);
     // 不在白名单里的字符串同样拒绝（不再凭空造出 status:"unknown"）
     expect(parseOcr('{"status":"weird"}').ok).toBe(false);
     expect(parseOcr('{"status":42}').message).toContain("42");
+
     // `failed` 要**认得出**（非零退出时那份 manifest 靠它取失败明细），但**不算成功**：
     // 一旦它带 exit 0 回来，当 ok:true 就会把全场失败摘要成「0 条评论」。
     const failedStatus = parseOcr('{"status":"failed","comments":[]}');
+
     expect(failedStatus.ok).toBe(false);
     expect(failedStatus.status).toBe("failed");
     expect(failedStatus.message).toBe(zh.ocrStatusFailed);
+
     // 六个源码值全部接受（partial 是 manifest 终态 StatePartial，exit 0——
     // review_cmd.go 的退出注释 "complete/partial/skipped all succeed"）。
     for (const status of [
@@ -397,6 +427,7 @@ describe("parseReviewOutput — 契约收紧（finding 1/2/9 回归钉）", () =
     ]) {
       expect(parseOcr(`{"status":"${status}"}`).ok).toBe(true);
     }
+
     // JSON 顶层是数组/数字 ⇒ unparseable
     expect(parseOcr("[1]").status).toBe("unparseable");
     expect(parseOcr("null").status).toBe("unparseable");
@@ -415,6 +446,7 @@ describe("parseReviewOutput — 契约收紧（finding 1/2/9 回归钉）", () =
         session_id: "sess-p",
       }),
     );
+
     expect(parsed.ok).toBe(true);
     expect(parsed.status).toBe("partial");
     expect(parsed.skipped).toBe(false);
@@ -422,8 +454,10 @@ describe("parseReviewOutput — 契约收紧（finding 1/2/9 回归钉）", () =
     expect(parsed.sessionId).toBe("sess-p");
     expect(parsed.summary?.filesReviewed).toBe(3);
     expect(parsed.warnings).toStrictEqual(["b.ts：boom"]);
+
     // 摘要视图同样可用：totalCommentCount 计入，model 能看到 partial 状态本身。
     const view = summarizeView(parsed);
+
     expect(view.status).toBe("partial");
     expect(view.totalCommentCount).toBe(1);
     expect(view.topComments[0]?.location).toBe("a.ts:1-2");
@@ -431,6 +465,7 @@ describe("parseReviewOutput — 契约收紧（finding 1/2/9 回归钉）", () =
 
   it("comments 不是数组 ⇒ ok:false（无法证明评论完整）", () => {
     const parsed = parseOcr('{"status":"complete","comments":"none"}');
+
     expect(parsed.ok).toBe(false);
     expect(parsed.message).toMatch(/comments 字段不是数组/u);
   });
@@ -447,22 +482,27 @@ describe("parseReviewOutput — 契约收紧（finding 1/2/9 回归钉）", () =
         ],
       }),
     );
+
     expect(parsed.droppedComments).toBe(2);
+
     const view = summarizeView(parsed, { maxComments: 1 }) as {
       droppedCount: number;
       invalidCommentCount: number;
       totalCommentCount: number;
       topComments: unknown[];
     };
+
     expect(view.invalidCommentCount).toBe(2);
     expect(view.totalCommentCount).toBe(2);
     expect(view.droppedCount).toBe(1);
     expect(view.topComments).toHaveLength(1);
+
     // maxComments<=0 时 unlimited 先于 includeZeroLine 生效，0 行条目仍被保留。
     const full = summarizeView(parsed, { maxComments: 0 }) as {
       droppedCount: number;
       topComments: unknown[];
     };
+
     expect(full.droppedCount).toBe(0);
     expect(full.topComments).toHaveLength(2);
   });
@@ -482,6 +522,7 @@ describe("parseReviewOutput — 契约收紧（finding 1/2/9 回归钉）", () =
       topComments: { location: string; severity: string }[];
       aggregation: { bySeverity: Record<string, number> };
     };
+
     expect(view.topComments.map((cm) => cm.severity)).toStrictEqual([
       "critical",
       "blocker",
@@ -496,9 +537,11 @@ describe("parseReviewOutput — 契约收紧（finding 1/2/9 回归钉）", () =
     expect(
       renderedComment(sampleComment({ path: "a.ts", startLine: 3, endLine: 5, severity: "high" })),
     ).toContain("a.ts:3-5 [high/bug]");
+
     const single = renderedComment(
       sampleComment({ path: "", startLine: 2, endLine: 2, category: "" }),
     );
+
     expect(single).toContain(`${zh.pathUnknown}:2`);
     expect(single).not.toContain("[");
     expect(
@@ -526,6 +569,7 @@ describe("warnings、数值字段与失败骨架的完整形状", () => {
         ],
       }),
     );
+
     expect(parsed.ok).toBe(true);
     expect(parsed.status).toBe("completed_with_warnings");
     expect(parsed.warnings).toStrictEqual([
@@ -549,13 +593,16 @@ describe("warnings、数值字段与失败骨架的完整形状", () => {
       type: index === 9 ? "review_limit_reached" : "subtask_error",
     }));
     const parsed = parseOcr(JSON.stringify({ status: "partial", warnings }));
+
     expect(parsed.warnings).toHaveLength(9);
     expect(parsed.warnings[8]).toBe(format(zh.diagnosticOmitted, { count: "2" }));
     expect(parsed.limitReached).toBe(true);
+
     // 不超上限时不加说明行。
     const few = parseOcr(
       JSON.stringify({ status: "complete", warnings: [{ file: "a.ts", message: "m" }] }),
     );
+
     expect(few.warnings).toHaveLength(1);
     expect(few.warnings[0]).not.toContain("省略");
   });
@@ -579,6 +626,7 @@ describe("warnings、数值字段与失败骨架的完整形状", () => {
         '{"path":"b.ts","content":"y","start_line":null,"end_line":{"v":1}}]}',
       ].join(""),
     );
+
     expect(parsed.summary).toStrictEqual({
       filesReviewed: 3,
       comments: 0,
@@ -600,6 +648,7 @@ describe("warnings、数值字段与失败骨架的完整形状", () => {
       JSON.stringify({ status: "success", comments: [{ content: "无路径", start_line: 4 }] }),
     );
     const view = summarizeView(parsed, { maxComments: 1 });
+
     expect(view.topComments[0]?.location).toBe(`${zh.pathUnknown}:4`);
     expect(view.sessionId).toBeNull();
     expect(view.summary).toBeNull();
@@ -609,6 +658,7 @@ describe("warnings、数值字段与失败骨架的完整形状", () => {
 describe("诊断字段：tool_calls / manifest.coverage / summary.budget_exceeded", () => {
   it("真实的 complete 输出样本：调用数和覆盖度一起带出来，模型能证明「这一场审完了」", () => {
     const parsed = parseOcr(read("ocr-review-complete.json"));
+
     expect(parsed.toolCalls).toStrictEqual({ total: 5, failure: 0, failures: [] });
     expect(parsed.coverage).toStrictEqual({
       selected: 1,
@@ -628,6 +678,7 @@ describe("诊断字段：tool_calls / manifest.coverage / summary.budget_exceede
         '"failed":[{"path":"b.ts","classification":"budget","reason":"cap"},{"path":"c.ts"}],' +
         '"waived":[]}}}',
     );
+
     expect(parsed.budgetExceeded).toBe(true);
     expect(parsed.coverage).toMatchObject({ selected: 3, completed: 1, failed: 2 });
     expect(parsed.coverage?.failedItems).toStrictEqual(["b.ts [budget] cap", "c.ts"]);
@@ -638,6 +689,7 @@ describe("诊断字段：tool_calls / manifest.coverage / summary.budget_exceede
       '{"status":"complete","tool_calls":{"total":2,"failure":2,"failure_details":[' +
         '{"error":"only error"},{"tool_name":"code_search","error":"x"}]}}',
     );
+
     expect(parsed.toolCalls?.failures).toStrictEqual([
       `${zh.statusNone}: only error`,
       "code_search: x",
@@ -656,6 +708,7 @@ describe("诊断字段：tool_calls / manifest.coverage / summary.budget_exceede
       }),
     );
     const lines = parsed.toolCalls?.failures ?? [];
+
     // 上限行 + 一条说明；说明里给出被省略的条数。
     expect(lines).toHaveLength(9);
     expect(lines[8]).toBe(format(zh.diagnosticOmitted, { count: "3" }));
@@ -669,6 +722,7 @@ describe("诊断字段：tool_calls / manifest.coverage / summary.budget_exceede
     const parsed = parseOcr(
       JSON.stringify({ status: "complete", tool_calls: { total: huge, failure: "0" } }),
     );
+
     expect(parsed.toolCalls).toBeNull();
     expect(parsed.warnings).toStrictEqual([
       format(zh.diagnosticUnreadable, { field: "tool_calls" }),
@@ -678,10 +732,12 @@ describe("诊断字段：tool_calls / manifest.coverage / summary.budget_exceede
       parseOcr(JSON.stringify({ status: "complete", tool_calls: { total: "12", failure: "3" } }))
         .toolCalls,
     ).toStrictEqual({ total: 12, failure: 3, failures: [] });
+
     // preview 的同族计数：读不出时回退到本地数组长度，而不是 0。
     const preview = parsePreviewOutput(
       JSON.stringify({ files: [{ path: "a.ts" }], total_files: huge }),
     );
+
     expect(preview.view?.totalFiles).toBe(1);
   });
 
@@ -703,35 +759,46 @@ describe("诊断字段：tool_calls / manifest.coverage / summary.budget_exceede
         },
       }),
     );
+
     expect(parsed.toolCalls?.failures).toStrictEqual(["a: e1", "b: e2"]);
   });
 
   it("字段缺失即 null（不拿 0 冒充「零失败」）；形态不合即 null 并补一条读不出的说明", () => {
     const absent = parseOcr('{"status":"complete"}');
+
     expect(absent.toolCalls).toBeNull();
     expect(absent.coverage).toBeNull();
     expect(absent.warnings).toStrictEqual([]);
+
     const badTool = parseOcr('{"status":"complete","tool_calls":{"total":"x","failure":0}}');
+
     expect(badTool.toolCalls).toBeNull();
     expect(badTool.warnings).toStrictEqual([
       format(zh.diagnosticUnreadable, { field: "tool_calls" }),
     ]);
+
     const badDetails = parseOcr(
       '{"status":"complete","tool_calls":{"total":1,"failure":0,"failure_details":{}}}',
     );
+
     expect(badDetails.toolCalls).toBeNull();
+
     const badCoverage = parseOcr('{"status":"partial","manifest":{"coverage":{"selected":0}}}');
+
     expect(badCoverage.coverage).toBeNull();
     expect(badCoverage.warnings).toStrictEqual([
       format(zh.diagnosticUnreadable, { field: "manifest.coverage" }),
     ]);
+
     const badManifest = parseOcr('{"status":"partial","manifest":42}');
+
     expect(badManifest.coverage).toBeNull();
     expect(badManifest.warnings).toHaveLength(1);
   });
 
   it("null 值算「没有这层数据」，不落读不出", () => {
     const parsed = parseOcr('{"status":"skipped","tool_calls":null,"manifest":null}');
+
     expect(parsed.toolCalls).toBeNull();
     expect(parsed.coverage).toBeNull();
     expect(parsed.warnings).toStrictEqual([]);
@@ -739,12 +806,15 @@ describe("诊断字段：tool_calls / manifest.coverage / summary.budget_exceede
 
   it("失败骨架与摘要视图同带这三字段（输出契约逐分支对齐）", () => {
     const failed = parseOcr("not json");
+
     expect(failed.toolCalls).toBeNull();
     expect(failed.coverage).toBeNull();
     expect(failed.budgetExceeded).toBe(false);
+
     const view = summarizeView(
       parseOcr('{"status":"complete","summary":{"budget_exceeded":true}}'),
     );
+
     expect(view.budgetExceeded).toBe(true);
     expect(view.toolCalls).toBeNull();
     expect(view.coverage).toBeNull();
@@ -752,6 +822,7 @@ describe("诊断字段：tool_calls / manifest.coverage / summary.budget_exceede
 
   it('budget_exceeded 只认真布尔：字符串 "true" 不算被截断', () => {
     const parsed = parseOcr('{"status":"complete","summary":{"budget_exceeded":"true"}}');
+
     expect(parsed.budgetExceeded).toBe(false);
   });
 
@@ -762,6 +833,7 @@ describe("诊断字段：tool_calls / manifest.coverage / summary.budget_exceede
       '{"status":"complete","comments":[{"path":"a","content":"c","start_line":3.7,' +
         '"end_line":0}],"tool_calls":{"total":2.5,"failure":0}}',
     );
+
     expect(parsed.comments[0]?.startLine).toBe(0);
     expect(parsed.toolCalls).toBeNull();
   });
@@ -769,6 +841,7 @@ describe("诊断字段：tool_calls / manifest.coverage / summary.budget_exceede
   it("计数字段的坏形态（负数、小数、非数字串）都算读不出，不被 num 折成 0", () => {
     for (const total of ["-1", "1.5", "{}", "true"]) {
       const parsed = parseOcr(`{"status":"complete","tool_calls":{"total":${total},"failure":0}}`);
+
       expect(parsed.toolCalls, `total=${total}`).toBeNull();
       expect(parsed.warnings).toStrictEqual([
         format(zh.diagnosticUnreadable, { field: "tool_calls" }),
@@ -778,11 +851,14 @@ describe("诊断字段：tool_calls / manifest.coverage / summary.budget_exceede
 
   it("tool_calls 不是对象、coverage 不在 manifest 里：都判读不出而不是静默空", () => {
     const scalar = parseOcr('{"status":"complete","tool_calls":"nope"}');
+
     expect(scalar.toolCalls).toBeNull();
     expect(scalar.warnings).toStrictEqual([
       format(zh.diagnosticUnreadable, { field: "tool_calls" }),
     ]);
+
     const noCoverage = parseOcr('{"status":"partial","manifest":{"run_id":"r"}}');
+
     expect(noCoverage.coverage).toBeNull();
     expect(noCoverage.warnings).toStrictEqual([
       format(zh.diagnosticUnreadable, { field: "manifest.coverage" }),
@@ -791,6 +867,7 @@ describe("诊断字段：tool_calls / manifest.coverage / summary.budget_exceede
 
   it("failure_details 缺席是合法的「零失败明细」，与读不出是两件事", () => {
     const parsed = parseOcr('{"status":"complete","tool_calls":{"total":4,"failure":0}}');
+
     expect(parsed.toolCalls).toStrictEqual({ total: 4, failure: 0, failures: [] });
     expect(parsed.warnings).toStrictEqual([]);
   });
@@ -801,6 +878,7 @@ describe("诊断字段：tool_calls / manifest.coverage / summary.budget_exceede
         '"failed":[{"path":"a.ts"},{"path":"b.ts","classification":"git"},{"path":"c.ts","reason":"why"},' +
         '{"reason":"no path"},42],"waived":[]}}}',
     );
+
     expect(parsed.coverage?.failed).toBe(5);
     // 非对象那条渲染不出来：计数仍在 failed 里，明细以「已省略 1 条」收尾，
     // 而不是把它悄悄吞掉、让模型以为已经看全。
@@ -819,6 +897,7 @@ describe("delegate 解析的失败与降级分支", () => {
     const fallback = parseDelegatePreview(
       '{"mode":"workspace","total_files":0,"reviewable_count":7,"reviewable_files":[]}',
     );
+
     expect(fallback.ok).toBe(true);
     expect(fallback.totalFiles).toBe(7);
     expect(parseDelegatePreview("{ broken").ok).toBe(false);
@@ -844,6 +923,7 @@ describe("delegate 解析的失败与降级分支", () => {
           .ok,
       ).toBe(false);
     }
+
     // 合法的空数组仍然放行
     expect(parseDelegatePreview('{"mode":"commit","reviewable_files":[]}').ok).toBe(true);
   });
@@ -883,6 +963,7 @@ describe("delegate 解析的失败与降级分支", () => {
     const parsed = parseDelegateRules(
       '{"groups":[{"group_id":"2","files":["a.ts",null,{"a":1}],"rule":"r"},{"files":[]}]}',
     );
+
     expect(parsed.ok).toBe(true);
     expect(parsed.groups).toStrictEqual([
       { groupId: 2, source: "", pattern: "", files: ["a.ts"], rule: "r" },
@@ -931,12 +1012,16 @@ describe("delegate 解析的失败与降级分支", () => {
 describe("解析文案双语（消息表由调用方注入）", () => {
   it("en 那份注入后，失败原因 / hint / 0 行说明都是英文", () => {
     const { en } = MESSAGES;
+
     expect(parseReviewOutput('{"error":"auth failed"}', en).message).toMatch(
       /invalid or missing status/u,
     );
     expect(parseReviewOutput("not json at all", en).message).toBe(en.ocrNotJson);
+
     const view = summarizeReview(parseReviewOutput('{"status":"complete"}', en), en);
+
     expect(view.hint).toBe(en.reviewSummaryHint);
+
     const zero = renderComment(
       {
         path: "a.ts",
@@ -950,6 +1035,7 @@ describe("解析文案双语（消息表由调用方注入）", () => {
       },
       en,
     );
+
     expect(zero).toContain("not anchored");
   });
 
@@ -964,8 +1050,10 @@ describe("解析文案双语（消息表由调用方注入）", () => {
       const parsed = parseReviewOutput(raw, messages);
       const view = summarizeReview(parsed, messages, { maxComments: 1 });
       const comment = parsed.comments[0]!;
+
       expect(view.topComments[0]?.location).toBe(`${messages.pathUnknown}:4`);
       expect(renderComment(comment, messages).startsWith(`${messages.pathUnknown}:4`)).toBe(true);
+
       const compared = parseSessionCompare(
         JSON.stringify({
           before: {},
@@ -977,8 +1065,10 @@ describe("解析文案双语（消息表由调用方注入）", () => {
         }),
         messages,
       );
+
       expect(compared.view?.new[0]?.location).toBe(`${messages.pathUnknown}:4`);
     }
+
     // 两种语言的占位确实不同源（不是把英文那份抄进中文表）。
     expect(zh.pathUnknown).not.toBe(MESSAGES.en.pathUnknown);
   });
@@ -1000,6 +1090,7 @@ describe("解析文案双语（消息表由调用方注入）", () => {
   it("warnings 的连接器随语言走（中文全角冒号、英文半角）", () => {
     const warned =
       '{"status":"completed_with_warnings","warnings":[{"file":"a.ts","message":"t"}]}';
+
     expect(parseReviewOutput(warned, MESSAGES.zh).warnings).toStrictEqual(["a.ts：t"]);
     expect(parseReviewOutput(warned, MESSAGES.en).warnings).toStrictEqual(["a.ts: t"]);
   });
@@ -1038,6 +1129,7 @@ describe("1.13.3 的摘要字段：limitReached / llm / projectSummary / resume 
         comments: [],
       }),
     );
+
     expect(parsed.limitReached).toBe(true);
     expect(parsed.llm).toStrictEqual({ provider: "p", model: "m" });
     expect(parsed.resume).toStrictEqual({
@@ -1056,7 +1148,9 @@ describe("1.13.3 的摘要字段：limitReached / llm / projectSummary / resume 
       failedRequests: 0,
     });
     expect(parsed.traceId).toBe("trace-1");
+
     const view = summarizeView(parsed);
+
     expect(view.limitReached).toBe(true);
     expect(view.llm).toStrictEqual({ provider: "p", model: "m" });
     expect(view.resume?.reusedFiles).toBe(2);
@@ -1069,15 +1163,18 @@ describe("1.13.3 的摘要字段：limitReached / llm / projectSummary / resume 
     const parsed = parseOcr(
       JSON.stringify({ status: "complete", project_summary: long, comments: [] }),
     );
+
     expect(parsed.projectSummary).toHaveLength(4000);
     expect(parsed.projectSummaryTruncated).toBe(true);
     expect(parsed.limitReached).toBe(false);
     expect(parsed.llm).toBeNull();
     expect(parsed.resume).toBeNull();
+
     // 边界的另一侧：恰好 4000 字符不截断，钉住条件是 `>` 而不是 `>=`。
     const exact = parseOcr(
       JSON.stringify({ status: "complete", project_summary: "x".repeat(4000), comments: [] }),
     );
+
     expect(exact.projectSummary).toHaveLength(4000);
     expect(exact.projectSummaryTruncated).toBe(false);
   });
@@ -1086,12 +1183,15 @@ describe("1.13.3 的摘要字段：limitReached / llm / projectSummary / resume 
     const parsed = parseOcr(
       JSON.stringify({ status: "complete", llm: {}, resume: {}, comments: [] }),
     );
+
     expect(parsed.llm).toBeNull();
     expect(parsed.resume).toBeNull();
     expect(parsed.limitReached).toBe(false);
+
     const providerless = parseOcr(
       JSON.stringify({ status: "complete", llm: { model: "m" }, comments: [] }),
     );
+
     expect(providerless.llm).toStrictEqual({ provider: null, model: "m" });
   });
 
@@ -1128,15 +1228,22 @@ describe("1.13.3 的摘要字段：limitReached / llm / projectSummary / resume 
         comments: [],
       }),
     );
+
     expect(parsed.ok).toBe(true);
     expect(parsed.status).toBe("complete");
+
     const { analysis } = parsed;
+
     expect(analysis).not.toBeNull();
+
     expectAnalysisMetadata(analysis);
+
     expect(analysis?.markdown).toContain("Behavior");
     // analysis_raw 带 observation 标记，重复塞进摘要只会翻倍 token——不进视图。
     expect(analysis?.markdown).not.toContain("[[obs-1]]");
+
     const view = summarizeView(parsed);
+
     expect(view.analysis).toStrictEqual(analysis);
     // 非 null 分支的出口契约：只测 null 分支会漏掉 ANALYSIS_VIEW_SCHEMA 的字段漂移。
     expect(assertToolOutput(REVIEW_OUTPUT_SCHEMA, view, "ocr_review", zh)).toBe(view);
@@ -1158,6 +1265,7 @@ describe("1.13.3 的摘要字段：limitReached / llm / projectSummary / resume 
         comments: [],
       }),
     );
+
     expect(parsed.ok).toBe(true);
     expect(parsed.status).toBe("complete");
     expect(parsed.analysis).not.toBeNull();
@@ -1170,9 +1278,11 @@ describe("1.13.3 的摘要字段：limitReached / llm / projectSummary / resume 
 
   it("没传 --analysis：analysis 为 null；只有 analysis 而无 meta 时 status=unknown", () => {
     expect(parseOcr('{"status":"complete","comments":[]}').analysis).toBeNull();
+
     const onlyMarkdown = parseOcr(
       JSON.stringify({ status: "complete", analysis: "## Report", comments: [] }),
     );
+
     expect(onlyMarkdown.analysis).toStrictEqual({
       status: "unknown",
       completed: false,
@@ -1201,12 +1311,15 @@ describe("1.13.3 的摘要字段：limitReached / llm / projectSummary / resume 
   it("analysis 报告超过 6000 字符即截断并置 markdownTruncated", () => {
     const long = "x".repeat(6001);
     const parsed = parseOcr(JSON.stringify({ status: "complete", analysis: long, comments: [] }));
+
     expect(parsed.analysis?.markdown).toHaveLength(6000);
     expect(parsed.analysis?.markdownTruncated).toBe(true);
+
     // 边界的另一侧：恰好 6000 字符不截断。
     const exact = parseOcr(
       JSON.stringify({ status: "complete", analysis: "x".repeat(6000), comments: [] }),
     );
+
     expect(exact.analysis?.markdown).toHaveLength(6000);
     expect(exact.analysis?.markdownTruncated).toBe(false);
   });
@@ -1218,9 +1331,12 @@ describe("1.13.3 的摘要字段：limitReached / llm / projectSummary / resume 
     const long = `${"x".repeat(5999)}😀tail`;
     const parsed = parseOcr(JSON.stringify({ status: "complete", analysis: long, comments: [] }));
     const markdown = parsed.analysis?.markdown ?? "";
+
     expect(markdown).toHaveLength(5999);
     expect(markdown.endsWith("x")).toBe(true);
+
     const last = markdown.codePointAt(markdown.length - 1) ?? 0;
+
     expect(last >= highSurrogateStart && last <= highSurrogateEnd).toBe(false);
     expect(parsed.analysis?.markdownTruncated).toBe(true);
   });
@@ -1233,8 +1349,10 @@ describe("1.13.3 的摘要字段：limitReached / llm / projectSummary / resume 
         comments: [],
       }),
     );
+
     expect(broken.analysis?.toolFailures?.total).toBe(0);
     expect(broken.analysis?.toolFailures?.failures[0]).toContain("tool_failures");
+
     const sparse = parseOcr(
       JSON.stringify({
         status: "complete",
@@ -1248,12 +1366,15 @@ describe("1.13.3 的摘要字段：limitReached / llm / projectSummary / resume 
         comments: [],
       }),
     );
+
     expect(sparse.analysis?.toolFailures?.total).toBe(2);
     expect(sparse.analysis?.toolFailures?.failures[0]).toContain("（无）");
     expect(sparse.analysis?.toolFailures?.failures[1]).toBe("grep: x");
+
     const empty = parseOcr(
       JSON.stringify({ status: "complete", analysis_meta: { tool_failures: [] }, comments: [] }),
     );
+
     expect(empty.analysis?.toolFailures).toBeNull();
   });
 
@@ -1265,7 +1386,9 @@ describe("1.13.3 的摘要字段：limitReached / llm / projectSummary / resume 
         comments: [],
       }),
     );
+
     expect(zero.retry).toBeNull();
+
     const nonzero = parseOcr(
       JSON.stringify({
         status: "complete",
@@ -1273,6 +1396,7 @@ describe("1.13.3 的摘要字段：limitReached / llm / projectSummary / resume 
         comments: [],
       }),
     );
+
     expect(nonzero.retry).toStrictEqual({
       totalRetries: 1,
       recoveredRequests: 0,
@@ -1303,6 +1427,7 @@ describe("parsePreviewOutput — review/scan --preview", () => {
         excluded_count: 1,
       }),
     );
+
     expect(parsed.ok).toBe(true);
     expect(parsed.view?.reviewableFiles).toHaveLength(1);
     expect(parsed.view?.excludedFiles[0]?.excludeReason).toBe("default_path");
@@ -1320,9 +1445,12 @@ describe("parsePreviewOutput — review/scan --preview", () => {
     expect(parsePreviewOutput("{").ok).toBe(false);
     expect(parsePreviewOutput('{"files":"nope"}').ok).toBe(false);
     expect(parsePreviewOutput('{"files":[{"status":"x"}]}').ok).toBe(false);
+
     const empty = parsePreviewOutput('{"files":[],"total_files":0}');
+
     expect(empty.ok).toBe(true);
     expect(empty.view?.totalFiles).toBe(0);
+
     // 非对象条目与缺 path 的条目各自丢弃；混在合法条目里不毁整份清单。
     const mixed = parsePreviewOutput(
       JSON.stringify({
@@ -1330,6 +1458,7 @@ describe("parsePreviewOutput — review/scan --preview", () => {
         total_files: 3,
       }),
     );
+
     expect(mixed.ok).toBe(true);
     expect(mixed.view?.reviewableFiles.map((file) => file.path)).toStrictEqual(["ok.ts"]);
   });
@@ -1345,6 +1474,7 @@ describe("parsePreviewOutput — review/scan --preview", () => {
     const parsed = parsePreviewOutput(
       JSON.stringify({ files, total_files: 201, reviewable_count: 201, excluded_count: 0 }),
     );
+
     expect(parsed.view?.reviewableFiles).toHaveLength(200);
     expect(parsed.view?.truncated).toBe(true);
     expect(parsed.view?.reviewableCount).toBe(201);
@@ -1372,6 +1502,7 @@ describe("parseSessionCompare — session compare --json", () => {
         not_reviewed: [compareComment("old.ts")],
       }),
     );
+
     expect(parsed.ok).toBe(true);
     expect(parsed.view?.before.sessionId).toBe("b");
     expect(parsed.view?.after.sessionId).toBe("a");
@@ -1389,6 +1520,7 @@ describe("parseSessionCompare — session compare --json", () => {
     expect(compareOf("[]").ok).toBe(false);
     expect(compareOf('{"new":[]}').ok).toBe(false);
     expect(compareOf('{"new":[],"persisting":[],"resolved":[],"not_reviewed":{}}').ok).toBe(false);
+
     const many = Array.from({ length: 21 }, (_value, index) => compareComment(`f${index}.ts`));
     const parsed = compareOf(
       JSON.stringify({
@@ -1400,6 +1532,7 @@ describe("parseSessionCompare — session compare --json", () => {
         not_reviewed: [],
       }),
     );
+
     expect(parsed.view?.new).toHaveLength(20);
     expect(parsed.view?.counts.new).toBe(21);
     expect(parsed.view?.droppedCount).toBe(1);
@@ -1416,6 +1549,7 @@ describe("parseSessionCompare — session compare --json", () => {
         not_reviewed: [],
       }),
     );
+
     expect(parsed.view?.before).toStrictEqual({ sessionId: "", reviewMode: "", range: "" });
     expect(parsed.view?.new).toHaveLength(1);
     expect(parsed.view?.new[0]?.location).toBe("a.ts:3-4");

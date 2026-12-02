@@ -207,6 +207,7 @@ describe("providersFromSettingsValue", () => {
     expect(providers.find((provider) => provider.name === "xkiro")?.protocol).toBe(
       RESPONSES_PROTOCOL,
     );
+
     // 回归钉：anthropic-messages 是 llm-pi-ai 的合法协议（provider.ts PROTOCOLS），
     // 此前二值映射把它静默写成 openai——select 成功、OCR 按 OpenAI 线协议打
     // Anthropic 端点必然调不通。
@@ -221,6 +222,7 @@ describe("providersFromSettingsValue", () => {
         },
       },
     });
+
     expect(anthropic[0]?.protocol).toBe("anthropic");
   });
 
@@ -232,6 +234,7 @@ describe("providersFromSettingsValue", () => {
       },
     };
     const parsed = providersFromSettingsValue(value);
+
     expect(parsed[0]?.protocol).toBe("openai");
     expect(parsed[1]?.protocol).toBe("smoke-signals");
     // 写侧闸：未知协议拒绝写入，错误点名 provider 与协议值。
@@ -256,6 +259,7 @@ describe("providersFromSettingsValue", () => {
         blankApi: { apiKeyEnv: "K", api: "   ", baseURL: "https://b", models: [] },
       },
     });
+
     expect(parsed.map((provider) => provider.protocol)).toStrictEqual(["", ""]);
     expect(() =>
       renderOf({
@@ -284,6 +288,7 @@ describe("providersFromSettingsValue", () => {
         upper: { apiKeyEnv: "K", baseURL: "HTTP://upper.example", models: [] },
       },
     });
+
     expect(parsed.map((provider) => provider.name)).toStrictEqual(["upper"]);
   });
 
@@ -297,6 +302,7 @@ describe("providersFromSettingsValue", () => {
         good: { apiKeyEnv: "GOOD_KEY", baseURL: "https://g", models: [] },
       },
     });
+
     expect(parsed.map((provider) => provider.name)).toStrictEqual(["leaked", "lowercase", "good"]);
     expect(parsed[0]?.apiKeyEnv).toBeNull();
     expect(parsed[1]?.apiKeyEnv).toBeNull();
@@ -314,11 +320,13 @@ describe("providersFromSettingsValue", () => {
         absent: { baseURL: "https://a" },
       },
     });
+
     expect(parsed.map((provider) => provider.name)).toStrictEqual([
       "explicitEmpty",
       "nullModels",
       "absent",
     ]);
+
     for (const provider of parsed) {
       expect(provider.models).toStrictEqual([]);
     }
@@ -331,6 +339,7 @@ describe("providersFromSettingsValue", () => {
         padded: { baseURL: "https://p", displayName: "  Padded  ", models: [] },
       },
     });
+
     expect(parsed.find((provider) => provider.name === "blank")?.displayName).toBe("blank");
     expect(parsed.find((provider) => provider.name === "padded")?.displayName).toBe("Padded");
   });
@@ -345,6 +354,7 @@ describe("providersFromSettingsValue", () => {
         '".foo":{"baseURL":"https://lf"},"foo.":{"baseURL":"https://rf"},' +
         '"foo. ":{"baseURL":"https://sf"},"ok":{"baseURL":"https://ok"}}}',
     );
+
     expect(providersFromSettingsValue(value).map((provider) => provider.name)).toStrictEqual([
       "foo.bar",
       "ok",
@@ -387,6 +397,7 @@ describe("describe() 命名空间值里的防御分支", () => {
 
   it("形态不合的条目整条丢弃，model 缺 id 丢弃、name 缺省回退 id", () => {
     const providers = providersFromSettingsValue(ODD_VALUE);
+
     expect(providers.map((providerCfg) => providerCfg.name)).toStrictEqual(["junkModels", "ok"]);
     expect(providers[0]?.models).toStrictEqual([{ id: "a", name: "a" }]);
     expect(providers[0]?.apiKeyEnv).toBeNull();
@@ -403,6 +414,7 @@ describe("describe() 命名空间值里的防御分支", () => {
       },
     });
     const resp = withResponses.find((providerCfg) => providerCfg.name === "resp");
+
     expect(resp?.protocol).toBe(RESPONSES_PROTOCOL);
     expect(resp?.models).toStrictEqual([]);
     expect(withResponses.find((providerCfg) => providerCfg.name === "noBaseUrl")).toBeUndefined();
@@ -419,6 +431,7 @@ describe("describe() 命名空间值里的防御分支", () => {
     ];
     const value = { providers: { catalog: { models: [{ id: "cat-model", name: "Cat" }] } } };
     const withDefault = providersFromSettingsValue(value, catalog);
+
     expect(withDefault).toHaveLength(1);
     expect(withDefault[0]?.baseURL).toBe("https://catalog.example/v1");
     expect(withDefault[0]?.models[0]?.id).toBe("cat-model");
@@ -447,6 +460,7 @@ describe("describe() 命名空间值里的防御分支", () => {
     });
     gateway.configurableProviders = () => [profile];
     const read = readProviders(gateway, zh);
+
     expect(read.source.status).toBe("ready");
     expect(read.providers).toHaveLength(1);
     expect(read.providers[0]).toMatchObject({
@@ -471,6 +485,7 @@ describe("describe() 命名空间值里的防御分支", () => {
     });
     gateway.configurableProviders = () => [profile];
     const read = readProviders(gateway, zh);
+
     expect(read.providers).toStrictEqual([]);
     expect(read.source.status).toBe("settings-failed");
     expect(read.source.message).toContain(BROKEN_NS);
@@ -487,6 +502,7 @@ describe("describe() 命名空间值里的防御分支", () => {
       { baseURL: GATEWAY_X_BASE_URL, apiKeyEnv: "K", models: [] },
       profile,
     );
+
     expect(fallback?.displayName).toBe("Catalog Label");
 
     const explicit = providerFromRow(
@@ -498,6 +514,7 @@ describe("describe() 命名空间值里的防御分支", () => {
       },
       profile,
     );
+
     expect(explicit?.displayName).toBe("Raw Label");
 
     const noLabel = providerFromRow(
@@ -513,6 +530,7 @@ describe("describe() 命名空间值里的防御分支", () => {
         settingsPath: [],
       },
     );
+
     expect(noLabel?.displayName).toBe("gateway-x");
 
     const missingLabel = providerFromRow(
@@ -523,6 +541,7 @@ describe("describe() 命名空间值里的防御分支", () => {
         settingsPath: [],
       } as unknown as ProviderDefault,
     );
+
     expect(missingLabel?.displayName).toBe("gateway-x");
   });
 
@@ -536,6 +555,7 @@ describe("describe() 命名空间值里的防御分支", () => {
     const gateway = makeGateway({ descriptors: [{ ns: "ui-theme", value: {} }] });
     gateway.configurableProviders = () => [profile];
     const read = readProviders(gateway, zh);
+
     expect(read.providers).toStrictEqual([]);
     expect(read.source.status).toBe(NAMESPACE_UNAVAILABLE);
   });
@@ -567,6 +587,7 @@ describe("describe() 命名空间值里的防御分支", () => {
     });
     gateway.configurableProviders = () => [first, second];
     const read = readProviders(gateway, zh);
+
     expect(read.providers.filter((entry) => entry.name === "duplicate")).toHaveLength(1);
     expect(read.providers[0]?.apiKeyEnv).toBe("B_KEY");
   });
@@ -591,6 +612,7 @@ describe("describe() 命名空间值里的防御分支", () => {
     });
     gateway.configurableProviders = () => [route, { ...route }];
     const read = readProviders(gateway, zh);
+
     expect(read.providers.filter((entry) => entry.name === "shared-row")).toHaveLength(1);
   });
 
@@ -621,6 +643,7 @@ describe("describe() 命名空间值里的防御分支", () => {
     });
     gateway.configurableProviders = () => [missingRow];
     const read = readProviders(gateway, zh);
+
     expect(read.source.status).toBe("ready");
     expect(read.providers).toHaveLength(1);
     expect(read.providers[0]).toMatchObject({ name: "openai", apiKeyEnv: "DICT_KEY" });
@@ -660,6 +683,7 @@ describe("describe() 命名空间值里的防御分支", () => {
     });
     gateway.configurableProviders = () => [row];
     const read = readProviders(gateway, zh);
+
     expect(read.source.status).toBe("ready");
     expect(read.providers).toHaveLength(1);
     expect(read.providers[0]).toMatchObject({
@@ -697,6 +721,7 @@ describe("describe() 命名空间值里的防御分支", () => {
     });
     gateway.configurableProviders = () => [before];
     const read = readProviders(gateway, zh);
+
     expect(read.providers).toHaveLength(1);
     expect(read.providers[0]?.apiKeyEnv).toBe("DICT_KEY");
   });
@@ -727,6 +752,7 @@ describe("describe() 命名空间值里的防御分支", () => {
     });
     gateway.configurableProviders = () => [profile];
     const read = readProviders(gateway, zh);
+
     expect(read.source.status).toBe("ready");
     expect(read.providers).toHaveLength(1);
     expect(read.providers[0]).toMatchObject({
@@ -741,6 +767,7 @@ describe("describe() 命名空间值里的防御分支", () => {
       descriptors: [{ ns: PI_AI_NAMESPACE, value: { providers: {} } }],
     });
     const read = readProviders(gateway, zh);
+
     expect(read.providers).toStrictEqual([]);
     expect(read.source.status).toBe("ready");
   });
@@ -759,6 +786,7 @@ describe("describe() 命名空间值里的防御分支", () => {
       },
       profile,
     );
+
     expect(projected).toStrictEqual({
       name: DEEPSEEK_ROUTE,
       displayName: DEEPSEEK_DISPLAY,
@@ -771,7 +799,9 @@ describe("describe() 命名空间值里的防御分支", () => {
         { id: DEEPSEEK_REASONER, name: DEEPSEEK_REASONER },
       ],
     });
+
     const { defaultBaseURL: _unused, ...withoutBase } = profile;
+
     expect(providerFromProfile({ apiKeyEnv: DEEPSEEK_KEY }, withoutBase)).toBeNull();
   });
 
@@ -783,20 +813,25 @@ describe("describe() 命名空间值里的防御分支", () => {
       defaultBaseURL: DEEPSEEK_URL,
     };
     const projected = providerFromProfile({ apiKeyEnv: "BAD KEY", models: ["", {}, "m"] }, profile);
+
     expect(projected).toMatchObject({
       apiKeyEnv: null,
       apiKeyEnvInvalid: "BAD KEY",
       displayName: DEEPSEEK_ROUTE,
       models: [{ id: "m", name: "m" }],
     });
+
     const absent = providerFromProfile({ models: [] }, profile);
+
     expect(absent).toMatchObject({ apiKeyEnv: null, apiKeyEnvInvalid: null });
+
     // 目录来自宿主运行时值，displayName 缺字段时不能对 undefined 调 .trim() 把整张卡打穿。
     const missingDisplay = {
       provider: DEEPSEEK_ROUTE,
       settingsNs: DEEPSEEK_NS,
       defaultBaseURL: DEEPSEEK_URL,
     } as unknown as ProviderDefault;
+
     expect(providerFromProfile({ models: [] }, missingDisplay)).toMatchObject({
       displayName: DEEPSEEK_ROUTE,
     });
@@ -808,7 +843,9 @@ describe("describe() 命名空间值里的防御分支", () => {
       displayName: DEEPSEEK_DISPLAY,
       settingsNs: DEEPSEEK_RENAMED_NS,
     };
+
     expect(providerFromProfile("not-profile", profile)).toBeNull();
+
     const renamed = makeGateway({
       descriptors: [
         { ns: DEEPSEEK_RENAMED_NS, value: { apiKeyEnv: DEEPSEEK_KEY, baseURL: DEEPSEEK_URL } },
@@ -816,28 +853,35 @@ describe("describe() 命名空间值里的防御分支", () => {
     });
     renamed.configurableProviders = () => [profile];
     const read = readProviders(renamed, zh);
+
     expect(read.providers.map((entry) => entry.name)).toStrictEqual([DEEPSEEK_ROUTE]);
+
     const fallback = makeGateway({
       descriptors: [{ ns: DEEPSEEK_NS, value: { apiKeyEnv: DEEPSEEK_KEY, baseURL: DEEPSEEK_URL } }],
     });
     fallback.configurableProviders = () => [];
     const fallbackRead = readProviders(fallback, zh);
+
     expect(fallbackRead.providers.map((entry) => entry.name)).toStrictEqual([DEEPSEEK_ROUTE]);
     expect(fallbackRead.providers[0]?.displayName).toBe(zh.providerDeepSeekFallbackName);
+
     const invalid = makeGateway({ descriptors: [{ ns: DEEPSEEK_NS, value: {} }] });
     invalid.configurableProviders = () => "nope" as unknown as [];
     const invalidRead = readProviders(invalid, zh);
+
     expect(invalidRead.providers).toStrictEqual([]);
     // profile 存在但既没有 settings baseURL、目录也没有 defaultBaseURL：这是配置读不出来，
     // 不是「没配 provider」，不能退回 ready + 空清单。
     expect(invalidRead.source.status).toBe(SETTINGS_FAILED);
     expect(invalidRead.source.message).toContain(DEEPSEEK_NS);
+
     // 目录把 settingsNs 改名后，坏 profile 的错误必须点名实际 section，不能固定写默认 ns。
     const renamedInvalid = makeGateway({
       descriptors: [{ ns: DEEPSEEK_RENAMED_NS, value: {} }],
     });
     renamedInvalid.configurableProviders = () => [profile];
     const renamedInvalidRead = readProviders(renamedInvalid, zh);
+
     expect(renamedInvalidRead.providers).toStrictEqual([]);
     expect(renamedInvalidRead.source.status).toBe(SETTINGS_FAILED);
     expect(renamedInvalidRead.source.message).toContain(DEEPSEEK_RENAMED_NS);
@@ -850,6 +894,7 @@ describe("describe() 命名空间值里的防御分支", () => {
       throw new Error("catalog service blew up");
     };
     const read = readProviders(gateway, zh);
+
     expect(read.source.status).toBe("ready");
     expect(read.providers.map((entry) => entry.name)).toContain("sensenova");
   });
@@ -867,6 +912,7 @@ describe("describe() 命名空间值里的防御分支", () => {
 describe("readProviders：官方通道的四种降级", () => {
   it("settings + credentials 齐全 ⇒ ready，并给出 provider 清单", () => {
     const { providers, source } = readOf(makeGateway());
+
     expect(source.status).toBe("ready");
     expect(source.message).toBe("");
     expect(providers).toHaveLength(4);
@@ -874,6 +920,7 @@ describe("readProviders：官方通道的四种降级", () => {
 
   it("settings 服务缺席 ⇒ settings-unavailable + 可读原因", () => {
     const { providers, source } = readOf(makeGateway({ health: { settings: false } }));
+
     expect(providers).toStrictEqual([]);
     expect(source.status).toBe("settings-unavailable");
     expect(source.message).toMatch(/ctx\.settings/u);
@@ -881,20 +928,25 @@ describe("readProviders：官方通道的四种降级", () => {
 
   it("describe() 抛错（含非 Error 值）⇒ settings-failed，不抛穿", () => {
     const thrown = readOf(makeGateway({ describeThrows: new Error("boom") }));
+
     expect(thrown.source.status).toBe(SETTINGS_FAILED);
     expect(thrown.source.message).toContain("boom");
+
     const weird = readOf(makeGateway({ describeThrows: new NonErrorFault("not-an-error") }));
+
     expect(weird.source.message).toContain("not-an-error");
   });
 
   it("describe() 里没有 llm-pi-ai 那条 ⇒ namespace-unavailable", () => {
     const { source } = readOf(makeGateway({ descriptors: [{ ns: "ui-theme", value: {} }] }));
+
     expect(source.status).toBe(NAMESPACE_UNAVAILABLE);
     expect(source.message).toMatch(/llm-pi-ai/u);
   });
 
   it("credentials 缺席 ⇒ 清单仍给出，但状态是 credentials-unavailable", () => {
     const { providers, source } = readOf(makeGateway({ health: { credentials: false } }));
+
     expect(providers.map((providerCfg) => providerCfg.name)).toContain("sensenova");
     expect(source.status).toBe("credentials-unavailable");
     expect(source.message).toMatch(/ctx\.credentials/u);
@@ -907,6 +959,7 @@ describe("readProviders：官方通道的四种降级", () => {
     const { providers, source } = readOf(
       makeGateway({ descriptors: descriptorsWithValue({ defaultProvider: "x" }) }),
     );
+
     expect(providers).toStrictEqual([]);
     expect(source.status).toBe(NAMESPACE_UNAVAILABLE);
     expect(source.message).toContain(PI_AI_NAMESPACE);
@@ -918,6 +971,7 @@ describe("readProviders：官方通道的四种降级", () => {
       throw new Error("probe blew up");
     };
     const { providers, source } = readOf(faulted);
+
     expect(providers).toStrictEqual([]);
     expect(source.status).toBe(SETTINGS_FAILED);
     expect(source.message).toMatch(/probe blew up/u);
@@ -929,6 +983,7 @@ describe("readProviders：官方通道的四种降级", () => {
     const degraded = makeGateway({});
     degraded.descriptors = () => undefined as unknown as ReturnType<typeof degraded.descriptors>;
     const { providers, source } = readOf(degraded);
+
     expect(providers).toStrictEqual([]);
     expect(source.status).toBe(SETTINGS_FAILED);
   });
@@ -944,6 +999,7 @@ describe("readProviders：官方通道的四种降级", () => {
         descriptors: [hostileDescriptor as unknown as ProviderDescriptor],
       }),
     );
+
     expect(providers).toStrictEqual([]);
     expect(source.status).toBe(SETTINGS_FAILED);
     expect(source.message).toMatch(/descriptor ns blew up/u);
@@ -964,6 +1020,7 @@ describe("readProviders：官方通道的四种降级", () => {
     const { providers, source } = readOf(
       makeGateway({ descriptors: descriptorsWithValue(hostile) }),
     );
+
     expect(providers).toStrictEqual([]);
     expect(source.status).toBe(SETTINGS_FAILED);
     expect(source.message).toMatch(/provider field blew up/u);
@@ -980,6 +1037,7 @@ describe("readProviders：官方通道的四种降级", () => {
     };
     const gateway = makeGateway({ descriptors: [deepseekDescriptor] });
     const { providers, source } = readOf(gateway);
+
     expect(source.status).toBe("ready");
     expect(providers.map((entry) => entry.name)).toStrictEqual([DEEPSEEK_ROUTE]);
     expect(providers[0]?.baseURL).toBe("https://api.deepseek.example");
@@ -997,6 +1055,7 @@ describe("readProviders：官方通道的四种降级", () => {
     const { providers, source } = readOf(
       makeGateway({ descriptors: descriptorsWithValue(hostileValue) }),
     );
+
     expect(providers).toStrictEqual([]);
     expect(source.status).toBe(NAMESPACE_UNAVAILABLE);
   });
@@ -1008,6 +1067,7 @@ describe("markKeyFlags", () => {
   it("逐 provider 问凭据服务，只回布尔", async () => {
     const gateway = makeGateway({ configured: ["SENSENOVA_API_KEY", "AMD_API_KEY"] });
     const keyed = await markKeyFlags(gateway, providers);
+
     expect(keyed.map((entry) => [entry.name, entry.hasKey])).toStrictEqual([
       ["sensenova", true],
       ["xkiro", false],
@@ -1028,6 +1088,7 @@ describe("markKeyFlags", () => {
       },
     });
     const keyed = await markKeyFlags(gateway, providers);
+
     expect(keyed.map((entry) => [entry.name, entry.hasKey])).toStrictEqual([
       ["sensenova", false],
       ["xkiro", false],
@@ -1051,6 +1112,7 @@ describe("markKeyFlags", () => {
         models: [],
       },
     ]);
+
     expect(keyed[0]?.hasKey).toBe(false);
     expect(gateway.describedRefs).toStrictEqual([]);
   });
@@ -1070,6 +1132,7 @@ describe("markKeyFlags", () => {
         models: [],
       },
     ]);
+
     expect(keyed[0]?.hasKey).toBe(false);
     expect(gateway.describedRefs).toStrictEqual([]);
   });
@@ -1087,6 +1150,7 @@ describe("markKeyFlags", () => {
       return original(ref);
     };
     const keyed = await markKeyFlags(gateway, providers);
+
     expect(keyed.map((entry) => [entry.name, entry.hasKey])).toStrictEqual([
       ["sensenova", true],
       ["xkiro", false],
@@ -1107,6 +1171,7 @@ describe("markKeyFlags", () => {
       return original(ref);
     };
     const keyed = await markKeyFlags(gateway, providers);
+
     // configured 名单里只有 SENSENOVA：xkiro 探针抛错降级成 false（此刻读不到），
     // amd / antdigital 本来就没配。修复前这里整个 Promise.all reject，四个全丢。
     expect(keyed.map((entry) => [entry.name, entry.hasKey])).toStrictEqual([
@@ -1124,12 +1189,14 @@ describe("buildApiKeyCmd", () => {
   beforeEach(() => {
     pinPlatform("linux");
   });
+
   afterEach(() => {
     restorePlatform();
   });
 
   it("路径含空格/单引号被 shq 转义", () => {
     const cmd = buildApiKeyCmdOf("/Users/me/my dir/scripts/get-cred.mjs", "SENSENOVA_API_KEY");
+
     expect(cmd).toContain("node '/Users/me/my dir/scripts/get-cred.mjs'");
     expect(cmd).toContain("'SENSENOVA_API_KEY'");
     expect(cmd).not.toContain("$");
@@ -1203,13 +1270,16 @@ describe("renderSelectedConfig", () => {
       language: "中文",
     });
     const doc = JSON.parse(out) as Record<string, unknown>;
+
     expect(doc["language"]).toBe("中文");
     expect(doc["effort"]).toBe("high");
     expect((doc["custom_providers"] as Record<string, unknown>)["other"]).toBeDefined();
+
     const entry = (doc["custom_providers"] as Record<string, unknown>)["sensenova"] as Record<
       string,
       unknown
     >;
+
     expect(entry["url"]).toBe(SENSENOVA_BASE_URL);
     expect(entry["protocol"]).toBe("openai");
     expect(entry["model"]).toBe(SENSENOVA_LITE_MODEL);
@@ -1241,6 +1311,7 @@ describe("renderSelectedConfig", () => {
       providers: Record<string, Record<string, unknown>>;
       custom_providers: Record<string, Record<string, unknown>>;
     };
+
     expect(doc.providers[DEEPSEEK_NAME]?.["model"]).toBe(DEEPSEEK_MODEL);
     expect(doc.providers[DEEPSEEK_NAME]?.["api_key_cmd"]).toBe(cmd);
     expect(doc.custom_providers[DEEPSEEK_NAME]).toBeUndefined();
@@ -1267,6 +1338,7 @@ describe("renderSelectedConfig", () => {
       apiKeyCmd: cmd,
     });
     const doc = JSON.parse(out) as { providers: Record<string, Record<string, unknown>> };
+
     expect(doc.providers[DEEPSEEK_NAME]?.["url"]).toBeUndefined();
     expect(doc.providers[DEEPSEEK_NAME]?.["protocol"]).toBe("openai");
   });
@@ -1292,6 +1364,7 @@ describe("renderSelectedConfig", () => {
     const doc = JSON.parse(out) as {
       custom_providers: Record<string, Record<string, unknown>>;
     };
+
     expect(doc.custom_providers[CUSTOM_EMPTY_NAME]?.["url"]).toBe("https://keep.example/v1");
   });
 
@@ -1328,6 +1401,7 @@ describe("renderSelectedConfig", () => {
       apiKeyCmd: cmd,
     });
     const doc = JSON.parse(out) as Record<string, unknown>;
+
     expect(doc["provider"]).toBe("xkiro");
     expect(doc["custom_providers"]).toBeDefined();
   });
@@ -1341,6 +1415,7 @@ describe("renderSelectedConfig", () => {
       model: "qwen/qwen3.8-max",
       apiKeyCmd: cmd,
     });
+
     expect(JSON.parse(out) as Record<string, unknown>).not.toHaveProperty("language");
   });
 });
@@ -1357,11 +1432,13 @@ describe("resolveOcrConfigPath（外部 ocr CLI 配置的位置）", () => {
   const HOME = path.resolve("/home/tester");
   const savedHome = process.env["HOME"];
   const savedUserProfile = process.env["USERPROFILE"];
+
   beforeEach(() => {
     pinPlatform("linux");
     process.env["HOME"] = HOME;
     process.env["USERPROFILE"] = HOME;
   });
+
   afterEach(() => {
     restorePlatform();
     if (savedHome === undefined) {
@@ -1378,6 +1455,7 @@ describe("resolveOcrConfigPath（外部 ocr CLI 配置的位置）", () => {
 
   it("未设置 / 空串 / 全空白 ⇒ 按 os.homedir() 派生默认值", () => {
     const expected = path.join(HOME, OCR_CONFIG_DIR, OCR_CONFIG_FILE);
+
     expect(configPathOf(undefined)).toBe(expected);
     expect(configPathOf("")).toBe(expected);
     expect(configPathOf("   ")).toBe(expected);
@@ -1391,6 +1469,7 @@ describe("resolveOcrConfigPath（外部 ocr CLI 配置的位置）", () => {
 
   it("<X>/.opencodereview/config.json 布局被接受（含 ~ 展开到该布局的形态）", () => {
     const custom = "/data/ocr/.opencodereview/config.json";
+
     expect(configPathOf(custom)).toBe(custom);
     expect(configPathOf("~/.opencodereview/config.json")).toBe(
       path.join(HOME, OCR_CONFIG_DIR, OCR_CONFIG_FILE),
@@ -1432,6 +1511,7 @@ describe("resolveOcrConfigPath（外部 ocr CLI 配置的位置）", () => {
     // 语义，反斜杠属于文件名的一部分，等值断言会在 CI 上误报。HOME 是注入进去的值，所以 startsWith
     // 这一条不是"由构造必然成立"——展开走偏（原样返回或折到真家目录）当场就抓得到。
     const out = expandHomeForSeparator(String.raw`~\notes.txt`, "\\");
+
     expect(out.startsWith(HOME)).toBe(true);
     expect(out.endsWith("notes.txt")).toBe(true);
   });
@@ -1439,9 +1519,11 @@ describe("resolveOcrConfigPath（外部 ocr CLI 配置的位置）", () => {
   it("两种分隔符都吃 `~/x`，且 `/` 一侧绝不吃 `~\\x`（两条前缀的归属各钉一次）", () => {
     for (const sep of ["/", "\\"]) {
       const out = expandHomeForSeparator("~/ocr/conf.json", sep);
+
       expect(out.startsWith(HOME)).toBe(true);
       expect(out.endsWith("conf.json")).toBe(true);
     }
+
     expect(expandHomeForSeparator(String.raw`~\notes.txt`, "/")).toBe(String.raw`~\notes.txt`);
   });
 });
@@ -1454,6 +1536,7 @@ describe("credentialScriptPath / defaultCredScriptPath", () => {
       pluginDir: PLUGIN_DIR_SAMPLE,
       getCredScript: "/opt/other.mjs",
     };
+
     expect(credentialScriptPath(paths)).toBe("/opt/other.mjs");
   });
 
@@ -1464,6 +1547,7 @@ describe("credentialScriptPath / defaultCredScriptPath", () => {
       pluginDir: PLUGIN_DIR_SAMPLE,
       getCredScript: "",
     };
+
     expect(credentialScriptPath(paths)).toBe(defaultCredScriptPath(PLUGIN_DIR_SAMPLE));
     expect(credentialScriptPath(paths)).toContain(path.join("scripts", GET_CRED_FILE));
   });
@@ -1479,6 +1563,7 @@ describe("providersForCard（磁盘只剩外部 ocr config）", () => {
       '{"provider":"sensenova","custom_providers":{"sensenova":{"model":"m","api_key_cmd":"node x S"}}}',
     );
     const payload = await cardOf(makeGateway({ configured: ["SENSENOVA_API_KEY"] }), paths);
+
     expect(payload.current.provider).toBe("sensenova");
     expect(payload.current.keyIsDynamic).toBe(true);
     expect(payload.getCredReady).toBe(true);
@@ -1491,6 +1576,7 @@ describe("providersForCard（磁盘只剩外部 ocr config）", () => {
     const paths = makePaths();
     const gateway = makeGateway({ health: { credentials: false } });
     const payload = await cardOf(gateway, paths);
+
     expect(payload.providers.every((entry) => !entry.hasKey)).toBe(true);
     expect(payload.source.message).toMatch(/ctx\.credentials/u);
     expect(gateway.describedRefs).toStrictEqual([]);
@@ -1499,9 +1585,12 @@ describe("providersForCard（磁盘只剩外部 ocr config）", () => {
   it("config.json 不存在 / 坏 JSON ⇒ current 为空但卡片数据照样组装", async () => {
     const paths = makePaths();
     const missing = await cardOf(makeGateway(), paths);
+
     expect(missing.current.provider).toBe("");
+
     writeFileSync(paths.ocrConfigJson, "{ broken");
     const broken = await cardOf(makeGateway(), paths);
+
     expect(broken.current.provider).toBe("");
     expect(broken.source.status).toBe("ready");
   });
@@ -1510,6 +1599,7 @@ describe("providersForCard（磁盘只剩外部 ocr config）", () => {
     const paths = makePaths();
     rmSync(paths.getCredScript);
     const degraded = await cardOf(makeGateway(), paths);
+
     expect(degraded.getCredReady).toBe(false);
   });
 });
@@ -1520,6 +1610,7 @@ describe("applyProviderSelection", () => {
   beforeEach(() => {
     pinPlatform("linux");
   });
+
   afterEach(() => {
     restorePlatform();
     removeTmpSandbox();
@@ -1537,12 +1628,15 @@ describe("applyProviderSelection", () => {
     const wrote = await Promise.all(
       shapes.map(async (selection) => {
         const paths = makePaths();
+
         await expect(applyProviderSelection(makeGateway(), paths, selection, zh)).rejects.toThrow(
           zh.providerModelRequired,
         );
+
         return existsSync(paths.ocrConfigJson);
       }),
     );
+
     expect(wrote, "形状不合时不得留下半份配置").not.toContain(true);
   });
 
@@ -1557,15 +1651,18 @@ describe("applyProviderSelection", () => {
       "  sensenova  ",
       ` ${SENSENOVA_LITE_MODEL}\t`,
     );
+
     expect(applied).toStrictEqual({
       provider: "sensenova",
       model: SENSENOVA_LITE_MODEL,
       url: SENSENOVA_BASE_URL,
       protocol: "openai",
     });
+
     const doc = JSON.parse(readFileSync(paths.ocrConfigJson, "utf8")) as {
       custom_providers: Record<string, Record<string, unknown>>;
     };
+
     expect(doc.custom_providers["sensenova"]?.["model"]).toBe(SENSENOVA_LITE_MODEL);
   });
 
@@ -1584,6 +1681,7 @@ describe("applyProviderSelection", () => {
     );
     await selectOf(makeGateway(), paths, "sensenova", SENSENOVA_LITE_MODEL, "   ");
     const doc = JSON.parse(readFileSync(paths.ocrConfigJson, "utf8")) as Record<string, unknown>;
+
     expect(doc["language"]).toBe("English");
 
     // 盘上没有 language 时同样不许写进一个空串键。
@@ -1593,6 +1691,7 @@ describe("applyProviderSelection", () => {
       string,
       unknown
     >;
+
     expect(Object.hasOwn(freshDoc, "language")).toBe(false);
   });
 
@@ -1600,17 +1699,20 @@ describe("applyProviderSelection", () => {
     const gateway = makeGateway();
     const paths = makePaths();
     const applied = await selectOf(gateway, paths, "sensenova", SENSENOVA_LITE_MODEL, "English");
+
     expect(applied).toStrictEqual({
       provider: "sensenova",
       model: SENSENOVA_LITE_MODEL,
       url: SENSENOVA_BASE_URL,
       protocol: "openai",
     });
+
     // Windows 的 stat.mode 不含 POSIX 权限位（chmod 只翻只读位），0600 这一档只在 POSIX 可判。
     if (!runsOnWindows) {
       assert.equal(statSync(paths.ocrConfigJson).mode % 0o1000, 0o600);
     }
     const doc = JSON.parse(readFileSync(paths.ocrConfigJson, "utf8")) as Record<string, unknown>;
+
     expect(doc["language"]).toBe("English");
     expect(gateway.resolvedRefs).toStrictEqual(["SENSENOVA_API_KEY"]);
     expect(gateway.describedRefs).toStrictEqual([]);
@@ -1618,6 +1720,7 @@ describe("applyProviderSelection", () => {
 
   it("数据源不可用 ⇒ 直接抛出原因（不落半截配置）", async () => {
     const paths = makePaths();
+
     await expect(
       selectOf(makeGateway({ health: { credentials: false } }), paths, "amd", "x"),
     ).rejects.toThrow(/ctx\.credentials/u);
@@ -1642,11 +1745,13 @@ describe("applyProviderSelection", () => {
         providers: { nokey: { baseURL: "https://n", models: [] } },
       }),
     });
+
     await expect(selectOf(gateway, makePaths(), "nokey", "m")).rejects.toThrow(/未声明 apiKeyEnv/u);
   });
 
   it("凭据 resolve 未命中 ⇒ 拒绝并点名 ref（错误文本里没有 key 值）", async () => {
     const gateway = makeGateway({ sources: {} });
+
     await expect(selectOf(gateway, makePaths(), "amd", AMD_MODEL)).rejects.toThrow(
       /API key 未配置：dsh 凭据服务未解析到 AMD_API_KEY/u,
     );
@@ -1657,13 +1762,16 @@ describe("applyProviderSelection", () => {
     // env 层 + ref 名命中宿主净化模式（*API_KEY 全中招）⇒ OCR 子进程拿不到。
     const paths = makePaths();
     const envGateway = makeGateway({ sources: { AMD_API_KEY: "env" } });
+
     await expect(selectOf(envGateway, paths, "amd", AMD_MODEL)).rejects.toThrow(
       /存在于凭据层「env」，OCR 运行时取不到/u,
     );
     // 拒绝发生在写盘之前：config.json 根本没有被创建。
     expect(existsSync(paths.ocrConfigJson)).toBe(false);
+
     // project-env 层：get-cred 刻意不读被审查仓库，一律不可达。
     const projectGateway = makeGateway({ sources: { AMD_API_KEY: "project-env" } });
+
     await expect(selectOf(projectGateway, paths, "amd", AMD_MODEL)).rejects.toThrow(
       /存在于凭据层「project-env」/u,
     );
@@ -1676,14 +1784,18 @@ describe("applyProviderSelection", () => {
       "sensenova",
       SENSENOVA_MODEL,
     );
+
     expect(userEnv.provider).toBe("sensenova");
+
     const file = await selectOf(
       makeGateway({ sources: { AMD_API_KEY: "file" } }),
       makePaths(),
       "amd",
       AMD_MODEL,
     );
+
     expect(file.provider).toBe("amd");
+
     // env 层但 ref 名不被 KEY/TOKEN/SECRET/PASSWORD/DSH_ 命中 ⇒ OCR 继承得到，放行。
     const envGateway = makeGateway({
       descriptors: descriptorsWithValue({
@@ -1699,12 +1811,14 @@ describe("applyProviderSelection", () => {
       sources: { MY_UNSCRUBBED_REF: "env" },
     });
     const applied = await selectOf(envGateway, makePaths(), "custom", "m");
+
     expect(applied.provider).toBe("custom");
   });
 
   it("get-cred 脚本缺失时报错（防御纵深）", async () => {
     const paths = makePaths();
     rmSync(paths.getCredScript);
+
     await expect(selectOf(makeGateway(), paths, "sensenova", SENSENOVA_MODEL)).rejects.toThrow(
       /get-cred 脚本缺失/u,
     );
@@ -1718,10 +1832,13 @@ describe("applyProviderSelection", () => {
       "sensenova",
       SENSENOVA_MODEL,
     );
+
     expect(applied.provider).toBe("sensenova");
+
     const doc = JSON.parse(readFileSync(paths.ocrConfigJson, "utf8")) as {
       custom_providers: Record<string, Record<string, unknown>>;
     };
+
     expect(
       String(doc.custom_providers["sensenova"]?.["api_key_cmd"]).replaceAll("\\", "/"),
     ).toContain("scripts/get-cred.mjs");
@@ -1729,8 +1846,11 @@ describe("applyProviderSelection", () => {
 
   it("不存在的 OCR config 首次 apply 会创建", async () => {
     const paths = makePaths();
+
     expect(existsSync(paths.ocrConfigJson)).toBe(false);
+
     await selectOf(makeGateway(), paths, "sensenova", SENSENOVA_MODEL);
+
     expect(existsSync(paths.ocrConfigJson)).toBe(true);
   });
 });
@@ -1740,11 +1860,14 @@ describe("loadOcrConfig", () => {
     const withCmd = loadOcrConfig(
       '{"provider":"s","custom_providers":{"s":{"model":"m","api_key_cmd":"node x S"}}}',
     );
+
     expect(withCmd.current.keyIsDynamic).toBe(true);
     expect(withCmd.current.provider).toBe("s");
+
     const withPlain = loadOcrConfig(
       '{"provider":"s","custom_providers":{"s":{"model":"m","api_key":"sk"}}}',
     );
+
     expect(withPlain.current.keyIsDynamic).toBe(false);
     expect(withPlain.current.model).toBe("m");
     expect(withPlain.current.url).toBe("");
@@ -1754,18 +1877,23 @@ describe("loadOcrConfig", () => {
     const preset = loadOcrConfig(
       `{"provider":"${DEEPSEEK_NAME}","providers":{"${DEEPSEEK_NAME}":{"model":"${DEEPSEEK_MODEL}","url":"${DEEPSEEK_URL}","api_key_cmd":"node x D"}}}`,
     );
+
     expect(preset.current.model).toBe(DEEPSEEK_MODEL);
     expect(preset.current.url).toBe(DEEPSEEK_URL);
     expect(preset.current.keyIsDynamic).toBe(true);
+
     // 文档：静态 api_key 永远优先，api_key_cmd 被忽略并告警；卡片必须显示真正生效的那条。
     const both = loadOcrConfig(
       `{"provider":"${DEEPSEEK_NAME}","providers":{"${DEEPSEEK_NAME}":{"api_key":"sk","api_key_cmd":"node x D"}}}`,
     );
+
     expect(both.current.keyIsDynamic).toBe(false);
+
     // 旧版本把内置名误写进 custom_providers：读侧仍要能显示，避免用户看不到自己的配置。
     const legacy = loadOcrConfig(
       `{"provider":"${DEEPSEEK_NAME}","custom_providers":{"${DEEPSEEK_NAME}":{"model":"legacy"}}}`,
     );
+
     expect(legacy.current.model).toBe("legacy");
   });
 
@@ -1813,6 +1941,7 @@ describe("renderSelectedConfig 的写侧检查（坏 JSON 绝不覆盖用户配�
       mcp_servers: Record<string, unknown>;
       custom_providers: Record<string, Record<string, unknown>>;
     };
+
     expect(doc.custom_providers["sensenova"]).toStrictEqual({
       url: SENSENOVA_BASE_URL,
       protocol: "openai",
@@ -1840,6 +1969,7 @@ describe("renderSelectedConfig 的写侧检查（坏 JSON 绝不覆盖用户配�
     const entry = (
       JSON.parse(rendered) as { custom_providers: Record<string, Record<string, unknown>> }
     ).custom_providers["sensenova"];
+
     expect(entry?.["api_key"]).toBeUndefined();
     expect(entry?.["extra_headers"]).toStrictEqual({ "x-a": "1" });
     expect(entry?.["timeout_seconds"]).toBe(99);
@@ -1852,6 +1982,7 @@ describe("migratePlaintextKeys", () => {
   beforeEach(() => {
     pinPlatform("linux");
   });
+
   afterEach(() => {
     restorePlatform();
     removeTmpSandbox();
@@ -1870,11 +2001,14 @@ describe("migratePlaintextKeys", () => {
       }),
     );
     const { migrated, skippedUnknown } = await migrateOf(makeGateway(), paths);
+
     expect(migrated).toStrictEqual(["sensenova"]);
     expect(skippedUnknown).toStrictEqual(["unknown"]);
+
     const doc = JSON.parse(readFileSync(paths.ocrConfigJson, "utf8")) as {
       custom_providers: Record<string, Record<string, unknown>>;
     };
+
     expect(doc.custom_providers["sensenova"]!["api_key_cmd"]).toContain("SENSENOVA_API_KEY");
     expect(doc.custom_providers["sensenova"]!["api_key"]).toBeUndefined();
     expect(doc.custom_providers["unknown"]!["api_key"]).toBe("sk-other");
@@ -1906,11 +2040,14 @@ describe("migratePlaintextKeys", () => {
       sources: { DEEPSEEK_API_KEY: "file" },
     });
     const { migrated, skippedUnknown } = await migrateOf(gateway, paths);
+
     expect(migrated).toStrictEqual([DEEPSEEK_NAME]);
     expect(skippedUnknown).toStrictEqual([]);
+
     const doc = JSON.parse(readFileSync(paths.ocrConfigJson, "utf8")) as {
       providers: Record<string, Record<string, unknown>>;
     };
+
     expect(doc.providers[DEEPSEEK_NAME]!["api_key_cmd"]).toContain(DEEPSEEK_KEY);
     expect(doc.providers[DEEPSEEK_NAME]!["api_key"]).toBeUndefined();
   });
@@ -1938,11 +2075,14 @@ describe("migratePlaintextKeys", () => {
       }),
     );
     const { migrated, skippedUnknown } = await migrateOf(makeGateway(), paths);
+
     expect(migrated).toStrictEqual([]);
     expect(skippedUnknown).toStrictEqual(["sensenova"]);
+
     const doc = JSON.parse(readFileSync(paths.ocrConfigJson, "utf8")) as {
       custom_providers: Record<string, Record<string, unknown>>;
     };
+
     expect(doc.custom_providers["sensenova"]!["api_key_cmd"]).toBe(userCmd);
   });
 
@@ -1966,12 +2106,15 @@ describe("migratePlaintextKeys", () => {
       }),
     );
     const { migrated, skippedUnknown } = await migrateOf(makeGateway(), paths);
+
     expect(migrated).toStrictEqual(["sensenova"]);
     expect(skippedUnknown).toStrictEqual([]);
+
     const doc = JSON.parse(readFileSync(paths.ocrConfigJson, "utf8")) as {
       custom_providers: Record<string, Record<string, unknown>>;
     };
     const cmd = doc.custom_providers["sensenova"]!["api_key_cmd"];
+
     expect(cmd).toBeTypeOf("string");
     expect(String(cmd)).toContain("SENSENOVA_API_KEY");
     expect(doc.custom_providers["sensenova"]!["api_key"]).toBeUndefined();
@@ -2005,11 +2148,14 @@ describe("migratePlaintextKeys", () => {
       sources: { "bad-name": "file" },
     });
     const { migrated, skippedUnknown } = await migrateOf(gateway, paths);
+
     expect(migrated).toStrictEqual([]);
     expect(skippedUnknown).toStrictEqual(["weird"]);
+
     const doc = JSON.parse(readFileSync(paths.ocrConfigJson, "utf8")) as {
       custom_providers: Record<string, Record<string, unknown>>;
     };
+
     expect(doc.custom_providers["weird"]!["api_key"]).toBe("sk-keepme");
     expect(doc.custom_providers["weird"]!["api_key_cmd"]).toBeUndefined();
   });
@@ -2018,12 +2164,14 @@ describe("migratePlaintextKeys", () => {
     const paths = makePaths();
     writeFileSync(paths.ocrConfigJson, PLAINTEXT_KEY_DOC);
     const result = await migrateOf(makeGateway({ health: { credentials: false } }), paths);
+
     expect(result.migrated).toStrictEqual(["sensenova"]);
   });
 
   it("settings 侧不可用 ⇒ 拒绝（不知道该写哪条命令时不许假装迁移过了）", async () => {
     const paths = makePaths();
     writeFileSync(paths.ocrConfigJson, PLAINTEXT_KEY_DOC);
+
     // migratePlaintextKeys 是 async：同一 fail-loud 契约从同步 throw
     // 变成 rejected，消息与正则一字不改（断言一条没删，只是换了 vitest 的拒绝形态）。
     await expect(migrateOf(makeGateway({ health: { settings: false } }), paths)).rejects.toThrow(
@@ -2032,7 +2180,9 @@ describe("migratePlaintextKeys", () => {
     await expect(
       migrateOf(makeGateway({ descriptors: [{ ns: "ui-theme", value: {} }] }), paths),
     ).rejects.toThrow(/llm-pi-ai/u);
+
     const describeFaultGateway = makeGateway({ describeThrows: new NonErrorFault("nope") });
+
     await expect(migrateOf(describeFaultGateway, paths)).rejects.toThrow(/nope/u);
     // 抛错路径绝不写盘。
     expect(readFileSync(paths.ocrConfigJson, "utf8")).toContain("api_key");
@@ -2041,11 +2191,14 @@ describe("migratePlaintextKeys", () => {
   it("无 config / 无 custom_providers ⇒ 空回执且不写盘", async () => {
     const paths = makePaths();
     const gateway = makeGateway();
+
     await expect(migrateOf(gateway, paths)).resolves.toStrictEqual({
       migrated: [],
       skippedUnknown: [],
     });
+
     writeFileSync(paths.ocrConfigJson, '{"provider":"x"}');
+
     await expect(migrateOf(gateway, paths)).resolves.toStrictEqual({
       migrated: [],
       skippedUnknown: [],
@@ -2058,6 +2211,7 @@ describe("migratePlaintextKeys", () => {
     const paths = makePaths();
     writeFileSync(paths.ocrConfigJson, PLAINTEXT_KEY_DOC);
     rmSync(paths.getCredScript);
+
     await expect(migrateOf(makeGateway(), paths)).rejects.toThrow(/get-cred 脚本缺失/u);
     expect(readFileSync(paths.ocrConfigJson, "utf8")).toContain(PLAINTEXT_KEY);
   });
@@ -2068,6 +2222,7 @@ describe("migratePlaintextKeys", () => {
     const paths = makePaths();
     writeFileSync(paths.ocrConfigJson, PLAINTEXT_KEY_DOC);
     const result = await migrateOf(makeGateway({ sources: {} }), paths);
+
     expect(result.migrated).toStrictEqual([]);
     expect(result.skippedUnknown).toStrictEqual(["sensenova"]);
     expect(readFileSync(paths.ocrConfigJson, "utf8")).toContain(PLAINTEXT_KEY);
@@ -2088,6 +2243,7 @@ describe("migratePlaintextKeys", () => {
       },
     });
     writeFileSync(paths.ocrConfigJson, before);
+
     await expect(migrateOf(gateway, paths)).resolves.toStrictEqual({
       migrated: [],
       skippedUnknown: ["broken"],
@@ -2111,11 +2267,14 @@ describe("migratePlaintextKeys", () => {
       '{"custom_providers":{"sensenova":{"api_key":"sk-aaaaaaaaaaaaaaaaaaaaaaaaaa"},"nokey":{"api_key":"sk-bbbbbbbbbbbbbbbbbbbbbbbbbb"}}}',
     );
     const result = await migrateOf(gateway, { ...paths, getCredScript: "" });
+
     expect(result.migrated).toStrictEqual(["sensenova"]);
     expect(result.skippedUnknown).toStrictEqual(["nokey"]);
+
     const doc = JSON.parse(readFileSync(paths.ocrConfigJson, "utf8")) as {
       custom_providers: Record<string, Record<string, unknown>>;
     };
+
     expect(
       String(doc.custom_providers["sensenova"]?.["api_key_cmd"]).replaceAll("\\", "/"),
     ).toContain("scripts/get-cred.mjs");
@@ -2129,8 +2288,10 @@ describe("migratePlaintextKeys", () => {
     });
     writeFileSync(paths.ocrConfigJson, before);
     const result = await migrateOf(makeGateway(), paths);
+
     expect(result.migrated).toStrictEqual(["sensenova"]);
     expect(readFileSync(`${paths.ocrConfigJson}.bak`, "utf8")).toBe(before);
+
     if (!runsOnWindows) {
       assert.equal(statSync(paths.ocrConfigJson).mode % 0o1000, 0o600);
       assert.equal(statSync(`${paths.ocrConfigJson}.bak`).mode % 0o1000, 0o600);
@@ -2146,8 +2307,11 @@ describe("migratePlaintextKeys", () => {
         custom_providers: { sensenova: { api_key: PLAINTEXT_KEY } },
       });
       writeFileSync(paths.ocrConfigJson, before, { mode: 0o644 });
+
       expect(statSync(paths.ocrConfigJson).mode % 0o1000).toBe(0o644);
+
       const widened = await migrateOf(makeGateway(), paths);
+
       expect(widened.migrated).toStrictEqual(["sensenova"]);
       expect(statSync(paths.ocrConfigJson).mode % 0o1000).toBe(0o600);
       expect(statSync(`${paths.ocrConfigJson}.bak`).mode % 0o1000).toBe(0o600);
@@ -2178,12 +2342,15 @@ describe("migratePlaintextKeys", () => {
       selectOf(gateway, paths, "sensenova", SENSENOVA_LITE_MODEL),
       migrateOf(gateway, paths),
     ]);
+
     expect(applied.provider).toBe("sensenova");
     expect(migrated.migrated).toContain("amd");
+
     const doc = JSON.parse(readFileSync(paths.ocrConfigJson, "utf8")) as {
       provider: string;
       custom_providers: Record<string, Record<string, unknown>>;
     };
+
     expect(doc.provider).toBe("sensenova");
     expect(doc.custom_providers["amd"]?.["api_key"]).toBeUndefined();
     expect(String(doc.custom_providers["amd"]?.["api_key_cmd"])).toContain(GET_CRED_FILE);
@@ -2194,6 +2361,7 @@ describe("migratePlaintextKeys", () => {
   it("坏 config.json 在 settings 可用时才报「已中止写入以保护既有配置」", async () => {
     const paths = makePaths();
     writeFileSync(paths.ocrConfigJson, "{ broken");
+
     await expect(migrateOf(makeGateway(), paths)).rejects.toThrow(/已中止写入以保护既有配置/u);
     expect(readFileSync(paths.ocrConfigJson, "utf8")).toBe("{ broken");
   });
@@ -2209,16 +2377,23 @@ describe("配置通道文案双语（en 注入）", () => {
     expect(readProviders(makeGateway({ health: { settings: false } }), en).source.message).toBe(
       en.sourceSettingsUnavailable,
     );
+
     const faulted = makeGateway({ describeThrows: new Error("boom") });
+
     expect(readProviders(faulted, en).source.message).toBe(
       "calling the dsh settings service failed: boom",
     );
+
     const themeOnly = makeGateway({ descriptors: [{ ns: "ui-theme", value: {} }] });
+
     expect(readProviders(themeOnly, en).source.message).toBe(
       "the dsh configuration has no llm-pi-ai namespace: the pi-ai adapter is not installed, or no provider is configured yet",
     );
+
     const credless = readProviders(makeGateway({ health: { credentials: false } }), en);
+
     expect(credless.source.message).toBe(en.sourceCredentialsUnavailable);
+
     for (const text of [
       en.sourceSettingsUnavailable,
       en.sourceSettingsFailed,
@@ -2237,6 +2412,7 @@ describe("配置通道文案双语（en 注入）", () => {
     expect(() => buildApiKeyCmd("/x", "foo;echo", undefined, en)).toThrow(
       /invalid env key: foo;echo/u,
     );
+
     const base = {
       configLabel: CONFIG_LABEL,
       providers: providersFromSettingsValue(PI_AI_SETTINGS_VALUE),
@@ -2244,13 +2420,16 @@ describe("配置通道文案双语（en 注入）", () => {
       model: SENSENOVA_MODEL,
       apiKeyCmd: API_KEY_CMD,
     };
+
     expect(() => renderSelectedConfig({ ...base, existingText: "{ broken" }, en)).toThrow(
       /is not valid JSON; the write was aborted/u,
     );
     expect(() => renderSelectedConfig({ ...base, existingText: "[1,2]" }, en)).toThrow(
       /top level of \/tmp\/ocr\/config\.json is not a JSON object/u,
     );
+
     const paths = makePaths();
+
     await expect(
       applyProviderSelection(makeGateway(), paths, { provider: "nope", model: "m" }, en),
     ).rejects.toThrow(/provider is not in the llm-pi-ai\.providers list configured by dsh: nope/u);
@@ -2263,6 +2442,7 @@ describe("配置通道文案双语（en 注入）", () => {
         providers: { nokey: { baseURL: "https://n", models: [] } },
       }),
     });
+
     await expect(
       applyProviderSelection(nokeyGateway, paths, { provider: "nokey", model: "m" }, en),
     ).rejects.toThrow(/provider nokey declares no apiKeyEnv/u);
@@ -2283,6 +2463,7 @@ describe("配置通道文案双语（en 注入）", () => {
     const gateway = makeGateway({ health: { settings: false } });
     const zhPayload = await providersForCard(gateway, paths, MESSAGES.zh);
     const enPayload = await providersForCard(gateway, paths, MESSAGES.en);
+
     expect(zhPayload.source.message).not.toBe(enPayload.source.message);
     expect(enPayload.source.status).toBe(zhPayload.source.status);
   });
@@ -2323,6 +2504,7 @@ describe("parseApiKeyCmd", () => {
         undefined,
         zh,
       );
+
       expect(parseApiKeyCmd(cmd)).toStrictEqual({
         script: "/Users/me/my dir/o'brien/get-cred.mjs",
         envKey: "XKIRO_API_KEY",
@@ -2420,6 +2602,7 @@ describe("协议映射表不被原型链污染", () => {
         anthropic: providerRaw(ANTHROPIC_MESSAGES),
       },
     };
+
     expect(providersFromSettingsValue(value).map((provider) => provider.protocol)).toStrictEqual([
       "constructor",
       "__proto__",
@@ -2437,6 +2620,7 @@ describe("协议映射表不被原型链污染", () => {
         obj: providerRaw({ nested: true }),
       },
     };
+
     expect(providersFromSettingsValue(value).map((provider) => provider.protocol)).toStrictEqual([
       "123",
       "[unreadable]",
@@ -2455,6 +2639,7 @@ describe("协议映射表不被原型链污染", () => {
       },
     };
     const [provider] = providersFromSettingsValue(value);
+
     expect(provider?.baseURL).toBe("https://x.invalid/v1");
     expect(provider?.protocol).toBe("anthropic");
     // 全空白 id 的 model 视为无效被丢弃；有效 id 被裁掉空白；全空白 name 回落到 id
@@ -2499,6 +2684,7 @@ describe("repointDanglingKeyScripts", () => {
       const live = { script: paths.getCredScript, dshHome: current.dshHome };
       const doc = docOf(STALE_SCRIPT);
       const result = repointDanglingKeyScripts(doc, live, zh);
+
       expect(result.repointed).toStrictEqual(["opencodego"]);
       // /old/.dsh 同样已不存在 ⇒ 连同脚本路径一起换成宿主此刻解析出的 current.dshHome。
       expect(entryOf(doc, "opencodego")["api_key_cmd"]).toBe(
@@ -2521,8 +2707,11 @@ describe("repointDanglingKeyScripts", () => {
         providers: { [DEEPSEEK_NAME]: { api_key_cmd: stale, temperature: 0.1 } },
       };
       const result = repointDanglingKeyScripts(doc, live, zh);
+
       expect(result.repointed).toStrictEqual([DEEPSEEK_NAME]);
+
       const entry = (doc["providers"] as Record<string, Record<string, unknown>>)[DEEPSEEK_NAME]!;
+
       expect(entry["api_key_cmd"]).toBe(
         buildApiKeyCmd(live.script, DEEPSEEK_KEY, current.dshHome, zh),
       );
@@ -2538,13 +2727,16 @@ describe("repointDanglingKeyScripts", () => {
       const live = { script: paths.getCredScript, dshHome: current.dshHome };
       // 情形一：指向的就是当前这份。
       const same = docOf(paths.getCredScript);
+
       expect(repointDanglingKeyScripts(same, live, zh).repointed).toStrictEqual([]);
       expect(entryOf(same, "opencodego")["api_key_cmd"]).toContain(paths.getCredScript);
+
       // 情形二：指向另一份**同样存在**的脚本（自制脚本 / 共享副本）。这条走的是
       // 「旧脚本还在」而不是「就是当前这一份」，这是两个不同的判断。
       const elsewhere = path.join(paths.pluginDir, "scripts", "other-get-cred.mjs");
       writeFileSync(elsewhere, "#!/usr/bin/env node\n");
       const other = docOf(elsewhere);
+
       expect(repointDanglingKeyScripts(other, live, zh).repointed).toStrictEqual([]);
       expect(entryOf(other, "opencodego")["api_key_cmd"]).toContain(elsewhere);
     } finally {
@@ -2559,6 +2751,7 @@ describe("repointDanglingKeyScripts", () => {
       { script: "/no/such/get-cred.mjs", dshHome: undefined },
       zh,
     );
+
     expect(result.repointed).toStrictEqual([]);
     expect(entryOf(doc, "opencodego")["api_key_cmd"]).toContain("/profiles/desktop");
   });
@@ -2572,6 +2765,7 @@ describe("repointDanglingKeyScripts", () => {
           mine: { api_key_cmd: "/usr/local/bin/my-own-fetcher OPENCODEGO_API_KEY" },
         },
       };
+
       expect(repointDanglingKeyScripts(doc, live, zh).repointed).toStrictEqual([]);
     } finally {
       removeTmpSandbox();
@@ -2582,6 +2776,7 @@ describe("repointDanglingKeyScripts", () => {
     const paths = makePaths();
     try {
       const live = { script: paths.getCredScript, dshHome: current.dshHome };
+
       expect(repointDanglingKeyScripts({}, live, zh).repointed).toStrictEqual([]);
       expect(
         repointDanglingKeyScripts({ custom_providers: "x" }, live, zh).repointed,
@@ -2611,6 +2806,7 @@ describe("repointDanglingKeyScripts", () => {
           zh,
         ),
       };
+
       expect(
         repointDanglingKeyScripts(
           doc,
@@ -2653,6 +2849,7 @@ describe("读不动的 config.json 不得被当成空文档覆盖", () => {
       }),
     );
     makeConfigUnreadable(paths);
+
     await expect(migrateOf(makeGateway(), paths)).rejects.toThrow(CONFIG_UNREADABLE);
     expect(existsSync(`${paths.ocrConfigJson}.bak`)).toBe(false);
     // 目录还在原地：说明失败发生在写之前，而不是「先删后写」。
@@ -2662,6 +2859,7 @@ describe("读不动的 config.json 不得被当成空文档覆盖", () => {
   it("应用选择：读不动 ⇒ 抛错，不写半份配置", async () => {
     const paths = makePaths();
     makeConfigUnreadable(paths);
+
     await expect(selectOf(makeGateway(), paths, "sensenova", SENSENOVA_LITE_MODEL)).rejects.toThrow(
       CONFIG_UNREADABLE,
     );
@@ -2671,6 +2869,7 @@ describe("读不动的 config.json 不得被当成空文档覆盖", () => {
   it("指针自愈：读不动 ⇒ checked:false（「没做」不许报成「做过了」）且不写盘", async () => {
     const paths = makePaths();
     makeConfigUnreadable(paths);
+
     await expect(ensureKeyScriptPointer(paths, zh)).resolves.toStrictEqual({
       repointed: [],
       checked: false,
@@ -2680,6 +2879,7 @@ describe("读不动的 config.json 不得被当成空文档覆盖", () => {
 
   it("文件不存在仍然照旧：迁移与自愈都不因这次收紧而变成抛错", async () => {
     const paths = makePaths();
+
     await expect(migrateOf(makeGateway(), paths)).resolves.toStrictEqual({
       migrated: [],
       skippedUnknown: [],
@@ -2714,16 +2914,20 @@ describe("ensureKeyScriptPointer", () => {
         2,
       )}\n`,
     );
+
     await expect(ensureKeyScriptPointer(paths, zh)).resolves.toStrictEqual({
       repointed: ["opencodego"],
       checked: true,
     });
+
     const written = JSON.parse(readFileSync(paths.ocrConfigJson, "utf8")) as {
       custom_providers: Record<string, { api_key_cmd: string }>;
     };
+
     expect(written.custom_providers["opencodego"]?.api_key_cmd).toBe(
       buildApiKeyCmd(paths.getCredScript, "OPENCODEGO_API_KEY", undefined, zh),
     );
+
     // mode 的低九位用取模取（不进位），避开 no-bitwise：0o600 是 0o1000 内的数。
     // Windows 不实现 POSIX 权限位，这一档只在 POSIX 判。
     if (!runsOnWindows) {
@@ -2746,6 +2950,7 @@ describe("ensureKeyScriptPointer", () => {
       2,
     )}\n`;
     writeFileSync(paths.ocrConfigJson, original);
+
     await expect(ensureKeyScriptPointer(paths, zh)).resolves.toStrictEqual({
       repointed: [],
       checked: true,
@@ -2756,6 +2961,7 @@ describe("ensureKeyScriptPointer", () => {
 
   it("没有配置文件 ⇒ 什么都不建（不凭空造出用户目录）", async () => {
     const paths = makePaths();
+
     await expect(ensureKeyScriptPointer(paths, zh)).resolves.toStrictEqual({
       repointed: [],
       checked: true,
@@ -2766,15 +2972,18 @@ describe("ensureKeyScriptPointer", () => {
   it("坏 JSON / 脚本缺失 ⇒ 静默放过，绝不把工具一起拖死", async () => {
     const broken = makePaths();
     writeFileSync(broken.ocrConfigJson, "{ broken");
+
     await expect(ensureKeyScriptPointer(broken, zh)).resolves.toStrictEqual({
       repointed: [],
       checked: false,
     });
+
     removeTmpSandbox();
 
     const noScript = makePaths();
     rmSync(noScript.getCredScript, { force: true });
     writeFileSync(noScript.ocrConfigJson, "{}");
+
     await expect(ensureKeyScriptPointer(noScript, zh)).resolves.toStrictEqual({
       repointed: [],
       checked: false,
@@ -2812,11 +3021,14 @@ describe("净化模式与宿主 dsh-subprocess 等价（上游改了规则这里
 
   it("逐格与官方两式一致，且语料两侧都覆盖到", () => {
     const expected = CORPUS.map((ref) => officialReachable(ref));
+
     expect(expected).toContain(true);
     expect(expected).toContain(false);
+
     for (const ref of CORPUS) {
       expect(keyReachableAtOcrRuntime("env", ref)).toBe(officialReachable(ref));
     }
+
     // 非 env 层不看名字：file / user-env 恒可达、其余层恒不可达，与净化模式无关。
     expect(keyReachableAtOcrRuntime("file", "SENSENOVA_API_KEY")).toBe(true);
     expect(keyReachableAtOcrRuntime(undefined, "PATH")).toBe(false);
@@ -2846,6 +3058,7 @@ describe("writeConfigAtomic：备份权限与符号链接位置", () => {
       writeFileSync(target, "old", { mode: 0o644 });
       await writeConfigAtomic(target, "new", MESSAGES.zh);
       const backup = `${target}.bak`;
+
       expect(readFileSync(backup, "utf8")).toBe("old");
       // 看的是创建那一刻的权限位：copyFileSync 加 chmod 会先落下一份 0644 的备份。
       // 权限位是 mode 的低 9 位；取模等价于按 0o777 掩码。
@@ -2870,6 +3083,7 @@ describe("writeConfigAtomic：备份权限与符号链接位置", () => {
       await writeConfigAtomic(link, "new", MESSAGES.zh);
       // 官方 writeFileAtomic 以 rename 提交；不解链接就会把链接换成普通文件。
       const linkStats = await lstat(link);
+
       expect(linkStats.isSymbolicLink()).toBe(true);
       expect(readFileSync(real, "utf8")).toBe("new");
     } finally {
@@ -2890,12 +3104,15 @@ describe("writeConfigAtomic：备份权限与符号链接位置", () => {
       await symlink(real, link);
       await writeConfigAtomic(link, "new", MESSAGES.zh);
       const linkStats = await lstat(link);
+
       expect(linkStats.isSymbolicLink()).toBe(true);
       expect(readFileSync(real, "utf8")).toBe("new");
       expect(existsSync(`${link}.bak`)).toBe(false);
+
       // 文件从未存在：没有可备份的旧内容，直接创建。
       const fresh = path.join(box.dir, "fresh.json");
       await writeConfigAtomic(fresh, "first", MESSAGES.zh);
+
       expect(readFileSync(fresh, "utf8")).toBe("first");
       expect(existsSync(`${fresh}.bak`)).toBe(false);
     } finally {
@@ -2928,6 +3145,7 @@ describe("updateConfigLocked：写后回读冲突的收敛", () => {
         },
         MESSAGES.zh,
       );
+
       expect(attempts).toBe(3);
       expect(outcome).toBe("saved");
     } finally {
@@ -2953,6 +3171,7 @@ describe("updateConfigLocked：写后回读冲突的收敛", () => {
       } catch (error_) {
         error = error_;
       }
+
       expect(attempts).toBe(3);
       expect(error).toBeInstanceOf(ConfigWriteConflictError);
       expect(String(error)).toContain(format(MESSAGES.zh.configWriteConflict, { path: target }));
@@ -2966,6 +3185,7 @@ describe("updateConfigLocked：写后回读冲突的收敛", () => {
     try {
       const target = path.join(box.dir, OCR_CONFIG_FILE);
       let attempts = 0;
+
       await expect(
         updateConfigLocked(
           target,
@@ -2986,6 +3206,7 @@ describe("updateConfigLocked：写后回读冲突的收敛", () => {
     const box = atomicSandbox();
     try {
       const target = path.join(box.dir, OCR_CONFIG_FILE);
+
       // 真回读返回的是我们刚写的那份；注入一个返回别人版本的 reader 才能稳定复现
       // 「另一进程在写与回读之间整份换掉内容」——生产里它要靠两进程真并发才撞得上。
       await expect(

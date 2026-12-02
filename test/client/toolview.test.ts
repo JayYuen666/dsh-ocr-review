@@ -111,6 +111,7 @@ describe("ocr Web Client 工具行", () => {
   it("已完成会话行走 shared ToolRow，并从 sessionOutput 里解出键值", () => {
     const element = renderRow(props);
     const html = textOf(element);
+
     expect(classNamesOf(element)).toContain("dsu-toolrow");
     expect(html).toContain("ocr_session");
     expect(html).toContain("完成");
@@ -144,6 +145,7 @@ describe("ocr Web Client 工具行", () => {
       },
     } as Parameters<typeof OcrToolRow>[0]);
     const html = textOf(structured);
+
     expect(html).toContain("list");
     expect(html).toContain("1");
     expect(html).not.toContain("sessionOutput");
@@ -169,6 +171,7 @@ describe("ocr Web Client 工具行", () => {
         ],
       },
     } as Parameters<typeof OcrToolRow>[0]);
+
     expect(textOf(truncated)).toContain("97");
   });
 
@@ -187,6 +190,7 @@ describe("ocr Web Client 工具行", () => {
       },
     } as unknown as Parameters<typeof OcrToolRow>[0];
     const runningElement = renderRow(running);
+
     expect(textOf(runningElement)).toContain("运行中");
     expect(textOf(runningElement)).toContain("2");
 
@@ -194,8 +198,11 @@ describe("ocr Web Client 工具行", () => {
       typeof OcrToolRow
     >[0];
     const failedElement = renderRow(failed);
+
     expect(textOf(failedElement)).toContain("失败");
+
     const tones = classNamesOf(failedElement);
+
     expect(tones.some((className) => className.includes("dsu-badgeErr"))).toBe(true);
   });
 
@@ -223,6 +230,7 @@ describe("ocr Web Client 工具行", () => {
       toolName: "ocr_delegate_preview",
     } as Parameters<typeof OcrToolRow>[0]);
     const html = textOf(preview);
+
     expect(html).toContain("5000");
     expect(html).toContain("4000");
     expect(html).toContain("已省略");
@@ -250,6 +258,7 @@ describe("ocr Web Client 工具行", () => {
       toolName: "ocr_review",
     } as Parameters<typeof OcrToolRow>[0]);
     const html = textOf(review);
+
     expect(html).toContain("complete");
     expect(html).toContain("4");
     expect(html).not.toContain("2 条评论");
@@ -269,6 +278,7 @@ describe("ocr Web Client 工具行", () => {
         ],
       },
     } as Parameters<typeof OcrToolRow>[0]);
+
     expect(textOf(rule)).toContain("3");
   });
 
@@ -295,6 +305,7 @@ describe("ocr Web Client 工具行", () => {
         ],
       },
     } as Parameters<typeof OcrToolRow>[0]);
+
     expect(textOf(compare)).toContain("new 1");
     expect(textOf(compare)).toContain("resolved 3");
   });
@@ -311,6 +322,7 @@ describe("ocr Web Client 工具行", () => {
       ...props,
       block: { ...block, content: [{ type: "text", text: showContent }] },
     } as Parameters<typeof OcrToolRow>[0]);
+
     expect(textOf(show)).toContain("s2");
     expect(textOf(show)).toContain("2");
 
@@ -322,7 +334,9 @@ describe("ocr Web Client 工具行", () => {
         content: [{ type: "text", text: JSON.stringify({ output: "rule rows", hint: "read" }) }],
       },
     } as Parameters<typeof OcrToolRow>[0]);
+
     expect(textOf(rules)).not.toContain("rule rows");
+
     const llm = renderRow({
       ...props,
       toolName: "ocr_llm",
@@ -333,6 +347,7 @@ describe("ocr Web Client 工具行", () => {
         ],
       },
     } as Parameters<typeof OcrToolRow>[0]);
+
     expect(textOf(llm)).not.toContain("provider rows");
   });
 

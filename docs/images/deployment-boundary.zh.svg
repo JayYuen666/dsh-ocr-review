@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1180" height="720" viewBox="0 0 1180 720" class="dsh-ocd" role="img" aria-labelledby="dsh-ocd-title dsh-ocd-desc" xml:lang="zh-CN">
   <title id="dsh-ocd-title">DSH 插件 · 卡外与 CLI：十一个部署值与一条外部 CLI</title>
-  <desc id="dsh-ocd-desc">十一个部署值写在注册行 config 块，改值随重启生效：时间与输出四项、启动与安装三项、扫描与沙箱四项。外部 ocr CLI 期望 1.14.4，只从 PATH 发现，不安装、不升级；配置只写 api_key_cmd，不落明文。卡片经宿主 /api 的 ocrReview 命名空间提供九个方法，不对外提供 MCP 服务。</desc>
+  <desc id="dsh-ocd-desc">十一个部署值写在注册行 config 块，改值随重启生效：时间与输出四项、启动与安装三项、扫描与沙箱四项。外部 ocr CLI 期望 1.14.6，只从 PATH 发现，不安装、不升级；配置只写 api_key_cmd，不落明文。卡片经宿主 /api 的 ocrReview 命名空间提供九个方法，不对外提供 MCP 服务。</desc>
   <defs>
     <linearGradient id="dsh-ocd-bg" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#0c1018"/><stop offset="100%" stop-color="#090c13"/></linearGradient>
     <linearGradient id="dsh-ocd-accent"><stop offset="0%" stop-color="#8db7ff"/><stop offset="100%" stop-color="#b69aff"/></linearGradient>
@@ -51,9 +51,9 @@
 
   <rect x="696" y="144" width="436" height="492" rx="18" class="ocd-panel"/><use href="#dsh-ocd-terminal" xlink:href="#dsh-ocd-terminal" x="716" y="157" width="22" height="22" class="ocd-icon" aria-hidden="true"/><text x="746" y="174" class="ocd-section">外部 CLI 与凭据</text>
   <path d="M716 186h396M716 317h396M716 381h396M716 480h396" class="ocd-rule"/>
-  <rect x="716" y="198" width="396" height="50" rx="8" class="ocd-pill"/><text x="730" y="219" class="ocd-label">期望版本</text><text x="786" y="219" class="ocd-mono ocd-version">1.14.4</text><text x="730" y="237" class="ocd-note">package.json 单一声明；不一致只提示</text>
+  <rect x="716" y="198" width="396" height="50" rx="8" class="ocd-pill"/><text x="730" y="219" class="ocd-label">期望版本</text><text x="786" y="219" class="ocd-mono ocd-version">1.14.6</text><text x="730" y="237" class="ocd-note">package.json 单一声明；不一致只提示</text>
   <text x="716" y="270" class="ocd-label">发现与调用</text><text x="716" y="289" class="ocd-note">PATH only；每次探测强制 OCR_NO_UPDATE=1<tspan x="716" y="306">从不安装、升级或包装 CLI</tspan></text>
-  <text x="716" y="335" class="ocd-label">安装</text><text x="716" y="353" class="ocd-mono">brew install open-code-review</text><text x="716" y="370" class="ocd-mono">npm i -g @alibaba-group/open-code-review@1.14.4</text>
+  <text x="716" y="335" class="ocd-label">安装</text><text x="716" y="353" class="ocd-mono">brew install open-code-review</text><text x="716" y="370" class="ocd-mono">npm i -g @alibaba-group/open-code-review@1.14.6</text>
   <text x="716" y="399" class="ocd-label">凭据</text><text x="716" y="418" class="ocd-note">配置只写 api_key_cmd，不落明文<tspan x="716" y="435">get-cred 顺序：refs &gt; 进程 env &gt; $DSH_HOME/.env</tspan><tspan x="716" y="452">dsh 剥 KEY/PASSWORD/SECRET/TOKEN；仓库 .env 不读</tspan><tspan x="716" y="469">运行时取不到就在写盘前拒绝</tspan></text>
   <text x="716" y="498" class="ocd-label">明文迁移</text><text x="716" y="516" class="ocd-note">只迁 CLI 运行时可达的明文 key<tspan x="716" y="533">不可达 / 未知 env 原样不动</tspan><tspan x="716" y="550">并列入 skippedUnknown</tspan></text>
   <rect x="716" y="566" width="396" height="50" rx="8" class="ocd-warn"/><text x="730" y="586" class="ocd-label ocd-alert">唯一硬前提</text><text x="730" y="604" class="ocd-note">没有 ocr CLI 时插件不安装它，只给安装提示。</text>

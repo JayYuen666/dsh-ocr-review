@@ -173,7 +173,7 @@ async function runExport(
 }
 
 /**
- * 读 `session_end` 里冻结的 retry report。1.14.4 的 JSONL 把这份报告放在最后一条
+ * 读 `session_end` 里冻结的 retry report。1.14.6 的 JSONL 把这份报告放在最后一条
  * 物理记录上，`session show --json` 不返回它；只有显式 show 才值得多读这一个文件。
  * 文件缺失、最后一条不是 session_end、或内容不是 JSON 时返回 null，绝不把
  * 「没读到」写成「零重试」。

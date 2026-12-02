@@ -10,8 +10,8 @@
 
 ![Settings card with three sections and ten controls — five model controls, three review parameters and two scan-depth controls; MCP and ChatGPT admin blocks sit below; keys are written only as api_key_cmd.](images/settings-card.svg)
 
-![Eleven deployment values in time and output, startup and install, and scan and sandbox groups; the external CLI is expected at 1.14.4 and found only on PATH; credentials and the nine-method Remote.](images/deployment-boundary.svg)
+![Eleven deployment values in time and output, startup and install, and scan and sandbox groups; the external CLI is expected at 1.14.6 and found only on PATH; credentials and the nine-method Remote.](images/deployment-boundary.svg)
 
-External CLI: `npm i -g @alibaba-group/open-code-review@1.14.4`.
+External CLI: `npm i -g @alibaba-group/open-code-review@1.14.6`.
 
 Issues and PRs: https://github.com/JayYuen666/dsh-ocr-review/issues

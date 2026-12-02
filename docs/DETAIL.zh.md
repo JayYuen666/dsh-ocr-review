@@ -10,8 +10,8 @@
 
 ![设置卡三节十项控件：模型五项、审查参数三项、扫描深度两项；卡下 MCP 与 ChatGPT 两块管理区；密钥只写 api_key_cmd。](images/settings-card.zh.svg)
 
-![十一个部署值分时间与输出、启动与安装、扫描与沙箱三组；外部 CLI 期望 1.14.4，只从 PATH 发现；凭据与九方法 Remote。](images/deployment-boundary.zh.svg)
+![十一个部署值分时间与输出、启动与安装、扫描与沙箱三组；外部 CLI 期望 1.14.6，只从 PATH 发现；凭据与九方法 Remote。](images/deployment-boundary.zh.svg)
 
-外部 CLI：`npm i -g @alibaba-group/open-code-review@1.14.4`。
+外部 CLI：`npm i -g @alibaba-group/open-code-review@1.14.6`。
 
 问题与 PR：https://github.com/JayYuen666/dsh-ocr-review/issues

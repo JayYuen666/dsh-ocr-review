@@ -36,8 +36,11 @@ describe("assertToolOutput", () => {
 
   it("命中 schema 的 canonical 值原样通过（对象与字符串分支都不改写）", () => {
     const value = { text: "ok" };
+
     expect(guardOf(value, objectSchema)).toBe(value);
+
     const stringSchema = { type: "string" } satisfies JsonSchemaNode;
+
     expect(guardOf("plain", stringSchema)).toBe("plain");
   });
 
@@ -74,13 +77,17 @@ describe("assertToolOutput", () => {
       type: "object",
       properties: { a: { type: "string" } },
     } satisfies JsonSchemaNode;
+
     expect(guardOf({ a: "x", extra: 1 }, open)).toStrictEqual({ a: "x", extra: 1 });
   });
 
   it("数组分支：非数组、无 items 放行、元素违规一次列全", () => {
     const strings = { type: "array", items: { type: "string" } } satisfies JsonSchemaNode;
+
     expect(() => guardOf("nope", strings)).toThrow(/result: expected array/u);
+
     const anyItems = { type: "array" } satisfies JsonSchemaNode;
+
     expect(guardOf([1, "x", null], anyItems)).toStrictEqual([1, "x", null]);
     expect(() => guardOf(["a", 2, "b", 4], strings)).toThrow(
       /result\[1\]: expected string; result\[3\]: expected string/u,
@@ -92,11 +99,13 @@ describe("assertToolOutput", () => {
     // 整张结果表撑爆。
     const strings = { type: "array", items: { type: "string" } } satisfies JsonSchemaNode;
     const many = Array.from({ length: 25 }, (_unused, index) => index);
+
     expect(() => guardOf(many, strings)).toThrow(/…\(\+5\)/u);
     // 清单会进 session log：字段名里的 key 形态必须先抹掉，整条消息还要按字符上限截断。
     expect(() =>
       guardOf({ text: "x", "sk-live-abcdefghijklmnopqrstuvwx012345": 1 }, objectSchema),
     ).toThrow(/fields outside the schema: \*\*\*REDACTED\*\*\*/u);
+
     let detail = "";
     try {
       guardOf({ text: "x", ["a".repeat(5000)]: 1 }, objectSchema);
@@ -104,6 +113,7 @@ describe("assertToolOutput", () => {
       const { message } = error as Error;
       detail = message;
     }
+
     expect(detail, "超长字段名该被截断").toContain("fields outside the schema");
     expect(detail.length).toBeLessThan(3000);
   });
@@ -118,6 +128,7 @@ describe("assertToolOutput", () => {
     const extra = Object.fromEntries(
       Array.from({ length: 12 }, (_unused, index) => [`extra${String(index)}`, index]),
     );
+
     expect(() => guardOf({ text: "x", ...extra }, closed)).toThrow(
       /fields outside the schema: extra0, extra1, extra2, extra3, extra4, extra5, extra6, extra7, extra8, extra9 …\(\+2\)/u,
     );
@@ -134,14 +145,17 @@ describe("assertToolOutput", () => {
 
   it("const / enum：标量级闸，命中放行、偏离点名允许值", () => {
     const constSchema = { type: "string", const: "background" } satisfies JsonSchemaNode;
+
     expect(guardOf("background", constSchema)).toBe("background");
     expect(() => guardOf("foreground", constSchema)).toThrow(
       /result: must be exactly "background"/u,
     );
+
     const enumSchema = {
       type: "string",
       enum: ["running", "completed", "killed"],
     } satisfies JsonSchemaNode;
+
     expect(guardOf("running", enumSchema)).toBe("running");
     expect(() => guardOf("zombie", enumSchema)).toThrow(
       /result: must be one of "running"\/"completed"\/"killed"/u,
@@ -155,16 +169,21 @@ describe("assertToolOutput", () => {
 
   it("oneOf：零命中与多命中都判违规，恰好一支命中才放行", () => {
     const nullable = { oneOf: [{ type: "string" }, { type: "null" }] } satisfies JsonSchemaNode;
+
     expect(guardOf("s", nullable)).toBe("s");
     expect(guardOf(null, nullable)).toBeNull();
     expect(() => guardOf(42, nullable)).toThrow(/result: matched 0 of 2 oneOf branches/u);
+
     // 同级关键字是合取：oneOf 命中不等于 const 被豁免（在分支里 return 会静默放过）。
     const gated = {
       const: "a",
       oneOf: [{ type: "string" }, { type: "null" }],
     } satisfies JsonSchemaNode;
+
     expect(() => guardOf("b", gated)).toThrow(/result: must be exactly "a"/u);
+
     const everything = { oneOf: [{}, {}] } satisfies JsonSchemaNode;
+
     expect(() => guardOf(42, everything)).toThrow(/matched 2 of 2 oneOf branches/u);
   });
 
@@ -172,24 +191,31 @@ describe("assertToolOutput", () => {
     // 故意的坏 schema：satisfies 会在编译期拦下子集外关键字，所以这里以变量 +
     // as JsonSchemaNode 注入（测的正是「运行期来了一个守卫不认识的关键字」）。
     const withMinLength: Record<string, unknown> = { type: "string", minLength: 3 };
+
     expect(() => guardOf("x", withMinLength as JsonSchemaNode)).toThrow(
       /ocr review: 返回形态守卫不支持 output schema 关键字 minLength/u,
     );
+
     const withFormat: Record<string, unknown> = {
       type: "object",
       properties: { a: { type: "string", format: "path" } },
     };
+
     expect(() => guardOf({ a: "x" }, withFormat as JsonSchemaNode)).toThrow(/关键字 format/u);
+
     const withPattern: Record<string, unknown> = {
       type: "array",
       items: { type: "string", pattern: "x" },
     };
+
     expect(() => guardOf(["x"], withPattern as JsonSchemaNode)).toThrow(/关键字 pattern/u);
+
     // 两支起（官方子集要求 oneOf 至少两项）：这一条测的是「递归进分支后仍能发现子集外
     // 关键字」，所以不能靠列表长度先被拦下。
     const nestedOneOf: Record<string, unknown> = {
       oneOf: [{ type: "string", minLength: 1 }, { type: "null" }],
     };
+
     expect(() => guardOf("x", nestedOneOf as JsonSchemaNode)).toThrow(/关键字 minLength/u);
   });
 
@@ -199,6 +225,7 @@ describe("assertToolOutput", () => {
     // 顶掉本来的「不合形态」结论——而这个函数正是要在那种时刻给出结论的地方。
     const arraySchema = { type: "array", items: { type: "string" } };
     const many = Array.from({ length: 200_000 }).fill(1);
+
     expect(() => guardOf(many, arraySchema as JsonSchemaNode)).toThrow(
       /result\[0\]: expected string/u,
     );
@@ -210,38 +237,53 @@ describe("assertToolOutput", () => {
     // 子串匹配且非字符串值抛 `map is not a function`。这些都是插件自己的代码写错，
     // 必须在 schema 这里就报错，而不是继续拿错的判断去判模型的数据。
     const typeArray: Record<string, unknown> = { type: ["string", "null"] };
+
     expect(() => guardOf("x", typeArray as JsonSchemaNode)).toThrow(/type 必须是单个类型名/u);
+
     const enumString: Record<string, unknown> = { type: "string", enum: "abc" };
+
     expect(() => guardOf("cd", enumString as JsonSchemaNode)).toThrow(
       /enum 必须是非空的 JSON 标量/u,
     );
+
     const enumObjects: Record<string, unknown> = {
       type: "object",
       enum: [{ first: 1 }, { second: 2 }],
     };
+
     expect(() => guardOf({ key: 1 }, enumObjects as JsonSchemaNode)).toThrow(
       /enum 必须是非空的 JSON 标量/u,
     );
+
     const enumNumbers: Record<string, unknown> = { type: "number", enum: [1, 2] };
+
     expect(() => guardOf(1, enumNumbers as JsonSchemaNode)).not.toThrow();
+
     const enumNonFinite: Record<string, unknown> = {
       type: "number",
       enum: [Number.POSITIVE_INFINITY],
     };
+
     expect(() => guardOf(1, enumNonFinite as JsonSchemaNode)).toThrow(
       /enum 必须是非空的 JSON 标量/u,
     );
+
     const objectConst: Record<string, unknown> = { type: "object", const: { a: 1 } };
+
     expect(() => guardOf({ a: 1 }, objectConst as JsonSchemaNode)).toThrow(
       /const 必须是 JSON 标量/u,
     );
+
     const shortOneOf: Record<string, unknown> = { oneOf: [{ type: "string" }] };
+
     expect(() => guardOf("x", shortOneOf as JsonSchemaNode)).toThrow(/oneOf 必须是至少两项/u);
+
     // type 与 oneOf 可以同时声明：关键词是合取关系（官方同语义），命中一支不等于 type 被豁免。
     const bothTypeAndOneOf: Record<string, unknown> = {
       type: "string",
       oneOf: [{ type: "string" }, { type: "null" }],
     };
+
     expect(() => guardOf("x", bothTypeAndOneOf as JsonSchemaNode)).not.toThrow();
     expect(() => guardOf(42, bothTypeAndOneOf as JsonSchemaNode)).toThrow(
       /matched 0 of 2 oneOf branches/u,
@@ -256,26 +298,37 @@ describe("assertToolOutput", () => {
       type: "object",
       properties: [{ type: "string" }],
     };
+
     expect(() => guardOf({}, propsArray as JsonSchemaNode)).toThrow(
       /properties 必须是字段名的对象/u,
     );
+
     const requiredString: Record<string, unknown> = { type: "object", required: "text" };
+
     expect(() => guardOf({}, requiredString as JsonSchemaNode)).toThrow(
       /required 必须是字段名数组/u,
     );
+
     const additionalNumber: Record<string, unknown> = { type: "object", additionalProperties: 5 };
+
     expect(() => guardOf({}, additionalNumber as JsonSchemaNode)).toThrow(
       /additionalProperties 必须是布尔或子 schema/u,
     );
+
     const tupleItems: Record<string, unknown> = { type: "array", items: [{ type: "string" }] };
+
     expect(() => guardOf([], tupleItems as JsonSchemaNode)).toThrow(/items 必须是单个子 schema/u);
+
     const missingType: Record<string, unknown> = { properties: { a: { type: "string" } } };
+
     expect(() => guardOf({}, missingType as JsonSchemaNode)).toThrow(/必须同时声明 type/u);
+
     // 反例的另一侧：additionalProperties 写成子 schema 是合法形态，且必须递归检查。
     const nestedUnsupported: Record<string, unknown> = {
       type: "object",
       additionalProperties: { type: "string", minLength: 1 },
     };
+
     expect(() => guardOf({}, nestedUnsupported as JsonSchemaNode)).toThrow(
       /不支持 output schema 关键字 minLength/u,
     );
@@ -285,7 +338,9 @@ describe("assertToolOutput", () => {
     expect(() => guardOf("plain", objectSchema, "review", MESSAGES.en)).toThrow(
       "ocr review: the tool result does not match its output schema: result: expected object",
     );
+
     const withMinLength: Record<string, unknown> = { type: "string", minLength: 3 };
+
     expect(() => guardOf(42, withMinLength as JsonSchemaNode, "scan", MESSAGES.en)).toThrow(
       "ocr scan: the result guard does not support the output schema keyword minLength (plugin bug: the keyword subset in lib/output.ts lags the schema)",
     );
@@ -327,7 +382,9 @@ describe("redactKeyMaterial", () => {
     expect(redactKeyMaterial("pat github_pat_11ABCDEFG0123456789_abcdefghijklmnop")).toBe(
       "pat ***REDACTED***",
     );
+
     const prose = "db_user_password_column and password_policy are unrelated words";
+
     expect(redactKeyMaterial(prose)).toBe(prose);
   });
 
@@ -347,8 +404,11 @@ describe("redactKeyMaterial", () => {
   it("不把要交给模型的文件路径与散文一起抹掉（脱敏必须可定位）", () => {
     const paths =
       "check src/components/my-super-long-directory-name-here/config.ts and packages/plugin-hot-reload/src";
+
     expect(redactKeyMaterial(paths)).toBe(paths);
+
     const prose = "the api_key field is missing; token count 1234567890 in max_tokens=12000";
+
     expect(redactKeyMaterial(prose)).toBe(prose);
   });
 
@@ -359,6 +419,7 @@ describe("redactKeyMaterial", () => {
     // 首条 session 因此读不出可 --resume 的位置（uuid 段以数字开头、本来就不命中）。
     const filePath =
       "/Users/yuanjiang/.opencodereview/sessions/Users-yuanjiang-Documents-dsh-plugins-dsh-zvec-grep/5aced024-7dd4-4ce7-8386-b28bc4606ec0.jsonl";
+
     expect(redactKeyMaterial(`{"file_path": "${filePath}"}`)).toBe(`{"file_path": "${filePath}"}`);
     // 同形状的 token 不在斜杠两侧时仍是 key：上下文豁免不许把脱敏本体放宽。
     expect(redactKeyMaterial("leaked Users-yuanjiang-Documents-dsh-plugins-key")).toBe(
@@ -382,6 +443,7 @@ describe("redactKeyMaterial", () => {
     // 在本机实测 51 秒，好写法 1.3 毫秒，差四个数量级，不存在擦边。
     const input = "aa-a".repeat(100_000);
     const started = performance.now();
+
     expect(redactKeyMaterial(input)).toBe(input);
     expect(performance.now() - started).toBeLessThan(10_000);
   });
@@ -393,6 +455,7 @@ describe("redactKeyMaterial", () => {
       nil: null,
       number: 7,
     });
+
     expect(deep).toStrictEqual({
       comments: [{ body: "***REDACTED***", count: 2, ok: true }],
       nested: { note: "DEEPSEEK_API_KEY=***REDACTED***" },
@@ -409,6 +472,7 @@ describe("stripAnsi", () => {
     const nudge =
       "\u001B[33m[ocr] A new version (v1.13.3) is available. Run to update:\u001B[0m\n" +
       "\u001B[33m  npm i -g @alibaba-group/open-code-review@1.13.3\u001B[0m\n";
+
     expect(stripAnsi(nudge)).toBe(
       "[ocr] A new version (v1.13.3) is available. Run to update:\n" +
         "  npm i -g @alibaba-group/open-code-review@1.13.3\n",
@@ -417,6 +481,7 @@ describe("stripAnsi", () => {
 
   it("没有 ESC 前缀的方括号文本一个字符都不动（宁可漏剥也不误伤）", () => {
     const plain = "[33m npm i -g pkg@1.2.3 [0m 与 [ERROR] binary not found";
+
     expect(stripAnsi(plain)).toBe(plain);
     expect(stripAnsi("")).toBe("");
   });

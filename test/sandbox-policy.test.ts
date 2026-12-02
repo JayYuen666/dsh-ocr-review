@@ -87,6 +87,7 @@ describe("chooseOcrSandboxPolicy：拒绝档", () => {
     const err = await chooseOcrSandboxPolicy(request({ hostMode: "read-only" })).catch(
       (error: unknown) => error as Error,
     );
+
     expect(err).toBeInstanceOf(Error);
     expect((err as Error).message).toBe(
       format(MESSAGES.zh.ocrSandboxReadOnly, { path: stateDirOf(STATE_HOME) }),
@@ -97,6 +98,7 @@ describe("chooseOcrSandboxPolicy：拒绝档", () => {
     const err = await chooseOcrSandboxPolicy(request({ hostMode: UNKNOWN_MODE })).catch(
       (error: unknown) => error as Error,
     );
+
     expect((err as Error).message).toBe(
       format(MESSAGES.zh.ocrSandboxUnknownMode, { mode: UNKNOWN_MODE }),
     );
@@ -106,6 +108,7 @@ describe("chooseOcrSandboxPolicy：拒绝档", () => {
     const err = await chooseOcrSandboxPolicy(request({ platform: "win32" })).catch(
       (error: unknown) => error as Error,
     );
+
     expect((err as Error).message).toBe(
       format(MESSAGES.zh.ocrSandboxWindowsUnsupported, { path: stateDirOf(STATE_HOME) }),
     );
@@ -118,6 +121,7 @@ describe("chooseOcrSandboxPolicy：拒绝档", () => {
           Promise.reject(new Error(dir === stateDirOf(STATE_HOME) ? "EACCES" : "?")),
       }),
     ).catch((error: unknown) => error as Error);
+
     expect((err as Error).message).toBe(
       format(MESSAGES.zh.ocrSandboxRootUnavailable, {
         path: stateDirOf(STATE_HOME),
@@ -130,6 +134,7 @@ describe("chooseOcrSandboxPolicy：拒绝档", () => {
 describe("chooseOcrSandboxPolicy：workspace-write 收窄", () => {
   it("放行状态目录与系统临时区，工作区根照旧", async () => {
     const policy = await chooseOcrSandboxPolicy(request({ prepareRoot: echoRoot }));
+
     expect(policy).toStrictEqual({
       mode: WORKSPACE_WRITE,
       workspaceRoot: WORKSPACE_ROOT,
@@ -144,6 +149,7 @@ describe("chooseOcrSandboxPolicy：workspace-write 收窄", () => {
     const policy = await chooseOcrSandboxPolicy(
       request({ stateHome: TEMP_ROOT, tempRoot: TEMP_ROOT, prepareRoot: echoRoot }),
     );
+
     expect(policy.additionalWritableRoots).toStrictEqual([
       `${stateDirOf(TEMP_ROOT)}${PREPARED_MARK}`,
       `${TEMP_ROOT}${PREPARED_MARK}`,
@@ -155,6 +161,7 @@ describe("chooseOcrSandboxPolicy：workspace-write 收窄", () => {
     try {
       const policy = await chooseOcrSandboxPolicy(request({ stateHome: home, tempRoot: home }));
       const roots = policy.additionalWritableRoots ?? [];
+
       expect(roots).toHaveLength(2);
       // 两条都必须是 realpath 后的绝对路径：`/var/folders/...` 在 macOS 上会被折成
       // `/private/...`，所以与 mkdtemp 的原样值比对是不成立的；用 realpath 重算期望值。

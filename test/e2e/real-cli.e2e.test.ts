@@ -147,6 +147,7 @@ describe.skipIf(realOcr === undefined)("真 ocr 二进制（免凭据子命令�
       const result = run(["session", "list", "--json"], dir, dir);
       assert.equal(result.status, 0, result.stderr);
       const parsed: unknown = JSON.parse(result.stdout.length > 0 ? result.stdout : "null");
+
       expect(parsed === null || Array.isArray(parsed)).toBe(true);
     } finally {
       rmSync(dir, { recursive: true, force: true });

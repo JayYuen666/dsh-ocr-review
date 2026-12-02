@@ -73,10 +73,13 @@ describe("parseSessionText — list", () => {
       includeThinking: false,
       commentLimit: 100,
     });
+
     expect(parsed?.kind).toBe("list");
+
     if (parsed?.kind !== "list") {
       return;
     }
+
     expect(parsed.value.sessions).toHaveLength(1);
     expect(parsed.value.sessions[0]).toMatchObject({
       sessionId: "s1",
@@ -152,11 +155,14 @@ describe("parseSessionText — list", () => {
       "list",
       { includeThinking: false, commentLimit: 100 },
     );
+
     expect(parsed?.kind).toBe("list");
+
     if (parsed?.kind !== "list") {
       return;
     }
     const [session] = parsed.value.sessions;
+
     expect(session?.scope).toStrictEqual({
       reviewMode: "workspace",
       diffFrom: "",
@@ -195,10 +201,13 @@ describe("parseSessionText — list", () => {
       "list",
       { includeThinking: false, commentLimit: 100 },
     );
+
     expect(parsed?.kind).toBe("list");
+
     if (parsed?.kind !== "list") {
       return;
     }
+
     expect(parsed.value.sessions[0]?.analysisDir).toBeNull();
     expect(parsed.value.sessions[0]?.manifest?.runFailure).toBeNull();
     expect(parsed.value.sessions[0]?.manifest?.coverage).toStrictEqual({
@@ -217,10 +226,13 @@ describe("parseSessionText — list", () => {
       "list",
       { includeThinking: false, commentLimit: 100 },
     );
+
     expect(parsed?.kind).toBe("list");
+
     if (parsed?.kind !== "list") {
       return;
     }
+
     expect(parsed.value.sessions).toHaveLength(1);
     expect(parsed.value.sessions[0]?.analysisDir).toBeNull();
     expect(parsed.value.sessions[0]?.manifest?.runFailure).toStrictEqual({
@@ -252,10 +264,13 @@ describe("parseSessionText — show", () => {
       "show",
       { includeThinking: false, commentLimit: 100 },
     );
+
     expect(parsed?.kind).toBe("show");
+
     if (parsed?.kind !== "show") {
       return;
     }
+
     expect(parsed.value.items).toStrictEqual([
       {
         type: "done",
@@ -287,10 +302,13 @@ describe("parseSessionText — show", () => {
       "show",
       { includeThinking: false, commentLimit: 100 },
     );
+
     expect(parsed?.kind).toBe("show");
+
     if (parsed?.kind !== "show") {
       return;
     }
+
     expect(parsed.value.summary.manifest?.runFailure).toBeNull();
   });
 
@@ -338,10 +356,13 @@ describe("parseSessionText — comments", () => {
       includeThinking: false,
       commentLimit: 100,
     });
+
     expect(parsed?.kind).toBe("comments");
+
     if (parsed?.kind !== "comments") {
       return;
     }
+
     expect(parsed.value.total).toBe(2);
     expect(parsed.value.droppedInvalid).toBe(1);
     expect(parsed.value.thinkingOmitted).toBe(1);
@@ -364,10 +385,13 @@ describe("parseSessionText — comments", () => {
       "comments",
       { includeThinking: false, commentLimit: 100 },
     );
+
     expect(parsed?.kind).toBe("comments");
+
     if (parsed?.kind !== "comments") {
       return;
     }
+
     expect(parsed.value.comments[1]?.path).toBe("b.ts");
   });
 
@@ -376,6 +400,7 @@ describe("parseSessionText — comments", () => {
       includeThinking: false,
       commentLimit: 100,
     });
+
     expect(parsed?.kind).toBe("list");
   });
 
@@ -384,10 +409,13 @@ describe("parseSessionText — comments", () => {
       includeThinking: true,
       commentLimit: 1,
     });
+
     expect(parsed?.kind).toBe("comments");
+
     if (parsed?.kind !== "comments") {
       return;
     }
+
     expect(parsed.value.total).toBe(2);
     expect(parsed.value.comments).toHaveLength(1);
     expect(parsed.value.comments[0]?.thinking).toBe("我觉得可能为空");
@@ -399,20 +427,27 @@ describe("parseSessionText — comments", () => {
       includeThinking: false,
       commentLimit: 100,
     });
+
     expect(parsedComments?.kind).toBe("comments");
+
     if (parsedComments?.kind !== "comments") {
       return;
     }
+
     expect(parsedComments.value.total).toBe(0);
     expect(parsedComments.value.comments).toHaveLength(0);
+
     const parsedList = parseSessionText("[]", "list", {
       includeThinking: false,
       commentLimit: 100,
     });
+
     expect(parsedList?.kind).toBe("list");
+
     if (parsedList?.kind !== "list") {
       return;
     }
+
     expect(parsedList.value.sessions).toHaveLength(0);
   });
 
@@ -425,10 +460,13 @@ describe("parseSessionText — comments", () => {
         commentLimit: 100,
       },
     );
+
     expect(parsed?.kind).toBe("comments");
+
     if (parsed?.kind !== "comments") {
       return;
     }
+
     expect(parsed.value.total).toBe(1);
     expect(parsed.value.droppedInvalid).toBe(3);
     expect(parsed.value.comments[0]?.content).toBe("正文");

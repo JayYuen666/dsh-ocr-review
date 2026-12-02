@@ -107,8 +107,10 @@ describe("同步写/删除调用落到哪个文件的守卫", () => {
     // 空集不打 ✓：扫描读不到文件时这条必须判失败，而不是报绿。
     expect(SOURCES.length).toBeGreaterThan(30);
     expect(SOURCES.map((source) => source.path)).toContain("host.ts");
+
     for (const rule of RULES) {
       const pattern = callPattern(rule.name);
+
       expect(
         SOURCES.filter((source) => pattern.test(source.text)).map((source) => source.path),
       ).not.toStrictEqual([]);

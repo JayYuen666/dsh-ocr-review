@@ -6,6 +6,20 @@
 之外的小节（如 `Docs`、`Verification`）。条目自 0.1.0 起；更早的
 1.0.0 / 0.6.x 是作用域迁移前的历史编号，npm 已永久记录，不在本文件重建。
 
+## 0.1.25
+
+shared 经 catalog 抬到 `^0.3.3`（两份 README 与第三方声明同步）；开发工具链 catalog 与 CI 同步到当期现量（oxfmt 0.81.0 / oxlint 1.96.0 / vite 8.4.1，pnpm 12.25.1）。
+
+本版只抬外部 OCR 契约：`ocrCliVersion` 由 `1.14.4` 抬到 `1.14.6`，命令形态与回执 envelope 在上游 `v1.14.4..v1.14.6` 之间没有影响本包的变化（`session show --json` 仍只回 `summary` / `items`，`session_end` 仍写 `llm_retry_report`；这三点按上游源码 v1.14.6 逐条复核，本机真二进制 1.14.6 的 `version` / `review --help` / `delegate rule` / `session list` 四个免凭据子命令的 e2e 全绿）。
+
+### Changed
+
+- **OCR 契约抬到 `1.14.6`**：`package.json` 的 `ocrCliVersion`、`lib/cli.ts` 的 `EXPECTED_OCR_CLI_VERSION`、两侧 README、随包 `docs/DETAIL*.md` 与两张部署边界 SVG、`THIRD_PARTY_NOTICES.md` 统一到 `1.14.6`（`readme-parity` / `publish-manifest` / `docs-assets` 三门禁对齐）；`lib/session-view.ts` 与 `lib/session-tool.ts` 里「按 1.14.4 核对」的行为注释同步更正。
+- 不做硬失败：实测版本与本常量不一致时仍只提示（两侧数字都显示、徽标翻转、摘要 hint 说明），本包始终不安装也不升级外部 CLI。
+### Tests
+
+- 补 `host` / `cli` / `ocr-config` / `mcp-config` / `output` / `parse` / `session-view` 等用例，覆盖配置分流与门禁分支（本版行为不变）。
+
 ## 0.1.24
 
 本版把宿主契约抬到 `0.2.3-alpha.3`、外部 OCR 契约抬到 `1.14.4`，并修掉三处契约问题：provider row 被 pi-ai 字典遮蔽、`ocr_session` 的 scope/lineage 未进模型视野、`sessionOutput` 双层 JSON。发布前提仍是 shared `0.3.2` 先发布：本包声明 `^0.3.2`，锁文件必须在发布后重新生成。

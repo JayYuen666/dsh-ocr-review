@@ -99,12 +99,14 @@ describe("readme 双语结构", () => {
   it("两侧互链（英链中、中链英），且两个文件都在盘上", async () => {
     const en = await readReadme("en");
     const zh = await readReadme("zh");
+
     expect(en).toContain("README.zh-CN.md");
     expect(zh).toContain("README.md");
   });
 
   it("两侧 `##` 章节的图标序列一致（单侧增删或换序都会红）", async () => {
     const [en, zh] = await Promise.all([readReadme("en"), readReadme("zh")]);
+
     expect(sectionIcons(en), "两侧章节图标序列不一致").toStrictEqual(sectionIcons(zh));
   });
 
@@ -163,12 +165,15 @@ describe("readme 双语结构", () => {
       en: await readReadme("en"),
       zh: await readReadme("zh"),
     } as const;
+
     expect(texts.en, "README.md 没有指向第三方声明").toContain("THIRD_PARTY_NOTICES");
     expect(texts.zh, "README.zh-CN.md 没有指向第三方声明").toContain("THIRD_PARTY_NOTICES");
     expect(existsSync(path.join(pkgDir, NOTICES_FILE)), `${NOTICES_FILE} 不在盘上`).toBe(true);
+
     const manifest = JSON.parse(await readFile(path.join(pkgDir, MANIFEST_FILE), "utf8")) as {
       files?: string[];
     };
+
     expect(manifest.files, `${NOTICES_FILE} 必须随包发布`).toContain(NOTICES_FILE);
   });
 });
@@ -200,6 +205,7 @@ describe("随包文档的版本声明同源", () => {
 
   it("第三方声明的两处 ocr 版本声明同源", async () => {
     const text = await readFile(path.join(pkgDir, NOTICES_FILE), "utf8");
+
     expect(text, "第三方声明的验证版本没跟上代码常量").toContain(
       `验证版本：${EXPECTED_OCR_CLI_VERSION}`,
     );
@@ -232,6 +238,7 @@ describe("随包文档的版本声明同源", () => {
       throw new Error(`${WORKSPACE_FILE} 的 catalog 里没有 @jayyuen66/dsh-plugin-shared`);
     }
     const text = await readFile(path.join(pkgDir, NOTICES_FILE), "utf8");
+
     expect(text, "第三方声明的 dsh / cordis / schemastery 基线没跟上 devDependencies").toContain(
       `本包按 dsh \`${dshVersion}\` 逐条核对过（同版的 cordis \`${cordisVersion}\` 与 schemastery \`${schemasteryVersion}\` fork 一并核对）`,
     );
@@ -251,6 +258,7 @@ describe("随包文档的版本声明同源", () => {
     }
     const en = await readReadme("en");
     const zh = await readReadme("zh");
+
     expect(en, "README.md 的 shared 声明下限没跟上 catalog").toContain(
       `This package declares \`${sharedVersion}\``,
     );

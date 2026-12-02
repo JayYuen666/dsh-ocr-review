@@ -244,7 +244,16 @@ function deferredProc(result: () => Promise<unknown>): FakeProc {
     signal: null,
     killCount: 0,
     done: box.promise,
-    settle: box.resolve,
+    // 真执行器在 `done` resolve 之后 `status` 只剩 completed / killed 两态，替身必须同形：
+    // 只 resolve 不改状态的话，`jobOutcomeOf` 的运行期闸门（shared 0.3.3 的 `assertSettled`）
+    // 会收到 status=running 并当场拒绝，作业在名册里落成 failed —— 那正是它要挡的假成功。
+    // killed 优先：`kill()` 已经写过终态时不再被 settle 抹成 completed。
+    settle: () => {
+      if (proc.status === "running") {
+        proc.status = "completed";
+      }
+      box.resolve();
+    },
     result,
     emit: (channel, text) => {
       captured[channel] += text;
@@ -284,7 +293,9 @@ function registryDefaults(row: Partial<RegistryDefaults> = {}): RegistryDefaults
       };
     }
   )["~standard"].validate(row);
+
   expect(parsed.issues).toBeUndefined();
+
   return parsed.value;
 }
 
@@ -1025,7 +1036,9 @@ function resolveRowConfig(row: Record<string, unknown>): Record<string, { get: (
     "~standard": { validate: (value: unknown) => { issues?: unknown; value: unknown } };
   };
   const result = schema["~standard"].validate(row);
+
   expect(result.issues).toBeUndefined();
+
   return result.value as Record<string, { get: () => unknown }>;
 }
 
@@ -1293,6 +1306,7 @@ const FAILED_ITEM_BUDGET = {
   classification: "budget",
   reason: "token budget",
 };
+
 describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview Remote 方法）", () => {
   // ── 沙箱复位（每个用例只清外部 ocr CLI 的配置；宿主侧已无文件）────────────────
 
@@ -1343,6 +1357,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
     it("登记页面策略、7 个工具、路由段与 5 个端点", () => {
       const host = makeHost();
       applyPlugin(host);
+
       // 0.1.7 隐式注册：本包不再向 settings 登记命名空间，只登记一次页面策略
       // （{ auto: false } = 自带卡片，别让宿主再生成一份自动页）。
       expect(host.configureCalls).toHaveLength(1);
@@ -1373,6 +1388,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
     it("宿主没装 skill 服务时照常装配（可选依赖，不进 inject）", () => {
       const host = makeHost({ skills: false });
       applyPlugin(host);
+
       expect(host.skillsRegistered).toStrictEqual([]);
       // 摘要段与七个工具一个都不能少：缺 skill 服务只意味着「全文按需加载不了」。
       expect(host.sections).toHaveLength(1);
@@ -1401,10 +1417,12 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
       applyPlugin(host);
       for (const [name, safe] of expected) {
         const classifier = toolOf(host, name).isConcurrencySafe;
+
         expect(classifier, `${name} 没声明 isConcurrencySafe`).toBeTypeOf("function");
         // 宿主按调度阶段的入参调它：分类器必须吃任意入参而不抛错，返回反布尔就退回串行。
         expect(classifier?.({}), `${name} 的分类器结果`).toBe(safe);
       }
+
       // 反向钉子：把上面那张表当成全集核对，工具面多一个少一个这里就红。
       expect(host.registeredTools.map((tool) => tool.name).toSorted()).toStrictEqual(
         [...expected.keys()].toSorted(),
@@ -1425,8 +1443,10 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
       ];
       for (const name of names) {
         const presenter = toolOf(host, name).presentCall;
+
         expect(presenter, `${name} 没声明 presentCall`).toBeTypeOf("function");
         expect(presenter?.({ repo: "/tmp/repo" })?.card, `${name} 的卡片类型`).toBe("generic");
+
         // 宿主把模型交的 arguments 原样递进来：顶层可能不是对象，那时也必须给出标题
         // 而不是抛——画不出卡片比画得朴素代价大得多。
         for (const bogus of [null, [], "text", 42]) {
@@ -1436,6 +1456,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
           ).toBe(name);
         }
       }
+
       // 反向钉子：卡片表就是全集。
       expect(host.registeredTools.map((tool) => tool.name).toSorted()).toStrictEqual(
         names.toSorted(),
@@ -1468,12 +1489,14 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
       ];
       for (const name of names) {
         const declared = toolOf(host, name).timeoutMs;
+
         expect(declared, `${name} 没声明 timeoutMs`).toBeTypeOf("number");
         expect(Number.isFinite(declared) && (declared ?? 0) > 0, `${name} 的预算非正`).toBe(true);
         expect(declared ?? 0, `${name} 的兜底天花太小，会掐掉正常的长审查`).toBeGreaterThanOrEqual(
           FLOOR,
         );
       }
+
       // 反向钉子：预算表就是全集。
       expect(host.registeredTools.map((tool) => tool.name).toSorted()).toStrictEqual(
         names.toSorted(),
@@ -1485,6 +1508,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
       // 并填默认），插件只读引用。旧断言盯的是「插件把行 config 合进 BUILTIN_BASE 后交给
       // settings.register 的那份 base」，现在盯的是**真解析**出来的引用当前值。
       const resolved = resolveRowConfig({ effort: "high", language: undefined, maxComments: 3 });
+
       expect(resolved["effort"]?.get()).toBe("high");
       expect(resolved["maxComments"]?.get()).toBe(3);
       expect(resolved["foregroundWaitMinutes"]?.get()).toBeUndefined();
@@ -1494,6 +1518,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
     it("无 webServer 服务时端点注册整体跳过（工具与设置照常）", () => {
       const host = makeHost({ webServer: false });
       applyPlugin(host);
+
       expect(host.registeredTools).toHaveLength(7);
       expect(host.registeredRoutes).toHaveLength(0);
     });
@@ -1504,8 +1529,11 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
       const service = host.provided.get(OCR_REMOTE_NAMESPACE) as
         | { providers: () => Promise<Record<string, unknown>> }
         | undefined;
+
       expect(service).toBeDefined();
+
       const body = await service?.providers();
+
       expect(body?.["ok"]).toBeUndefined();
       expect(Array.isArray(body?.["providers"])).toBe(true);
       // 读取接口不再下发会话内的 token：卡片走官方网关，鉴权由网关负责。
@@ -1517,27 +1545,36 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
       applyPlugin(baseHost);
       const missingGet = { ...baseHost } as Record<string, unknown>;
       delete missingGet["get"];
+
       expect(() => {
         applyPlugin(missingGet as unknown as FakeHost);
       }).toThrow(/缺少所需的/u);
+
       const brokenShell = { ...baseHost, shell: { resolve: baseHost.shell.resolve } };
+
       expect(() => {
         applyPlugin(brokenShell as unknown as FakeHost);
       }).toThrow(/缺少所需的/u);
+
       // settings 只够 configure 不够 describe：provider 清单与 locale 这条官方通道直接
       // 没有，守卫必须在装载期就说清楚，而不是等卡片打开后显示空列表。
       const noDescribe = { ...baseHost, settings: { configure: baseHost.settings.configure } };
+
       expect(() => {
         applyPlugin(noDescribe as unknown as FakeHost);
       }).toThrow(/缺少所需的/u);
+
       // 缺 configure 同样当场拒：页面策略登记不上，宿主会替本包再生成一份自动表单页。
       const noConfigure = { ...baseHost, settings: { describe: baseHost.settings.describe } };
+
       expect(() => {
         applyPlugin(noConfigure as unknown as FakeHost);
       }).toThrow(/缺少所需的/u);
+
       // 缺 inject：页面策略那条 effect 挂不上（守卫里点名了它，就必须当场拒）。
       const missingInject = { ...baseHost } as Record<string, unknown>;
       delete missingInject["inject"];
+
       expect(() => {
         applyPlugin(missingInject as unknown as FakeHost);
       }).toThrow(/缺少所需的/u);
@@ -1619,12 +1656,14 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
 
     it("ocrConfigPath 无默认：undefined 哨兵不被默认值永久掩掉", () => {
       const field = configDict()["ocrConfigPath"];
+
       expect(field?.meta?.["default"]).toBeUndefined();
       expect(field?.meta?.["volatile"]).toBe(true);
     });
 
     it("volatileForm(Config) 的字段集恰为八项可编辑字段", () => {
       const form = volatileFormOf(plugin.Config as unknown as SchemaNode);
+
       expect(form).not.toBeNull();
       expect(form?.toSorted()).toStrictEqual(EDITABLE);
       // Config 的字段全集 = 设置卡八项 + 部署值 + 旧设置名迁移位（后两者不进表单，但仍在 schema 上）
@@ -1636,6 +1675,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
 
   describe("define 的入参闸与必填闸", () => {
     let host: FakeHost;
+
     beforeEach(() => {
       host = makeHost();
       applyPlugin(host);
@@ -1643,6 +1683,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
 
     it("非对象入参当场拒绝（不静默跑一次真实评审）", async () => {
       const review = toolOf(host, "ocr_review");
+
       await expect(review.execute(null, makeExec("/tmp"))).rejects.toThrow(/必须是 JSON 对象/u);
       await expect(review.execute(["repo"], makeExec("/tmp"))).rejects.toThrow(/array/u);
       expect(host.shell.resolveCalls).toHaveLength(0);
@@ -1650,6 +1691,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
 
     it("parameters.required 缺项即拒，且不带任何副作用", async () => {
       const rule = toolOf(host, "ocr_delegate_rule");
+
       await expect(rule.execute({}, makeExec("/tmp"))).rejects.toThrow(/缺少必填参数 paths/u);
       expect(host.shell.resolveCalls).toHaveLength(0);
     });
@@ -1663,6 +1705,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
 
     it("output schema 与 render 一致（pretty-print 的正常分支和三条退化后的兜底都覆盖到）", () => {
       const { render } = toolOf(host, "ocr_review").output;
+
       // canonical 值直返后 ocr_review 的根是四分支 oneOf：后台回执 / 摘要对象 / 文件预览 / 解析失败字符串。
       expect(toolOf(host, "ocr_review").output.schema["oneOf"]).toHaveLength(4);
       // 正常分支：能 JSON 化的结构化值按两层缩进 pretty-print 成 model-facing 文本（不是 String(value)）。
@@ -1670,9 +1713,12 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
         '{\n  "jobId": "j-1",\n  "files": [\n    "a.ts"\n  ]\n}',
       );
       expect(render({}, undefined)[0]?.text).toBe("undefined");
+
       const circular: Record<string, unknown> = {};
       circular["self"] = circular;
+
       expect(render({}, circular)[0]?.text).toBe("[object Object]");
+
       const unrenderable = {
         toString() {
           throw new Error("nope");
@@ -1684,6 +1730,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
           throw new Error("boom");
         },
       });
+
       expect(render({}, unrenderable)[0]?.text).toBe("[unrenderable value]");
     });
 
@@ -1693,11 +1740,14 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
         string,
         unknown
       >[];
+
       expect(reviewBranches).toHaveLength(4);
       expect(reviewBranches[2]).toMatchObject({ type: "object" });
       expect(reviewBranches[3]).toStrictEqual({ type: "string" });
+
       const receiptProps = (reviewBranches[0] as { properties: Record<string, unknown> })
         .properties;
+
       expect(Object.keys(receiptProps).toSorted()).toStrictEqual([
         "jobId",
         "mode",
@@ -1707,14 +1757,18 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
         "started",
         "tool",
       ]);
+
       const summaryRequired = (reviewBranches[1] as { required: string[] }).required;
+
       expect(summaryRequired).toContain("topComments");
       expect(outputSchemaOf(host, "ocr_scan")["oneOf"]).toStrictEqual(reviewBranches);
       // preview / rule 是两分支 oneOf（对象 / 解析失败字符串）。
       expect(outputSchemaOf(host, "ocr_delegate_preview")["oneOf"]).toHaveLength(2);
       expect(outputSchemaOf(host, "ocr_delegate_rule")["oneOf"]).toHaveLength(2);
+
       // session：raw 字符串、结构化投影对象或 compare 结构化对象。
       const session = outputSchemaOf(host, "ocr_session")["oneOf"] as Record<string, unknown>[];
+
       expect(session).toHaveLength(3);
       expect(
         Object.keys((session[0] as { properties: object }).properties).toSorted(),
@@ -1746,31 +1800,42 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
         ...snapshot,
         ctx: { get: () => ({ get: () => "/live" }) },
       });
+
       expect(ocrRepo({}, live, zh)).toBe("/live");
+
       const empty = fakeExec(signal, {
         ...snapshot,
         ctx: { get: () => ({ get: () => "" }) },
       });
+
       expect(ocrRepo({}, empty, zh)).toBe("/snapshot");
+
       const nonString = fakeExec(signal, {
         ...snapshot,
         ctx: { get: () => ({ get: () => 42 }) },
       });
+
       expect(ocrRepo({}, nonString, zh)).toBe("/snapshot");
+
       // 服务只递来空壳（get 缺席）也是合法形状，但给不出活值 ⇒ 回落 header。
       const shapeOnly = fakeExec(signal, {
         ...snapshot,
         ctx: { get: () => ({}) },
       });
+
       expect(ocrRepo({}, shapeOnly, zh)).toBe("/snapshot");
     });
 
     it("无显式值且会话缺位/非字符串/非绝对 ⇒ 抛错要求显式传入", () => {
       expect(() => ocrRepo({}, makeExec(), zh)).toThrow(/repo 必填/u);
       expect(() => ocrRepo({}, makeExec("relative/path"), zh)).toThrow(/绝对路径/u);
+
       const headerless = fakeExec(new AbortController().signal, { session: {} });
+
       expect(() => ocrRepo({}, headerless, zh)).toThrow(/repo 必填/u);
+
       const nullAgent = fakeExec(new AbortController().signal, null);
+
       expect(() => ocrRepo({}, nullAgent, zh)).toThrow(/repo 必填/u);
     });
   });
@@ -1786,6 +1851,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
     const realPlatform = Object.getOwnPropertyDescriptor(process, "platform");
     const pretendPosix = realPlatform?.value !== "win32";
     let host: FakeHost;
+
     beforeEach(() => {
       if (pretendPosix) {
         Object.defineProperty(process, "platform", { value: "linux", configurable: true });
@@ -1793,6 +1859,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
       host = makeHost();
       applyPlugin(host);
     });
+
     afterEach(() => {
       if (pretendPosix) {
         Object.defineProperty(process, "platform", realPlatform ?? {});
@@ -1826,8 +1893,11 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
       host.shell.scripts.push({ output: REVIEW_JSON });
       await toolOf(host, "ocr_scan").execute({ repo: MONO_SUB, wait: true }, makeExec());
       const scanCall = host.shell.resolveCalls.at(-1);
+
       expect(scanCall?.workdir).toBe(MONO_TOP);
+
       const command = String(scanCall?.command);
+
       expect(command).toContain("--path");
       expect(command).toContain("pkg/foo");
     });
@@ -1853,6 +1923,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
         );
         const call = host.shell.resolveCalls.at(-1);
         const command = String(call?.command);
+
         expect(call?.workdir).toBe(realTop);
         // 相对 path 重基到顶层；../bar 仍落在顶层内，变成 pkg/bar。
         expect(command).toContain("--path");
@@ -1871,6 +1942,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
       host.shell.scripts.push({ output: REVIEW_JSON });
       await toolOf(host, "ocr_scan").execute({ repo: OUTSIDE_REPO, wait: true }, makeExec());
       const scanCall = host.shell.resolveCalls.at(-1);
+
       expect(scanCall?.workdir).toBe(OUTSIDE_REPO);
       expect(String(scanCall?.command)).not.toContain("--path");
     });
@@ -1891,6 +1963,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
 
       // 覆盖 review 与 scan 两条执行路径（前台）；background 那条由 startBackground 另发。
       expect(host.shell.resolveCalls.length).toBeGreaterThanOrEqual(2);
+
       for (const call of host.shell.resolveCalls) {
         expect(call.sandboxPolicy).toStrictEqual({
           mode: SANDBOX_FULL_ACCESS,
@@ -1912,6 +1985,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
           await toolOf(sandboxHost, "ocr_review").execute({ repo: "/repo" }, makeExec());
 
           const call = sandboxHost.shell.resolveCalls.at(-1);
+
           expect(call?.sandboxPolicy).toStrictEqual({
             mode: SANDBOX_WORKSPACE_WRITE,
             workspaceRoot: call?.workdir,
@@ -1945,6 +2019,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
           );
 
           const call = sandboxHost.shell.resolveCalls.at(-1);
+
           expect(call?.sandboxPolicy).toStrictEqual({
             mode: SANDBOX_WORKSPACE_WRITE,
             workspaceRoot: call?.workdir,
@@ -1967,6 +2042,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
           SANDBOX_READ_ONLY,
           path.join(home, OCR_DIR_NAME, OCR_CONFIG_NAME),
         );
+
         await expect(
           toolOf(sandboxHost, "ocr_review").execute({ repo: "/repo" }, makeExec()),
         ).rejects.toThrow(
@@ -1991,6 +2067,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
             SANDBOX_WORKSPACE_WRITE,
             path.join(home, OCR_DIR_NAME, OCR_CONFIG_NAME),
           );
+
           await expect(
             toolOf(sandboxHost, "ocr_review").execute({ repo: "/repo" }, makeExec()),
           ).rejects.toThrow(
@@ -2012,6 +2089,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
       const sandboxHost = makeSandboxHost(OCR_SANDBOX_INVALID, SANDBOX_WORKSPACE_WRITE);
       sandboxHost.shell.scripts.push({ output: REVIEW_JSON });
       await toolOf(sandboxHost, "ocr_review").execute({ repo: "/repo" }, makeExec());
+
       expect(sandboxHost.shell.resolveCalls.at(-1)?.sandboxPolicy).toStrictEqual({
         mode: SANDBOX_FULL_ACCESS,
         workspaceRoot: sandboxHost.shell.resolveCalls.at(-1)?.workdir,
@@ -2027,6 +2105,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
         host.shell.gitTopLevel = null;
         host.shell.scripts.push({ output: REVIEW_JSON });
         await toolOf(host, "ocr_review").execute({ repo: link }, makeExec());
+
         expect(host.shell.resolveCalls.at(-1)?.workdir).toBe(realpathSync(real));
       } finally {
         rmSync(linkParent, { recursive: true, force: true });
@@ -2038,6 +2117,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
       host.shell.gitTopLevel = null;
       host.shell.scripts.push({ output: REVIEW_JSON });
       await toolOf(host, "ocr_review").execute({ repo: "/no/such/dir" }, makeExec());
+
       expect(host.shell.resolveCalls.at(-1)?.workdir).toBe("/no/such/dir");
     });
   });
@@ -2047,11 +2127,13 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
     // 这些用例会跑进 win32 轨道、以假理由红；win32 轨道由各 win32 桩用例自证。
     const realPlatform = Object.getOwnPropertyDescriptor(process, "platform");
     let host: FakeHost;
+
     beforeEach(() => {
       Object.defineProperty(process, "platform", { value: "linux", configurable: true });
       host = makeHost();
       applyPlugin(host);
     });
+
     afterEach(() => {
       Object.defineProperty(process, "platform", realPlatform ?? {});
     });
@@ -2074,9 +2156,12 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
         topComments: { location: string }[];
       };
       const [spec] = host.shell.resolveCalls;
+
       expect(spec?.workdir).toBe("/repo");
       expect(String(spec?.command).startsWith("bash -c '")).toBe(true);
+
       const outPath = outputPathOf(String(spec?.command));
+
       expect(outPath).toMatch(/ocr-review-.{6,}[\\/]out\.json$/u);
       expect(view.status).toBe("success");
       expect(view.sessionId).toBe("sess-1");
@@ -2090,11 +2175,14 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
         { repo: "/repo", wait: true },
         makeExec(),
       );
+
       // 双重编码回归钉：值本身就是结构化对象，而不是「JSON 字符串里再包一份 JSON」；
       // 也不再有包着字符串的 text 字段（PTC 的 await tools.ocr_review(...) 拿到的就是它）。
       expect(result).toBeTypeOf("object");
       expect(result).not.toHaveProperty("text");
+
       const view = result as { status: string; sessionId: string; topComments: unknown[] };
+
       expect(view.status).toBe("success");
       expect(view.sessionId).toBe("sess-1");
       expect(Array.isArray(view.topComments)).toBe(true);
@@ -2142,6 +2230,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
         toolCalls: { total: number; failure: number; failures: string[] };
         coverage: { selected: number; failed: number; failedItems: string[] };
       };
+
       expect(view.status).toBe("partial");
       expect(view.totalCommentCount).toBe(1);
       expect(view.warnings).toStrictEqual(["src/c.ts：skip: no rule [note]"]);
@@ -2174,11 +2263,14 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
       const command = String(host.shell.resolveCalls[0]?.command);
       // withHomeEnv 的 shq 引号被守护的 shq 二次转义成 '\''——按真实落串形态断言。
       const homeAssignment = shq(customHome).replaceAll("'", String.raw`'\''`);
+
       expect(command).toContain(`HOME=${homeAssignment} `);
+
       // 未设置时命令不含 HOME=：默认路径零重定向。
       host.settingsValue["ocrConfigPath"] = undefined;
       host.shell.scripts.push({ output: REVIEW_JSON });
       await toolOf(host, "ocr_review").execute({ repo: "/repo", wait: true }, makeExec());
+
       expect(String(host.shell.resolveCalls[1]?.command)).not.toContain("HOME=");
     });
 
@@ -2186,6 +2278,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
       host.shell.scripts.push({ output: REVIEW_JSON });
       await toolOf(host, "ocr_review").execute({ repo: "/repo", wait: true }, makeExec());
       const outPath = String(outputPathOf(String(host.shell.resolveCalls[0]?.command)));
+
       expect(existsSync(outPath)).toBe(false);
       expect(existsSync(path.dirname(outPath))).toBe(false);
     });
@@ -2197,6 +2290,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
         { repo: "/repo", wait: true },
         makeExec(),
       )) as string;
+
       expect(message).toMatch(/status 非法或缺失/u);
       expect(message).toContain("已脱敏");
       expect(message).not.toContain(PLAIN_KEY);
@@ -2204,6 +2298,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
 
     it("exit 0 却没写出 --output 文件 ⇒ 可行动错误，而不是一句没有路径的 ENOENT", async () => {
       host.shell.scripts.push({});
+
       await expect(
         toolOf(host, "ocr_review").execute({ repo: "/repo", wait: true }, makeExec()),
       ).rejects.toThrow(/未写出 --output 文件/u);
@@ -2230,6 +2325,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
           },
         }),
       });
+
       await expect(
         toolOf(host, "ocr_review").execute({ repo: "/repo", wait: true }, makeExec()),
       ).rejects.toThrow(
@@ -2256,6 +2352,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
           },
         }),
       });
+
       await expect(
         toolOf(host, "ocr_scan").execute({ repo: "/repo", wait: true }, makeExec()),
       ).rejects.toThrow(
@@ -2275,6 +2372,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
           },
         }),
       });
+
       await expect(
         toolOf(host, "ocr_review").execute({ repo: "/repo", wait: true }, makeExec()),
       ).rejects.toThrow(/^ocr 执行失败（exit=1）：boom$/u);
@@ -2290,6 +2388,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
         stderrText: "boom",
         outputDirectory: true,
       });
+
       await expect(
         toolOf(host, "ocr_review").execute({ repo: "/repo", wait: true }, makeExec()),
       ).rejects.toThrow(/^ocr 执行失败（exit=1）：boom$/u);
@@ -2303,6 +2402,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
         stderrText: "boom",
         output: JSON.stringify({ status: "failed", comments: [] }),
       });
+
       await expect(
         toolOf(host, "ocr_review").execute({ repo: "/repo", wait: true }, makeExec()),
       ).rejects.toThrow(/^ocr 执行失败（exit=1）：boom$/u);
@@ -2310,6 +2410,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
 
     it("非零退出且没写出 --output ⇒ 失败详情原样，不凭空加一句", async () => {
       host.shell.scripts.push({ exitCode: 1, stderrText: "boom" });
+
       await expect(
         toolOf(host, "ocr_review").execute({ repo: "/repo", wait: true }, makeExec()),
       ).rejects.toThrow(/^ocr 执行失败（exit=1）：boom$/u);
@@ -2341,6 +2442,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
         { repo: "/repo", wait: true },
         makeExec(),
       )) as { status: string; topComments: { location: string }[]; hint: string };
+
       expect(view.status).toBe("partial");
       expect(view.topComments).toHaveLength(1);
       // partial 尾注带计数与失败明细；不走耗时句——runForeground 抛错退出，没有计时可交。
@@ -2373,6 +2475,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
         { repo: "/repo", wait: true },
         makeExec(),
       )) as { status: string; hint: string };
+
       expect(view.status).toBe("partial");
       expect(view.hint).toContain("评审不完整");
       expect(view.hint).toContain("src/e.ts [timeout] deadline");
@@ -2401,6 +2504,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
         { repo: "/repo", wait: true },
         makeExec(),
       )) as { status: string; topComments: unknown[]; hint: string };
+
       expect(view.status).toBe("partial");
       expect(view.topComments).toHaveLength(0);
       expect(view.hint).toContain("评审不完整");
@@ -2415,6 +2519,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
           comments: [{ path: "src/a.ts", content: "x", start_line: 1, end_line: 1 }],
         }),
       });
+
       await expect(
         toolOf(host, "ocr_review").execute({ repo: "/repo", wait: true }, makeExec()),
       ).rejects.toThrow(/^ocr 执行失败（exit=1）：boom$/u);
@@ -2442,6 +2547,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
           },
         }),
       });
+
       await expect(
         toolOf(host, "ocr_review").execute({ repo: "/repo", wait: true }, makeExec()),
       ).rejects.toThrow(/boom[\s\S]*src\/f\.ts \[panic\] agent panic/u);
@@ -2472,6 +2578,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
         { repo: "/repo", wait: true },
         makeExec(),
       )) as { status: string; hint: string };
+
       expect(view.status).toBe("partial");
       expect(view.hint).toContain("评审不完整");
       expect(view.hint).toContain("0/1");
@@ -2483,6 +2590,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
       // 512 MiB 刻意远大于任何合理上限：这条断言不绑定 OUT_FILE_MAX_BYTES 的具体取值。
       const oversize = 512 * 1024 * 1024;
       host.shell.scripts.push({ sparseBytes: oversize });
+
       await expect(
         toolOf(host, "ocr_review").execute({ repo: "/repo", wait: true }, makeExec()),
       ).rejects.toThrow(/--output 文件过大/u);
@@ -2496,6 +2604,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
         stderrText: "boom",
         sparseBytes: 512 * 1024 * 1024,
       });
+
       await expect(
         toolOf(host, "ocr_review").execute({ repo: "/repo", wait: true }, makeExec()),
       ).rejects.toThrow(/^ocr 执行失败（exit=1）：boom$/u);
@@ -2524,14 +2633,17 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
         { repo: "/repo", wait: true },
         makeExec(),
       )) as { topComments: unknown[]; droppedCount: number };
+
       expect(unlimited.topComments).toHaveLength(15);
       expect(unlimited.droppedCount).toBe(0);
+
       host.settingsValue["maxComments"] = "many";
       host.shell.scripts.push({ output: many });
       const fallback = (await toolOf(host, "ocr_review").execute(
         { repo: "/repo", wait: true },
         makeExec(),
       )) as { topComments: unknown[]; droppedCount: number };
+
       expect(fallback.topComments).toHaveLength(12);
       expect(fallback.droppedCount).toBe(3);
     });
@@ -2540,18 +2652,25 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
       host.settingsValue["effort"] = "auto";
       host.shell.scripts.push({ output: REVIEW_JSON });
       await toolOf(host, "ocr_review").execute({ repo: "/repo", wait: true }, makeExec());
+
       expect(String(host.shell.resolveCalls[0]?.command)).not.toContain("--effort");
+
       host.settingsValue["effort"] = "low";
       host.shell.scripts.push({ output: REVIEW_JSON });
       await toolOf(host, "ocr_review").execute({ repo: "/repo", wait: true }, makeExec());
+
       expect(String(host.shell.resolveCalls[1]?.command)).toContain("--effort low");
+
       host.settingsValue["effort"] = "high";
       host.shell.scripts.push({ output: REVIEW_JSON });
       await toolOf(host, "ocr_review").execute({ repo: "/repo", wait: true }, makeExec());
+
       expect(String(host.shell.resolveCalls[2]?.command)).toContain("--effort high");
+
       host.settingsValue["effort"] = "ultra";
       host.shell.scripts.push({ output: REVIEW_JSON });
       await toolOf(host, "ocr_review").execute({ repo: "/repo", wait: true }, makeExec());
+
       expect(String(host.shell.resolveCalls[3]?.command)).toContain("--effort medium");
     });
 
@@ -2562,13 +2681,16 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
         { repo: "/repo", effort: "deeper", wait: true },
         makeExec(),
       );
+
       expect(String(host.shell.resolveCalls[0]?.command)).toContain("--effort high");
+
       host.settingsValue["effort"] = "auto";
       host.shell.scripts.push({ output: REVIEW_JSON });
       await toolOf(host, "ocr_review").execute(
         { repo: "/repo", effort: "ultra", wait: true },
         makeExec(),
       );
+
       // auto = 跟随 OCR 自己的配置 ⇒ 不传 --effort；旧实现会在这里下发 --effort medium，
       // 等于模型打错一个字就把用户的 auto 深度改成了 medium。
       expect(String(host.shell.resolveCalls[1]?.command)).not.toContain("--effort");
@@ -2581,12 +2703,14 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
       await expect(
         toolOf(host, "ocr_review").execute({ repo: "/repo", wait: "false" }, makeExec()),
       ).rejects.toThrow(/wait 必须是布尔值（true\/false），收到 false/u);
+
       // null 和 undefined 一样：按**缺省**处理，不抛。缺省现在是后台（见 waitOf），
       // 所以这条走后台通道：没有 --output，但 --effort 仍按缺省 medium 下发。
       const bg = (await toolOf(host, "ocr_review").execute(
         { repo: "/repo", effort: null, wait: null },
         makeExec(),
       )) as { jobId?: string };
+
       expect(bg.jobId).toBeDefined();
       expect(bg.jobId === undefined ? 0 : bg.jobId.length).toBeGreaterThan(0);
       expect(String(host.shell.resolveCalls[0]?.command)).toContain("--effort medium");
@@ -2598,6 +2722,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
         { repo: "/repo", wait: false },
         makeExec(),
       )) as { started: boolean; mode: string; tool: string; processStatus: string };
+
       expect(receipt.started).toBe(true);
       expect(receipt.mode).toBe("background");
       expect(receipt.tool).toBe("ocr_review");
@@ -2613,6 +2738,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
     it("前台执行不得关闭宿主 deadline（onExpiry 只在后台通道下发）", async () => {
       host.shell.scripts.push({ output: REVIEW_JSON });
       await toolOf(host, "ocr_review").execute({ repo: "/repo", wait: true }, makeExec());
+
       expect(host.shell.resolveCalls[0]?.onExpiry).toBeUndefined();
       expect(host.shell.resolveCalls[0]?.timeoutMs).toBeTypeOf("number");
     });
@@ -2622,6 +2748,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
         { repo: "/repo", wait: false },
         makeExec(),
       )) as { jobId: unknown; polling: string };
+
       // 回执里必须有一个模型能直接喂给 job_output 的作业 id：polling 原本只把
       // 模型导向 ocr_session(action=list)，而那条路要会话已写到磁盘、--repo 又对得上，
       // 启动早期两件事都可能还没成立。
@@ -2644,13 +2771,17 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
         { signal: controller.signal, agent: {} },
       );
       const [proc] = host.shell.procs;
+
       // program 模式在程序结束时会 abort 活跃调用；后台评审若接了这枚 signal，
       // 就变成「随一次程序执行结束而停」，与后台语义矛盾。
       expect(host.shell.resolveCalls[0]?.signal).toBeUndefined();
       expect(proc?.killCount).toBe(0);
+
       controller.abort();
+
       expect(proc?.killCount, "abort 不再杀后台进程").toBe(0);
       expect(host.jobs.list()[0]?.status).toBe("running");
+
       proc?.settle();
       await settledTick();
     });
@@ -2660,10 +2791,13 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
       const real = host.jobs;
       host.jobs = registryWithThrowingList(real);
       applyPlugin(host);
+
       await expect(
         toolOf(host, "ocr_review").execute({ repo: "/repo", wait: false }, makeExec()),
       ).rejects.toThrow(/registry reloaded/u);
+
       const [proc] = host.shell.procs;
+
       // 进程已经在 execute 那时起来了：剪枝/取文案抛错若不先 killProc，留下的是一条
       // 谁也看不见、谁也停不掉的 OCR 在烧 token。
       expect(proc?.killCount, "execute 之后的抛错必须先收进程").toBe(1);
@@ -2676,7 +2810,9 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
       host.jobs = spy.registry;
       applyPlugin(host);
       await toolOf(host, "ocr_scan").execute({ repo: "/repo", wait: false }, makeExec());
+
       expect(spy.waits).toStrictEqual([]);
+
       host.shell.procs[0]?.settle();
       await settledTick();
     });
@@ -2688,16 +2824,21 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
       await toolOf(host, "ocr_review").execute({ repo: "/repo", wait: false }, exec);
       const [proc] = host.shell.procs;
       const [job] = host.jobs.list(brandSessionId("s1"));
+
       expect(job?.status).toBe("running");
       expect(job?.owner, "会话发起的作业带 owner").toBe("s1");
+
       host.emit(SESSION_DISPOSED, { id: "s1" });
+
       // 经 registry.kill 而不是裸 proc.kill：名册里那条必须立刻显出"正在收"，
       // 否则观察者会一直以为它还在跑（实测这条曾经就是停在 running 的）。
       expect(host.jobs.get(onlyJob(job), brandSessionId("s1")).status).toBe("stopping");
       expect(proc?.killCount, "会话回收那一臂仍要把进程杀掉").toBe(1);
+
       proc?.settle();
       await settledTick();
       const [settled] = host.jobs.list(brandSessionId("s1"));
+
       expect(settled?.status).toBe("killed");
       // detail 的组成固定（生产者的结局在前、注册表追加 reason），reason 本身取自文案表：
       // 字典改文案不该让这条契约用例红，改**拼接次序**才该。
@@ -2710,7 +2851,9 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
       await toolOf(host, "ocr_review").execute({ repo: "/repo", wait: false }, ownExec(host, "s1"));
       await toolOf(host, "ocr_review").execute({ repo: "/repo", wait: false }, ownExec(host, "s2"));
       await toolOf(host, "ocr_review").execute({ repo: "/repo", wait: false }, makeExec());
+
       expect(host.shell.procs).toHaveLength(3);
+
       const s1Job = host.jobs.list(brandSessionId("s1")).find((job) => job.owner === "s1");
       const s2Job = host.jobs.list(brandSessionId("s2")).find((job) => job.owner === "s2");
       const agentless = host.jobs.list().find((job) => job.owner === undefined);
@@ -2718,11 +2861,13 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
         throw new Error("三条作业都在册");
       }
       host.emit(SESSION_DISPOSED, { id: "s1" });
+
       expect(host.jobs.get(s1Job.id, brandSessionId("s1")).status, "s1 的作业被收").toBe(
         "stopping",
       );
       expect(host.jobs.get(s2Job.id, brandSessionId("s2")).status, "s2 的作业不动").toBe("running");
       expect(host.jobs.get(agentless.id).status, "agentless 作业不动").toBe("running");
+
       for (const proc of host.shell.procs) {
         proc.settle();
       }
@@ -2736,13 +2881,17 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
       const [proc] = host.shell.procs;
       const [job] = host.jobs.list();
       host.emit(SESSION_DISPOSED, { id: "s1" });
+
       expect(host.jobs.get(onlyJob(job)).status, "agentless 不归这条会话").toBe("running");
       expect(proc?.killCount).toBe(0);
+
       for (const dispose of host.effectDisposers) {
         dispose();
       }
+
       expect(host.jobs.get(onlyJob(job)).status, "卸载时统一收").toBe("stopping");
       expect(proc?.killCount).toBe(1);
+
       proc?.settle();
       await settledTick();
     });
@@ -2756,11 +2905,13 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
       for (const dispose of host.effectDisposers) {
         dispose();
       }
+
       expect(
         host.jobs.get(onlyJob(job), brandSessionId("s1")).status,
         "台账里有主人的作业也要收",
       ).toBe("stopping");
       expect(proc?.killCount).toBe(1);
+
       proc?.settle();
       await settledTick();
     });
@@ -2772,10 +2923,13 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
       const [proc] = host.shell.procs;
       proc?.settle();
       await settledTick();
+
       expect(host.jobs.list(brandSessionId("s1"))).toHaveLength(1);
+
       for (const dispose of host.effectDisposers) {
         dispose();
       }
+
       expect(host.jobs.list(brandSessionId("s1")), "已落定记录随卸载移除").toStrictEqual([]);
     });
 
@@ -2787,6 +2941,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
       proc?.settle();
       await settledTick();
       host.emit(SESSION_DISPOSED, { id: "s1" });
+
       expect(host.jobs.list(brandSessionId("s1")), "会话的记录随会话回收").toStrictEqual([]);
       expect(proc?.killCount).toBe(0);
     });
@@ -2807,7 +2962,9 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
       for (const dispose of host.effectDisposers) {
         dispose();
       }
+
       expect(host.jobs.get(foreign).status, "别的 kind 的作业不动").toBe("running");
+
       foreignGate.resolve({ status: "completed" });
       proc?.settle();
       await settledTick();
@@ -2820,10 +2977,14 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
       const [proc] = host.shell.procs;
       const [job] = host.jobs.list(brandSessionId("s1"));
       host.emit(SESSION_DISPOSED, {});
+
       expect(host.jobs.get(onlyJob(job), brandSessionId("s1")).status).toBe("running");
+
       host.emit(SESSION_DISPOSED, { id: "" });
+
       expect(host.jobs.get(onlyJob(job), brandSessionId("s1")).status).toBe("running");
       expect(proc?.killCount).toBe(0);
+
       proc?.settle();
       await settledTick();
     });
@@ -2839,6 +3000,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
       const uncaught = await collectUncaught(async () => {
         host.emit(SESSION_DISPOSED, { id: "s1" });
       });
+
       // 事件处理器里抛出的错误由 Node 以 `process.nextTick(() => { throw err })` 重抛 ⇒ 未捕获
       // 异常 ⇒ **整个宿主进程退出**（本机实跑复现）。会话结束时再炸一次宿主没有任何补救价值，
       // 所以这一分支必须自己处理。
@@ -2848,6 +3010,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
       expect(real.list(brandSessionId("s1"))[0]?.status, "名册归别人管时不假装收过了").toBe(
         "running",
       );
+
       // 收尾把这条还在跑的作业落定，别把泵留给别人（依据统一写在文件级的 `afterEach` 那一处）。
       proc?.settle();
       await settledTick();
@@ -2869,6 +3032,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
       const uncaught = await collectUncaught(async () => {
         host.emit(SESSION_DISPOSED, { id: "s1" });
       });
+
       expect(uncaught).toStrictEqual([]);
       // 这条断言才是 `killProc` 自己的牙齿（而不是 `stop` 那层 catch 顺带兜住）：官方 `killJob`
       // 先调 `job.cancel()` 再把记录推到 stopping（installed dsh-jobs-local:611-622），
@@ -2877,6 +3041,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
         host.jobs.get(onlyJob(job), brandSessionId("s1")).status,
         "cancel 抛错不能把记录留在 running",
       ).toBe("stopping");
+
       // 收尾落定（依据统一写在文件级的 `afterEach` 那一处）。
       proc.settle();
       await settledTick();
@@ -2891,11 +3056,13 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
       applyPlugin(host);
       await toolOf(host, "ocr_review").execute({ repo: "/repo", wait: false }, makeExec());
       const [job] = host.jobs.list();
+
       expect(String(job?.id)).toMatch(OCR_JOB_ID);
       expect(job?.kind).toBe(OCR_JOB_KIND);
       // label 是给 job_list 看的一行字：哪个工具 + 哪个仓库（命令串本身不外销）。
       expect(job?.label).toBe("ocr_review /repo");
       expect(job?.status).toBe("running");
+
       const [proc] = host.shell.procs;
       proc?.emit("stdout", "reviewing 12 files\n");
       proc?.emit("stderr", "warn: rate limit\n");
@@ -2909,9 +3076,12 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
           (byChannel.get(chunk.channel ?? "(none)") ?? "") + chunk.text,
         );
       }
+
       expect(byChannel.get("stdout")).toBe("reviewing 12 files\n");
       expect(byChannel.get("stderr")).toBe("warn: rate limit\n");
+
       const settled = host.jobs.get(onlyJob(job));
+
       // 注册表面的 `get()` 返回的就是记录本身（官方 d.ts 非可选，本文件别处也是直接取
       // 成员），且 `onlyJob` 已经先把「作业没登记」拦成响亮失败 ⇒ 这里不写 `?.`。
       expect(settled.status).toBe("completed");
@@ -2929,16 +3099,19 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
       // 按 HISTORY_MAX 剪就是 HISTORY_MAX+1 条：README 的"只留最近 10 条"与卡片 404 文案
       // 说的都是在册上限，那一格是实现与文案的分歧（此前修的是剪枝边界，这条用例回到不变量）。
       const eleventh = await startBackgroundRuns(host, 1);
+
       expect(host.jobs.list().map((job) => String(job.id))).toStrictEqual([
         ...firstBatch.slice(1),
         ...eleventh,
       ]);
+
       await settleBackgroundRuns(host, 10);
       // 第 12 条登记时最老那条才走。注册表只在显式 remove 前保留落定记录 ⇒ 本包不剪就是
       // 每次评审永久留一条记录外加一只最多 256 KiB 的环。
       const twelfth = await startBackgroundRuns(host, 1);
       await settleBackgroundRuns(host, 11);
       const ids = host.jobs.list().map((job) => String(job.id));
+
       expect(ids).toStrictEqual([...firstBatch.slice(2), ...eleventh, ...twelfth]);
       expect(ids.length, "在册条数任何时刻都不越界").toBeLessThanOrEqual(HISTORY_MAX);
     });
@@ -2952,7 +3125,9 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
       if (firstJob === undefined) {
         throw new Error("第一条评审作业未登记");
       }
+
       expect(host.jobs.kill(firstJob.id, undefined, "先停第一条")).toBe("requested");
+
       // 第一条停在 stopping（done 故意不落定）。此后并发起 9 条（1 stopping + 9 running
       // 正好到容量闸的 10），落定后再单起两条 ⇒ 两次裁剪都只能挑已落定的。
       await startBackgroundRuns(host, 9);
@@ -2962,6 +3137,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
       await startBackgroundRuns(host, 1);
       await settleBackgroundRuns(host, 11);
       const ids = host.jobs.list().map((job) => `${String(job.id)}:${job.status}`);
+
       expect(ids).toContain(`${String(firstJob.id)}:stopping`);
       expect(running?.killCount, "取消只发过一次，裁剪不许再杀它").toBe(1);
     });
@@ -2969,6 +3145,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
     it("宿主没装 ctx.jobs ⇒ 点名缺件，且绝不起进程", async () => {
       const host = makeHost({ jobs: false });
       applyPlugin(host);
+
       await expect(
         toolOf(host, "ocr_review").execute({ repo: "/repo", wait: false }, makeExec()),
       ).rejects.toThrow(/no ctx\.jobs/u);
@@ -2985,6 +3162,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
         { repo: "/repo", wait: true },
         makeExec(),
       );
+
       expect((result as { status: string }).status).toBe("success");
     });
 
@@ -3008,6 +3186,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
         });
       }
       detachBash();
+
       await expect(
         toolOf(host, "ocr_review").execute({ repo: "/repo", wait: false }, makeExec()),
       ).rejects.toThrow(/background job limit reached/u);
@@ -3024,9 +3203,12 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
         label: "bare start",
         run: () => ({ cancel: noop, done: Promise.resolve({ status: "completed" as const }) }),
       };
+
       // 未经本包端点、也没有任何 controller 的裸 start 先被拒（官方那道闸）。
       expect(() => host.jobs.start(spec)).toThrow(/no job controller serves this agent/u);
+
       await toolOf(host, "ocr_review").execute({ repo: "/repo", wait: false }, makeExec());
+
       // 起完之后再裸 start 仍是拒：留一枚常驻 token 的后果是"宿主故意没装 job 工具"的
       // 组成里替全宿主开着 start 的大门。
       expect(() => host.jobs.start(spec)).toThrow(/no job controller serves this agent/u);
@@ -3038,16 +3220,21 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
       await toolOf(host, "ocr_review").execute({ repo: "/repo", wait: false }, makeExec());
       const [proc] = host.shell.procs;
       const [job] = host.jobs.list();
+
       expect(host.jobs.list()).toHaveLength(1);
+
       for (const dispose of host.effectDisposers) {
         dispose();
       }
+
       expect(host.jobs.get(onlyJob(job)).status, "注册表随宿主活着，不杀它就永远停在 running").toBe(
         "stopping",
       );
       expect(proc?.killCount, "取消经 cancel() 落到 proc.kill").toBe(1);
+
       proc?.settle();
       await settledTick();
+
       // 理由取字典而不是复述中文串：改文案不该让这条契约用例红（zvec 同位早已如此）。
       expect(host.jobs.get(onlyJob(job)).detail).toContain(zh.jobReasonUnload);
     });
@@ -3066,6 +3253,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
       }
       proc?.settle();
       await settledTick();
+
       expect(host.jobs.get(onlyJob(job)).detail).toContain(MESSAGES.en.jobReasonUnload);
     });
 
@@ -3079,14 +3267,17 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
       if (liveId === undefined) {
         throw new Error("第二条评审作业未登记");
       }
+
       // 卸载前的名册：一条已落定 + 一条在跑（窗口剪枝在登记前跑，1 条远没到上限）。
       expect(host.jobs.list().map((job) => String(job.id))).toStrictEqual([
         ...settledRun,
         ...liveRun,
       ]);
+
       for (const dispose of host.effectDisposers) {
         dispose();
       }
+
       // 两件事都做才叫回收：活着的经注册表 kill（推到 stopping、理由进 detail），已落定的
       // remove（连带那只最多 256 KiB 的环）。只 kill 不 remove 的后果——本包不留常驻
       // 状态，禁用后再没有 apply，留下的记录就是永久的。
@@ -3095,6 +3286,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
       ]);
       expect(host.shell.procs[1]?.killCount, "在跑那条由 cancel() 收到进程").toBe(1);
       expect(host.shell.procs[0]?.killCount, "自然落定的那条不该被再杀一遍").toBe(0);
+
       // 收尾把停在 stopping 的那条落定（依据统一写在文件级的 `afterEach` 那一处）。
       host.shell.procs[1]?.settle();
       await settledTick();
@@ -3104,25 +3296,33 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
       // 服务被关掉那一档：卸载效应读到的就是 undefined。没有这条用例，那半个分支
       // 只在编译器里存在，v8 的块覆盖也看不见它。
       const host = makeHost({ jobs: false });
+
       // 前提钉子：这一档替身交不出注册表，用例走的才确实是「安静跳过」那一分支。
       expect(host.get("jobs")).toBeUndefined();
+
       applyPlugin(host);
+
       // 释放器确实登记了，主 fiber 上是四位：生命周期取消、作业回收、会话停止回收，
       // 以及**虚拟 skill 的撤销权**（shared 的 `registerSkill` 拿到 disposer 后交给调用方
       // fiber —— 不交的话插件卸载后 skill 仍留在模型目录里）；页面策略的 configure 释放器
       // 另挂在注入子 fiber 的 injectEffectDisposers 上；否则下面的循环没有实际校验、覆盖率是假象。
       expect(host.effectDisposers).toHaveLength(4);
+
       for (const dispose of host.effectDisposers) {
         dispose();
       }
+
       // 没有注册表可读 ⇒ 回收整条跳过：名册里一条记录都没被写过（真回收会留下 stopping/detail）。
       expect(host.jobs.list()).toStrictEqual([]);
     });
 
     it("会话 dispose 时宿主已经没有 ctx.jobs ⇒ 安静跳过，不抛穿事件总线", () => {
       const host = makeHost({ jobs: false });
+
       expect(host.get("jobs")).toBeUndefined();
+
       applyPlugin(host);
+
       // 监听器确实挂上了：否则下面的 emit 没有实际校验作用、覆盖是假象。
       expect(host.listeners.has(SESSION_DISPOSED)).toBe(true);
       expect(() => {
@@ -3148,6 +3348,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
         [proc] = host.shell.procs;
         [job] = host.jobs.list();
         await vi.advanceTimersByTimeAsync(120 * 60_000 + 10);
+
         expect(host.jobs.get(onlyJob(job)).status, "到点应经注册表收，而不是绕过它杀进程").toBe(
           "stopping",
         );
@@ -3157,6 +3358,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
       }
       proc?.settle();
       await settledTick();
+
       // 和上面「取消经注册表收」那条形状相同：整串固定（生产者结局 + 注册表追加的 reason），reason
       // 按实际的兜底窗口换算（这条用例自己配的 120 分钟，不把文案里的「2 小时」写死）。原先只
       // `toContain(...)` 是字典值的一段 ⇒ 拼接次序坏了也不会红。
@@ -3200,6 +3402,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
         // 有主作业对无 caller 的视图不可见（同一道 owner 闸）⇒ 枚举也要带会话。
         [job] = host.jobs.list(session);
         await vi.advanceTimersByTimeAsync(120 * 60_000 + 10);
+
         expect(
           host.jobs.get(onlyJob(job), session).status,
           "有主作业到点必须经注册表收，窗口不能形同虚设",
@@ -3226,9 +3429,12 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
       proc?.emit("stdout", "beta");
       await pumpTick();
       const read = host.jobs.readAt(onlyJob(job), 0);
+
       expect(read.chunks.map((chunk) => chunk.text)).toStrictEqual(["alpha ", "beta"]);
+
       proc?.settle();
       await settledTick();
+
       expect(
         host.jobs
           .readAt(onlyJob(job), 0)
@@ -3258,6 +3464,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
         .readAt(onlyJob(job), 0)
         .chunks.map((chunk) => chunk.text)
         .join("");
+
       expect(texts).toContain("before the reader broke");
       expect(texts).toContain("输出读取失败");
       expect(texts.match(/输出读取失败/gu), "说明只写一次，别每拍灌一条").toHaveLength(1);
@@ -3269,6 +3476,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
 
   describe("文件和扫描预览", () => {
     let host: FakeHost;
+
     beforeEach(() => {
       host = makeHost();
       applyPlugin(host);
@@ -3280,6 +3488,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
         { repo: "/repo", preview: true },
         makeExec(),
       )) as { totalFiles: number; reviewableFiles: unknown[]; excludedFiles: unknown[] };
+
       expect(String(host.shell.resolveCalls[0]?.command)).toContain(
         "review --audience agent --format json --preview",
       );
@@ -3294,6 +3503,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
         { repo: "/repo", preview: true, effort: "high", provider: "p", concurrency: 4 },
         makeExec(),
       )) as { ignoredParams: string[]; hint: string };
+
       expect(result.ignoredParams).toStrictEqual(["effort", "provider", "concurrency"]);
       expect(result.hint).toContain("effort, provider, concurrency");
     });
@@ -3308,11 +3518,13 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
       await expect(
         toolOf(host, "ocr_review").execute({ repo: "/repo", preview: "yes" }, makeExec()),
       ).rejects.toThrow(/preview 必须是布尔值/u);
+
       host.shell.scripts.push({ output: "not json" });
       const result = (await toolOf(host, "ocr_review").execute(
         { repo: "/repo", preview: true },
         makeExec(),
       )) as string;
+
       expect(result).toContain("preview 回执");
     });
 
@@ -3322,6 +3534,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
         { repo: "/repo", preview: true, batch: "none", noPlan: true, maxTokens: 100 },
         makeExec(),
       )) as { ignoredParams: string[] };
+
       expect(result.ignoredParams).toStrictEqual(["batch", "noPlan"]);
     });
 
@@ -3335,6 +3548,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
         { repo: "/repo", preview: true },
         makeExec(),
       )) as { ignoredParams: string[]; hint: string };
+
       expect(result.ignoredParams).toStrictEqual([]);
       expect(result.hint).not.toContain("已忽略");
     });
@@ -3345,23 +3559,28 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
         { repo: "/repo", preview: true, path: ["src"] },
         makeExec(),
       )) as { totalFiles: number };
+
       expect(result.totalFiles).toBe(2);
       expect(String(host.shell.resolveCalls[0]?.command)).toContain("--preview");
       await expect(
         toolOf(host, "ocr_scan").execute({ repo: "/repo", preview: true, wait: false }, makeExec()),
       ).rejects.toThrow(/preview 是秒级前台操作/u);
+
       host.shell.scripts.push({ output: "not json" });
       const bad = (await toolOf(host, "ocr_scan").execute(
         { repo: "/repo", preview: true },
         makeExec(),
       )) as string;
+
       expect(bad).toContain("preview 回执");
+
       host.shell.scripts.push({ output: REVIEW_JSON });
       await toolOf(host, "ocr_scan").execute(
         { repo: "/repo", wait: true, noPlan: true, noDedup: true, noSummary: true },
         makeExec(),
       );
       const command = String(host.shell.resolveCalls.at(-1)?.command);
+
       expect(command).toContain("--no-plan");
       expect(command).toContain("--no-dedup");
       expect(command).toContain("--no-summary");
@@ -3372,6 +3591,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
 
   describe("ocr_scan", () => {
     let host: FakeHost;
+
     beforeEach(() => {
       host = makeHost();
       applyPlugin(host);
@@ -3387,6 +3607,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
       // 而 reaper 还要对整条内层再转义一次。故这里只钉子命令骨架与合并后的 path 列表，
       // 命令词的解析形态由 lib/cli.ts 自己的用例覆盖。
       const command = String(host.shell.resolveCalls[0]?.command);
+
       expect(command).toMatch(/scan --audience agent/u);
       expect(command).toContain("src,test");
       expect(result.totalCommentCount).toBe(1);
@@ -3400,8 +3621,10 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
       host.shell.scripts.push({ output: REVIEW_JSON });
       await toolOf(host, "ocr_scan").execute({ repo: "/repo", wait: true }, makeExec());
       const fills = String(host.shell.resolveCalls.at(-1)?.command);
+
       expect(fills).toContain("--max-tokens 30000");
       expect(fills).toContain("--concurrency 4");
+
       // 模型显式传了就用它的：设置里的 30000 不许压回来。
       host.settingsValue["scanMaxTokens"] = 30_000;
       host.shell.scripts.push({ output: REVIEW_JSON });
@@ -3410,6 +3633,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
         makeExec(),
       );
       const explicit = String(host.shell.resolveCalls.at(-1)?.command);
+
       expect(explicit).toContain("--max-tokens 12000");
       expect(explicit).not.toContain("--max-tokens 30000");
     });
@@ -3420,9 +3644,12 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
         { repo: "/repo", wait: true },
         makeExec(),
       )) as string;
+
       expect(failed).toMatch(/合法 JSON/u);
+
       const outPath = String(outputPathOf(String(host.shell.resolveCalls[0]?.command)));
       host.shell.scripts.push({});
+
       await expect(
         toolOf(host, "ocr_scan").execute({ repo: "/repo", wait: true }, makeExec()),
       ).rejects.toThrow(/未写出 --output 文件/u);
@@ -3434,6 +3661,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
         { repo: "/repo", wait: false },
         makeExec(),
       )) as { tool: string };
+
       expect(receipt.tool).toBe("ocr_scan");
     });
   });
@@ -3443,6 +3671,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
   describe("runForeground 错误映射", () => {
     let host: FakeHost;
     let preview: FakeTool;
+
     beforeEach(() => {
       host = makeHost();
       applyPlugin(host);
@@ -3452,6 +3681,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
     it("超时 ⇒ 点名实际生效分钟数与行动建议", async () => {
       host.settingsValue["foregroundWaitMinutes"] = 3;
       host.shell.scripts.push({ exitCode: null, timedOut: true });
+
       await expect(preview.execute({ repo: "/repo", wait: true }, makeExec())).rejects.toThrow(
         /实际生效 3 分钟/u,
       );
@@ -3464,6 +3694,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
       host.settingsValue["foregroundWaitMinutes"] = 60;
       host.shell.maxTimeoutMs = 600_000;
       host.shell.scripts.push({ exitCode: null, timedOut: true });
+
       await expect(preview.execute({ repo: "/repo", wait: true }, makeExec())).rejects.toThrow(
         /实际生效 10 分钟/u,
       );
@@ -3475,6 +3706,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
       host.settingsValue["foregroundWaitMinutes"] = 10;
       host.shell.maxTimeoutMs = 600_000;
       host.shell.scripts.push({ exitCode: null, timedOut: true });
+
       await expect(preview.execute({ repo: "/repo", wait: true }, makeExec())).rejects.toThrow(
         /实际生效 10 分钟/u,
       );
@@ -3482,10 +3714,13 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
 
     it("aborted ⇒ 被中止；exit 127 ⇒ 安装指引", async () => {
       host.shell.scripts.push({ exitCode: null, aborted: true });
+
       await expect(preview.execute({ repo: "/repo", wait: true }, makeExec())).rejects.toThrow(
         /被中止/u,
       );
+
       host.shell.scripts.push({ exitCode: 127 });
+
       await expect(preview.execute({ repo: "/repo", wait: true }, makeExec())).rejects.toThrow(
         /命令不存在/u,
       );
@@ -3493,14 +3728,19 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
 
     it("其它退出码 ⇒ stderr（空则退 stdout）、超 800 字符走中间省略、全空只报退出码", async () => {
       host.shell.scripts.push({ exitCode: 1, stderrText: "boom: provider 未配置" });
+
       await expect(preview.execute({ repo: "/repo", wait: true }, makeExec())).rejects.toThrow(
         /exit=1）：boom: provider 未配置/u,
       );
+
       host.shell.scripts.push({ exitCode: 2, stderrText: "", stdoutText: "y".repeat(900) });
+
       await expect(preview.execute({ repo: "/repo", wait: true }, makeExec())).rejects.toThrow(
         /中间省略/u,
       );
+
       host.shell.scripts.push({ exitCode: 3, stderrText: "", stdoutText: "" });
+
       await expect(preview.execute({ repo: "/repo", wait: true }, makeExec())).rejects.toThrow(
         /^ocr 执行失败（exit=3）$/u,
       );
@@ -3515,6 +3755,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
         stderrText:
           'resume rejected: the workspace changed since session "s-1" — resume requires the same uncommitted changes; start a new review instead of resuming',
       });
+
       await expect(
         toolOf(host, "ocr_review").execute(
           { repo: "/repo", resume: "s-1", wait: true },
@@ -3526,6 +3767,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
     it("不认识的英文报错原样带回：翻译只做 resume 那一族", async () => {
       // 把不该翻译的也翻译掉，等于让模型读不到真因（与上一条互为对照）。
       host.shell.scripts.push({ exitCode: 1, stderrText: "something else broke: exit 2" });
+
       await expect(
         toolOf(host, "ocr_review").execute(
           { repo: "/repo", resume: "s-1", wait: true },
@@ -3545,6 +3787,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
       const error = (await preview
         .execute({ repo: "/repo", wait: true }, makeExec())
         .catch((error_: unknown) => error_ as Error)) as Error;
+
       expect(error.message).toMatch(/REDACTED/u);
       expect(error.message).not.toContain("sk-");
     });
@@ -3553,14 +3796,17 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
       host.shell.scripts.push({ stdoutText: "partial", stdoutTruncated: true });
       // "partial" 不是合法 JSON ⇒ preview 走解析失败分支，诚实值就是那段说明字符串。
       const result = (await preview.execute({ repo: "/repo", wait: true }, makeExec())) as string;
+
       expect(result).toContain("已截断");
       expect(result).not.toContain("完整输出已落盘");
+
       host.shell.scripts.push({
         stdoutText: "partial",
         stdoutTruncated: true,
         stdoutSpillPath: "/tmp/spill.txt",
       });
       const spilled = (await preview.execute({ repo: "/repo", wait: true }, makeExec())) as string;
+
       expect(spilled).toContain("/tmp/spill.txt");
     });
 
@@ -3568,6 +3814,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
       host.settingsValue["foregroundWaitMinutes"] = "soon";
       host.shell.scripts.push({ stdoutText: "{}" });
       await preview.execute({ repo: "/repo", wait: true }, makeExec());
+
       expect(host.shell.resolveCalls[0]?.timeoutMs).toBe(2_147_483_647);
     });
 
@@ -3579,6 +3826,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
       // 的 number-literal-case 判大写，两条 gate 互斥（shared/lib/text.ts 同款处置）。
       const cjkEmoji =
         "审查结论：此处需修正\u{1F6D1}并补充测试\u{1F468}‍\u{1F469}‍\u{1F467}‍\u{1F466}".repeat(60);
+
       // 自守一：那 3 枚 ZWJ 是实际字符（上面这条是 brief 的逐字 fixture），它们撑着
       // 「周期 28 码元 ⇒ 500 = 17×28 + 24 正好切在 👧 的高代理上」这块地基。ZWJ 一旦被
       // 编辑器/format/sed 抹掉，周期变 25、500 % 25 === 0 ⇒ 切点落在合法对边界
@@ -3587,14 +3835,18 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
       // 自守二：直接钉「裸 slice 在这儿确实切开了代理对」（500 = RAW_ECHO_LIMIT），
       // 与上一条互为备份。
       expect(cjkEmoji.slice(0, 500).isWellFormed()).toBe(false);
+
       host.shell.scripts.push({ stdoutText: cjkEmoji });
       const result = (await preview.execute({ repo: "/repo", wait: true }, makeExec())) as string;
+
       // 自守三：另两条无效通道——回显原文这条路真走了吗？真截断了吗？（parseDelegatePreview
       // 哪天收下这份输入就不进 echoRaw 分支；上限哪天形同不设也不留孤立代理。两种都白过。）
       expect(result).toContain("输出解析失败");
       expect(result.length).toBeLessThan(cjkEmoji.length);
+
       for (const char of result) {
         const point = char.codePointAt(0) ?? 0;
+
         expect(point >= 55_296 && point <= 57_343, `结果含孤立代理 U+${point.toString(16)}`).toBe(
           false,
         );
@@ -3606,9 +3858,11 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
       // 的高代理（裸前切留下它），倒数第 400 码元正好是 👩 的低代理（裸后切留下它）。
       // 两条裸 slice 的 isWellFormed 自守就是本用例的牙齿：切点哪天不咬代理对了，当场红。
       const detail = `头部哨兵${"·".repeat(10)}${FAMILY.repeat(100)}${"·".repeat(4)}尾部哨兵`;
+
       expect(detail).toHaveLength(1122);
       expect(detail.slice(0, 400).isWellFormed()).toBe(false);
       expect(detail.slice(-400).isWellFormed()).toBe(false);
+
       host.shell.scripts.push({ exitCode: 2, stderrText: detail });
       // 拒绝消息就是进会话日志的那一条，要的是全串而不是正则命中的一截。
       const message = String(
@@ -3616,11 +3870,16 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
           .execute({ repo: "/repo", wait: true }, makeExec())
           .catch((error: unknown) => error),
       );
+
       expect(message.isWellFormed()).toBe(true);
+
       const halves = message.split(zh.middleEllipsis);
+
       // 省略号只有一枚 ⇒ 头切与尾切都真的跑了。
       expect(halves).toHaveLength(2);
+
       const [headHalf = "", tailHalf = ""] = halves;
+
       // 两半的归属：把 truncateEnd 与 truncateStart 对调同样不留孤立代理（两个函数各自
       // 都是安全的），只会让前后内容掉头 ⇒ 这两条是那次对调的捕手。
       expect(headHalf).toContain("头部哨兵");
@@ -3632,6 +3891,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
 
   describe("delegate 与 session 的输出映射", () => {
     let host: FakeHost;
+
     beforeEach(() => {
       host = makeHost();
       applyPlugin(host);
@@ -3662,6 +3922,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
         deletions: number;
         excludedFiles: unknown[];
       };
+
       expect(result.mergeBase).toBe("abc");
       expect(result.totalFiles).toBe(1);
       expect(result.reviewableCount).toBe(1);
@@ -3669,8 +3930,10 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
       expect(result.insertions).toBe(3);
       expect(result.deletions).toBe(1);
       expect(result.excludedFiles).toHaveLength(1);
+
       host.shell.scripts.push({ stdoutText: '{"error":"nope"}' });
       const bad = (await preview.execute({ repo: "/repo", wait: true }, makeExec())) as string;
+
       expect(bad).toMatch(/preview 输出解析失败/u);
     });
 
@@ -3687,6 +3950,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
       const result = (await preview.execute({ repo: "/repo", wait: true }, makeExec())) as {
         mergeBase: string | null;
       };
+
       expect(result.mergeBase).toBeNull();
     });
 
@@ -3705,9 +3969,12 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
       const ok = (await rule.execute({ repo: "/repo", paths: ["a.ts"] }, makeExec())) as {
         groupCount: number;
       };
+
       expect(ok.groupCount).toBe(1);
+
       host.shell.scripts.push({ stdoutText: "[1,2]" });
       const bad = (await rule.execute({ repo: "/repo", paths: ["a.ts"] }, makeExec())) as string;
+
       expect(bad).toMatch(/rule 输出解析失败/u);
     });
 
@@ -3717,7 +3984,9 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
       const empty = (await session.execute({ repo: "/repo" }, makeExec())) as {
         sessionOutput: string;
       };
+
       expect(empty.sessionOutput).toMatch(/暂无历史评审会话/u);
+
       // comments 的空数组是「该会话没有评论」，不是「没有任何历史会话」；投影必须
       // 保留 kind/total，否则一次成功的查询会被说成没跑过评审。
       host.shell.scripts.push({ stdoutText: "[]" });
@@ -3725,7 +3994,9 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
         { repo: "/repo", action: "comments", id: "s" },
         makeExec(),
       )) as { sessionOutput: Record<string, unknown> };
+
       expect(noComments.sessionOutput).toMatchObject({ kind: "comments", total: 0 });
+
       // 超过旧 12KB 闸的 list：投影只保留摘要字段，未知的大字段（这里是 filler）被丢掉，
       // 因此既不会把 payload 截成假完整，也不会把明文 key 带出去。
       host.shell.scripts.push({
@@ -3744,17 +4015,21 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
       const long = (await session.execute({ repo: "/repo", action: "list" }, makeExec())) as {
         sessionOutput: Record<string, unknown>;
       };
+
       expect(long.sessionOutput).toMatchObject({ kind: "list" });
       expect(JSON.stringify(long.sessionOutput)).toContain('"sessionId":"s"');
       expect(JSON.stringify(long.sessionOutput)).not.toContain(PLAIN_KEY);
       expect(JSON.stringify(long.sessionOutput)).not.toContain("[截断]");
+
       host.shell.scripts.push({ stdoutText: `[{"session_id":"s","note":"${PLAIN_KEY}"}]` });
       const shown = (await session.execute(
         { repo: "/repo", action: "show", id: "s" },
         makeExec(),
       )) as { sessionOutput: Record<string, unknown> };
+
       expect(JSON.stringify(shown.sessionOutput)).toContain("s");
       expect(JSON.stringify(shown.sessionOutput)).not.toContain(PLAIN_KEY);
+
       // session_end 的 retry report 不在 show --json 里：显式 show 时读会话 JSONL 末行，
       // 缺失时保持 null，不能伪造「零重试」。
       const sessionFile = path.join(HOME, "session-retry.jsonl");
@@ -3788,6 +4063,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
           retryReport: Record<string, unknown> | null;
         };
       };
+
       expect(withReport.sessionOutput.retryReport).toMatchObject({
         schemaVersion: "1",
         totalRequests: 5,
@@ -3795,6 +4071,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
         totalRetries: 3,
         failedRequests: 1,
       });
+
       // 报告缺失/空文件/坏 JSON/末条不是 session_end：一律 null，不伪造零重试。
       const noReportCases: { path: string; body: string }[] = [
         { path: "", body: "" },
@@ -3829,8 +4106,10 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
       );
       for (const execution of noReportExecutions) {
         const missing = execution as { sessionOutput: { retryReport: unknown } };
+
         expect(missing.sessionOutput.retryReport).toBeNull();
       }
+
       await expect(
         session.execute({ repo: "/repo", action: "rm -rf /" }, makeExec()),
       ).rejects.toThrow(/action 非法/u);
@@ -3872,6 +4151,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
         };
       };
       const projected = result.sessionOutput;
+
       expect(projected.kind).toBe("comments");
       expect(projected.total).toBe(2);
       expect(projected.comments).toHaveLength(2);
@@ -3879,6 +4159,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
       expect(projected.comments[0]?.thinking).toBeUndefined();
       expect(projected.thinkingOmitted).toBe(1);
       expect(JSON.stringify(result.sessionOutput)).not.toContain("推理");
+
       // 结构化投影仍是模型可见输出：评论正文/代码片段里出现密钥形态时必须脱敏，
       // 不能因为从 raw 改成 JSON 投影就绕过 output.ts 那道闸。
       host.shell.scripts.push({
@@ -3888,11 +4169,13 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
         { repo: "/repo", action: "comments", id: "s" },
         makeExec(),
       )) as { sessionOutput: Record<string, unknown> };
+
       expect(JSON.stringify(redacted.sessionOutput)).not.toContain(PLAIN_KEY);
     });
 
     it("session 参数守卫、spill 读回失败与 export 缺文件都走可读错误", async () => {
       const session = toolOf(host, "ocr_session");
+
       await expect(
         session.execute(
           { repo: "/repo", action: "comments", id: "s", includeThinking: "yes" },
@@ -3905,12 +4188,15 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
           makeExec(),
         ),
       ).rejects.toThrow(/commentLimit 需要/u);
+
       host.shell.scripts.push({ stdoutText: '[{"path":"a.ts","content":"正文"}]' });
       const ok = (await session.execute(
         { repo: "/repo", action: "comments", id: "s", includeThinking: true, commentLimit: 2 },
         makeExec(),
       )) as { sessionOutput: Record<string, unknown> };
+
       expect(ok.sessionOutput).toMatchObject({ kind: "comments" });
+
       // stdout 被截断但 spill 文件读不回来：退回截断原文，不能把整次调用打成失败。
       host.shell.scripts.push({
         stdoutText: '[{"path":"a.ts","content":"trunc',
@@ -3921,9 +4207,12 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
         { repo: "/repo", action: "comments", id: "s" },
         makeExec(),
       )) as { sessionOutput: string };
+
       expect(fallback.sessionOutput).toContain("trunc");
+
       // export exit 0 但 SQLite 没写出 HTML：拒绝而不是把半成品路径交出去。
       host.shell.scripts.push({ stdoutText: "[]" });
+
       await expect(
         session.execute({ repo: "/repo", action: "export", id: "s" }, makeExec()),
       ).rejects.toThrow(/预期 HTML 没有出现/u);
@@ -3953,15 +4242,19 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
         makeExec(),
       );
       const previewCommand = String(host.shell.resolveCalls.at(-1)?.command);
+
       expect(previewCommand).toContain("--background-file");
       expect(previewCommand).toContain("--rule");
       expect(previewCommand).toContain("--max-git-procs 4");
+
       const rule = toolOf(host, "ocr_delegate_rule");
       host.shell.scripts.push({
         stdoutText: JSON.stringify({ schema_version: 1, groups: [] }),
       });
       await rule.execute({ repo, paths: ["a.ts"], rule: "rule.json" }, makeExec());
+
       expect(String(host.shell.resolveCalls.at(-1)?.command)).toContain("--rule");
+
       rmSync(repo, { recursive: true, force: true });
     });
 
@@ -3994,6 +4287,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
         reviewableCount: number;
         excludedCount: number;
       };
+
       expect(result.reviewableFiles).toHaveLength(1000);
       expect(result.excludedFiles).toHaveLength(1000);
       expect(result.reviewableDropped).toBe(1);
@@ -4009,6 +4303,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
         { repo: "/repo", action: "compare", before: "b", after: "a" },
         makeExec(),
       )) as { before: { sessionId: string }; counts: { new: number; resolved: number } };
+
       expect(result.before.sessionId).toBe("b");
       expect(result.counts).toStrictEqual({ new: 1, persisting: 0, resolved: 1, notReviewed: 0 });
       expect(String(host.shell.resolveCalls[0]?.command)).toContain(
@@ -4017,12 +4312,14 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
       await expect(
         session.execute({ repo: "/repo", action: "compare", before: "b" }, makeExec()),
       ).rejects.toThrow(/需要同时给出 before 与 after/u);
+
       // 退出 0 但回执不是四桶 JSON：原样回显，不把坏回执说成「没有变化」。
       host.shell.scripts.push({ stdoutText: "not json" });
       const bad = (await session.execute(
         { repo: "/repo", action: "compare", before: "b", after: "a" },
         makeExec(),
       )) as { sessionOutput: string; hint: string };
+
       expect(bad.sessionOutput).toContain("not json");
       expect(bad.hint).toContain("new");
     });
@@ -4035,11 +4332,13 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
         { repo: "/repo", action: "export", id: "s1" },
         makeExec(),
       )) as { sessionOutput: string; hint: string };
+
       expect(exported.sessionOutput.endsWith(path.join(EXPORT_HTML))).toBe(true);
       // 导出的 HTML 是给用户看的成品，不是喂回模型的正文：hint 必须点出交付路径（present），
       // 否则模型多半只把它当一条日志，用户永远看不到那份报告。
       expect(exported.hint).toContain("present");
       expect(String(host.shell.resolveCalls[0]?.command)).toContain("session export");
+
       rmSync(path.dirname(exported.sessionOutput), { recursive: true, force: true });
       host.shell.scripts.push({ stdoutText: "[]" });
       await session.execute(
@@ -4053,11 +4352,14 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
         makeExec(),
       );
       const command = String(host.shell.resolveCalls.at(-1)?.command);
+
       expect(command).toContain("--severity 'high'");
       expect(command).toContain("--category 'bug'");
       expect(command).toContain("-- 's1'");
+
       // export 子进程失败：拒绝并且不把半成品路径交出去。
       host.shell.scripts.push({ exitCode: 1, stderrText: "export failed" });
+
       await expect(
         session.execute({ repo: "/repo", action: "export", id: "s1" }, makeExec()),
       ).rejects.toThrow(/export failed/u);
@@ -4066,6 +4368,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
 
   describe("规则诊断与 LLM 诊断", () => {
     let host: FakeHost;
+
     beforeEach(() => {
       host = makeHost();
       applyPlugin(host);
@@ -4077,16 +4380,19 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
         { repo: "/repo", path: "src/a.ts" },
         makeExec(),
       )) as { output: string; hint: string };
+
       expect(result.output).toContain("Source: System built-in");
       expect(result.hint).toContain("Source");
       expect(String(host.shell.resolveCalls[0]?.command)).toContain(
         "rules check --repo '/repo' -- 'src/a.ts'",
       );
+
       host.shell.scripts.push({ stdoutText: "x".repeat(12_001) });
       const long = (await toolOf(host, "ocr_rules_check").execute(
         { repo: "/repo", path: "src/a.ts" },
         makeExec(),
       )) as { output: string };
+
       expect(long.output).toContain("[截断]");
     });
 
@@ -4096,15 +4402,20 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
         { action: "providers" },
         makeExec(),
       )) as { output: string };
+
       expect(providers.output).toContain("Built-in providers");
       expect(String(host.shell.resolveCalls[0]?.command)).toContain("llm providers --color never");
+
       host.shell.scripts.push({ stdoutText: "gpt-6\n" });
       await toolOf(host, "ocr_llm").execute({ action: "models" }, makeExec());
+
       expect(String(host.shell.resolveCalls.at(-1)?.command)).toContain("llm models --color never");
+
       host.shell.scripts.push({ stdoutText: "y".repeat(12_001) });
       const long = (await toolOf(host, "ocr_llm").execute({ action: "providers" }, makeExec())) as {
         output: string;
       };
+
       expect(long.output).toContain("[截断]");
       await expect(toolOf(host, "ocr_llm").execute({ action: "test" }, makeExec())).rejects.toThrow(
         /action 非法/u,
@@ -4134,11 +4445,13 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
 
     it("descriptors() 原样透传 settings.describe()（不做任何 YAML 再解析）", () => {
       const gateway = createGateway(makeHost() as unknown as GatewayArg);
+
       expect(gateway.descriptors().map((descriptor) => descriptor.ns)).toContain("llm-pi-ai");
     });
 
     it("descriptors() 在 settings 服务缺席时抛可读错，不返回空表", () => {
       const gateway = createGateway(makeHost({ settingsService: false }) as unknown as GatewayArg);
+
       expect(() => gateway.descriptors()).toThrow(/设置服务/u);
     });
 
@@ -4167,6 +4480,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
     it("credentialConfigured 走 describe、credentialSource 走 resolve，只回存在性/层 id", async () => {
       const host = makeHost();
       const gateway = createGateway(host as unknown as GatewayArg);
+
       await expect(gateway.credentialConfigured("AMD_API_KEY")).resolves.toBe(true);
       await expect(gateway.credentialSource("AMD_API_KEY")).resolves.toBe("file");
       await expect(gateway.credentialConfigured("MISSING_KEY")).resolves.toBe(false);
@@ -4179,6 +4493,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
       const gateway = createGateway(
         makeHost({ credentialsService: false }) as unknown as GatewayArg,
       );
+
       await expect(gateway.credentialConfigured("AMD_API_KEY")).resolves.toBe(false);
       await expect(gateway.credentialSource("AMD_API_KEY")).resolves.toBeUndefined();
     });
@@ -4186,6 +4501,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
     it("不合 ref 语法的名不去烦凭据服务（官方 isCredentialRefName 的语义）", async () => {
       const host = makeHost();
       const gateway = createGateway(host as unknown as GatewayArg);
+
       await expect(gateway.credentialConfigured("9BAD-KEY")).resolves.toBe(false);
       await expect(gateway.credentialSource("")).resolves.toBeUndefined();
       expect(host.describedRefs).toStrictEqual([]);
@@ -4194,16 +4510,19 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
 
     it("resolve 命中但值为空串 ⇒ 按未配置处理（凭据层「空值即不存在」的同款规则）", async () => {
       const gateway = createGateway(makeHost({ emptyValue: true }) as unknown as GatewayArg);
+
       await expect(gateway.credentialSource("AMD_API_KEY")).resolves.toBeUndefined();
     });
 
     it("凭据服务 describe 抛错 ⇒ 与「未配置」同一降级面，不外抛成 500", async () => {
       const gateway = createGateway(makeHost({ credentialsReject: true }) as unknown as GatewayArg);
+
       await expect(gateway.credentialConfigured("AMD_API_KEY")).resolves.toBe(false);
     });
 
     it("凭据服务 resolve 抛错 ⇒ 按未配置处理（应用据此拒绝，热路径不炸）", async () => {
       const gateway = createGateway(makeHost({ credentialsReject: true }) as unknown as GatewayArg);
+
       await expect(gateway.credentialSource("AMD_API_KEY")).resolves.toBeUndefined();
     });
   });
@@ -4212,6 +4531,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
 
   describe("前台长任务在回执里报墙钟耗时（后台不报）", () => {
     let host: FakeHost;
+
     beforeEach(() => {
       host = makeHost();
       applyPlugin(host);
@@ -4224,6 +4544,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
         makeExec(),
       )) as { hint: string };
       const lines = ok.hint.split("\n");
+
       expect(lines[0]).toBe(zh.reviewSummaryHint);
       // 第二行是耗时：stub 的 shell 立刻返回，所以这里只能钉形态（`…为 <数字+单位>（…）`），
       // 精确数字由 test/duration.test.ts 独立钉住。
@@ -4238,6 +4559,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
         { repo: "/repo", wait: true },
         makeExec(),
       )) as { hint: string };
+
       expect(ok.hint.split("\n")[0]).toBe(zh.reviewSummaryHint);
       expect(ok.hint).toMatch(/本次前台执行的实际墙钟耗时为 \d+[a-z]+/u);
     });
@@ -4247,9 +4569,11 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
         { repo: "/repo", wait: false },
         makeExec(),
       )) as Record<string, unknown>;
+
       // 后台回执是结构化对象：既没有 hint 位，也不许把耗时塞进别的字段。
       expect(receipt["hint"]).toBeUndefined();
       expect(JSON.stringify(receipt)).not.toContain("墙钟");
+
       const [proc] = host.shell.procs;
       proc?.settle();
       await settledTick();
@@ -4261,6 +4585,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
         { repo: "/repo", wait: true },
         makeExec(),
       )) as string;
+
       expect(failed).toBeTypeOf("string");
       expect(failed).toContain("输出解析失败");
       expect(failed).not.toContain("墙钟");
@@ -4277,6 +4602,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
       )) as {
         hint: string;
       };
+
       expect(ok.hint.startsWith(zh.reviewSummaryHint)).toBe(true);
       expect(ok.hint).toContain("9.9.9");
       expect(ok.hint).toContain(EXPECTED_OCR_CLI_VERSION);
@@ -4291,6 +4617,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
       )) as {
         hint: string;
       };
+
       // hint 现在是两段：摘要 + 前台耗时（见「前台耗时」那一组用例）。这条只钉版本那一段——
       // 版本一致时不许出现任何版本结论，耗时是另一条独立的信息，不是「编出来的问题」。
       expect(firstLineOf(ok.hint)).toBe(zh.reviewSummaryHint);
@@ -4307,6 +4634,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
       )) as {
         hint: string;
       };
+
       expect(firstLineOf(ok.hint)).toBe(zh.reviewSummaryHint);
       expect(host.shell.resolveCalls).toHaveLength(1);
     });
@@ -4320,6 +4648,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
         applyPlugin(host);
         await settledTick();
       });
+
       expect(
         rejections,
         "fire-and-forget 自检漏 catch 会把未处理 rejection 交给 Node",
@@ -4337,6 +4666,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
       )) as {
         hint: string;
       };
+
       expect(ok.hint).toContain("0.0.1");
     });
   });
@@ -4347,12 +4677,15 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
       const host = makeHost({ locale: { preference: "en-US" } });
       applyPlugin(host);
       const review = toolOf(host, "ocr_review");
+
       expect(review.description).toBe(MESSAGES.en.reviewToolDescription);
       expect(JSON.stringify(review.parameters)).not.toMatch(/[\u4E00-\u9FFF]/u);
+
       // tuningParams 的 {unit} 插值在两语下都被换成实际量词（不留下未替换的占位符）。
       const concurrency = (
         review.parameters as { properties: { concurrency: { description: string } } }
       ).properties.concurrency.description;
+
       expect(concurrency).toBe("Concurrent group count (OCR --concurrency; unset = OCR native 8)");
       expect(toolOf(host, "ocr_scan").description).toBe(MESSAGES.en.scanToolDescription);
       expect(JSON.stringify(toolOf(host, "ocr_scan").parameters)).toContain("Per-file tool-call");
@@ -4366,6 +4699,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
       applyPlugin(zhHost);
       const zhReview = toolOf(zhHost, "ocr_review");
       const zhScan = toolOf(zhHost, "ocr_scan");
+
       expect(zhReview.description).toContain(
         "maxComments 是设置卡里的全局设置项，不是 ocr_review 的调用参数",
       );
@@ -4380,6 +4714,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
       applyPlugin(enHost);
       const enReview = toolOf(enHost, "ocr_review");
       const enScan = toolOf(enHost, "ocr_scan");
+
       expect(enReview.description).toContain(
         "maxComments is a global setting on the settings card, not an ocr_review parameter",
       );
@@ -4396,6 +4731,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
       applyPlugin(zhHost);
       const zhReview = toolOf(zhHost, "ocr_review");
       const zhScan = toolOf(zhHost, "ocr_scan");
+
       expect(zhReview.description).toContain(
         "timeoutMinutes 是本次调用透传给 OCR 的每任务 --timeout",
       );
@@ -4415,6 +4751,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
       applyPlugin(enHost);
       const enReview = toolOf(enHost, "ocr_review");
       const enScan = toolOf(enHost, "ocr_scan");
+
       expect(enReview.description).toContain("timeoutMinutes is the per-task OCR --timeout");
       expect(enScan.description).toContain("timeoutMinutes is the per-task OCR --timeout");
       expect(enReview.description).toContain("foregroundWaitMinutes");
@@ -4424,14 +4761,19 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
     it("locale 未注册或 preference 为中文系 ⇒ 中文默认（未注册不抛）", () => {
       const unset = makeHost();
       applyPlugin(unset);
+
       expect(toolOf(unset, "ocr_review").description).toBe(MESSAGES.zh.reviewToolDescription);
       expect(unset.sections[0]?.text).toBe(MESSAGES.zh.routingSummary);
       expect(unset.skillsRegistered[0]?.content).toBe(MESSAGES.zh.routingText);
+
       const explicit = makeHost({ locale: { preference: "zh-Hans-CN" } });
       applyPlugin(explicit);
+
       expect(toolOf(explicit, "ocr_session").description).toBe(MESSAGES.zh.sessionToolDescription);
+
       const bogus = makeHost({ locale: { preference: "klingon" } });
       applyPlugin(bogus);
+
       expect(toolOf(bogus, "ocr_scan").description).toBe(MESSAGES.zh.scanToolDescription);
     });
 
@@ -4441,11 +4783,14 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
       const review = toolOf(host, "ocr_review");
       host.settingsValue["foregroundWaitMinutes"] = 2;
       host.shell.scripts.push({ exitCode: null, timedOut: true });
+
       await expect(review.execute({ repo: "/repo", wait: true }, makeExec())).rejects.toThrow(
         /^ocr timed out \(effective 2 min = min\(request, shell\.maxTimeoutMs\)\)/u,
       );
+
       host.shell.scripts.push({ output: `{"error":"auth failed api_key=${PLAIN_KEY}"}` });
       const failed = (await review.execute({ repo: "/repo", wait: true }, makeExec())) as string;
+
       expect(failed).toMatch(
         /ocr output parsing failed: OCR output has an invalid or missing status: \(none\)/u,
       );
@@ -4454,10 +4799,12 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
       // 夸大约一倍。故这里钉的是单位词本身：换成"码元"以外的任何写法这条就红。
       expect(failed).toContain("first 500 UTF-16 code units of the raw output (redacted)");
       expect(failed).not.toContain(PLAIN_KEY);
+
       host.shell.scripts.push({ output: REVIEW_JSON });
       const ok = (await review.execute({ repo: "/repo", wait: true }, makeExec())) as {
         hint: string;
       };
+
       expect(firstLineOf(ok.hint)).toBe(MESSAGES.en.reviewSummaryHint);
     });
 
@@ -4465,6 +4812,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
       const host = makeHost({ locale: { preference: "en" } });
       applyPlugin(host);
       const review = toolOf(host, "ocr_review");
+
       await expect(review.execute({ repo: "relative" }, makeExec())).rejects.toThrow(
         "repo must be an absolute path: relative",
       );
@@ -4474,9 +4822,11 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
       await expect(
         toolOf(host, "ocr_delegate_rule").execute({ repo: "/repo", paths: [] }, makeExec()),
       ).rejects.toThrow("paths is required");
+
       // 同一份入参在中文那份下同判同抛，只是文案不同。
       const zhHost = makeHost();
       applyPlugin(zhHost);
+
       await expect(
         toolOf(zhHost, "ocr_review").execute({ repo: "relative" }, makeExec()),
       ).rejects.toThrow("repo 必须是绝对路径：relative");
@@ -4489,14 +4839,18 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
         { repo: "/repo", wait: false },
         makeExec(),
       )) as { polling: string };
+
       expect(receipt.polling).toBe(MESSAGES.en.backgroundPolling);
+
       const preview = toolOf(host, "ocr_delegate_preview");
       host.shell.scripts.push({ stdoutText: '{"error":"nope"}' });
       const badPreview = (await preview.execute(
         { repo: "/repo", wait: true },
         makeExec(),
       )) as string;
+
       expect(badPreview).toMatch(/^ocr delegate preview output parsing failed/u);
+
       const rule = toolOf(host, "ocr_delegate_rule");
       host.shell.scripts.push({
         stdoutText: JSON.stringify({ groups: [{ files: ["a.ts"], rule: "r" }] }),
@@ -4504,13 +4858,16 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
       const goodRule = (await rule.execute({ repo: "/repo", paths: ["a.ts"] }, makeExec())) as {
         hint: string;
       };
+
       expect(goodRule.hint).toBe(MESSAGES.en.ruleHint);
+
       const session = toolOf(host, "ocr_session");
       host.shell.scripts.push({ stdoutText: "null" });
       const empty = (await session.execute({ repo: "/repo" }, makeExec())) as {
         sessionOutput: string;
         hint: string;
       };
+
       expect(empty.sessionOutput).toBe(MESSAGES.en.sessionEmpty);
       expect(empty.hint).toBe(MESSAGES.en.sessionResumeHint);
     });
@@ -4525,6 +4882,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
         { repo: "/repo" },
         makeExec(),
       )) as string;
+
       expect(host.shell.resolveCalls[0]?.stdoutMaxBytes).toBe(400_000);
       expect(text).toContain("400000");
     });
@@ -4538,6 +4896,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
         { repo: "/repo" },
         makeExec(),
       )) as string;
+
       expect(host.shell.resolveCalls[0]?.stdoutMaxBytes).toBe(1234);
       // 报数失真 = 模型按错的余量规划检索：说明里必须是配置值，而不是写死的 400k。
       expect(text).toContain("1234");
@@ -4552,18 +4911,22 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
       host.jobs = spy.registry;
       applyPlugin(host);
       await toolOf(host, "ocr_review").execute({ repo: "/repo", wait: false }, makeExec());
+
       expect(host.shell.resolveCalls[0]?.stdoutMaxBytes).toBe(4321);
       expect(spy.waits[0]).toBe(5000);
     });
 
     it("三个新字段都不标 volatile ⇒ 不进设置卡表单", () => {
       const form = volatileFormOf(plugin.Config as unknown as SchemaNode);
+
       expect(form?.toSorted()).toStrictEqual(EDITABLE);
+
       for (const key of DEPLOYMENT) {
         expect(configDict()[key]?.meta?.["volatile"]).toBeUndefined();
       }
     });
   });
+
   describe("外部 CLI 可用性前置：两条路都没有候选时不起进程", () => {
     /** 七个工具各自的必填形态（与它们各自的入参闸一致，只为了让 run 走到前置这一行）。 */
     const TOOL_ARGS: Record<string, Record<string, unknown>> = {
@@ -4588,13 +4951,16 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
             .catch((error: unknown): string => (error as Error).message),
         ),
       );
+
       expect(
         reasons.every((message) => message === reasons[0]),
         "七处拒绝理由该是同一句",
       ).toBe(true);
+
       // 拒绝里必须带着**能照着敲**的装法，而且 npm 那条带版本：用户（或模型）拿到这句话
       // 就能装对，不必再去翻文档核对「哪个版本才是插件按着写的」。
       const npm = `npm i -g @alibaba-group/open-code-review@${EXPECTED_OCR_CLI_VERSION}`;
+
       expect(reasons[0]).toContain(npm);
       expect(reasons[0]).toContain(BREW_INSTALL);
       // 钉的是这条短路自己的契约：没找到候选就不该有 shell 请求。
@@ -4609,12 +4975,14 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
         { repo: "/repo", wait: true },
         makeExec(),
       );
+
       expect(result).toBeTypeOf("object");
       expect(host.shell.resolveCalls).toHaveLength(1);
     });
 
     it("assertOcrPresent：bundled 与 path 放行，none 抛并把装法原文带进消息", () => {
       const install = BREW_INSTALL;
+
       expect(() => {
         assertOcrPresent({ source: "bundled", path: "/x", channel: "npm" }, zh, install);
       }).not.toThrow();
@@ -4634,11 +5002,14 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
 
     it("入口的形状：cordis 给两个参数，现场读取在入口这一层接上", () => {
       const host = makeHost();
+
       expect(plugin.apply).toHaveLength(2);
+
       (plugin as unknown as { apply: (ctx: unknown, config: unknown) => void }).apply(
         host,
         liveConfig(host),
       );
+
       // 注册期不问可用性（装载不该被一个外部 CLI 拖下线），所以到这里仍没有任何 shell 请求。
       expect(host.registeredTools.map((tool) => tool.name)).toStrictEqual([
         "ocr_review",
@@ -4662,6 +5033,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
       applyPlugin(host);
       const toolsAfterFirst = host.registeredTools.length;
       const remoteAfterFirst = host.provided.get(OCR_REMOTE_NAMESPACE);
+
       expect(toolsAfterFirst).toBeGreaterThan(0);
       expect(remoteAfterFirst).toBeDefined();
 
@@ -4679,6 +5051,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
       } finally {
         warn.mockRestore();
       }
+
       expect(warned).toHaveLength(1);
       expect(warned[0]).toMatch(/本次装配让路/u);
       expect(host.registeredTools).toHaveLength(toolsAfterFirst);
@@ -4707,6 +5080,7 @@ describe("session export 临时目录清理", () => {
           await utimes(target, eightDaysAgo, eightDaysAgo);
         }),
       );
+
       await expect(sweepStaleSessionExports(base, now, 7 * 24 * 60 * 60 * 1000)).resolves.toBe(1);
       expect(existsSync(old)).toBe(false);
       expect(existsSync(recent)).toBe(true);
@@ -4719,6 +5093,7 @@ describe("session export 临时目录清理", () => {
 
   it("目录不存在 ⇒ 清理静默跳过（绝不挡住导出）", async () => {
     const missing = path.join(tmpdir(), `ocr-no-such-${process.pid}`);
+
     await expect(sweepStaleSessionExports(missing)).resolves.toBe(0);
   });
 
@@ -4750,18 +5125,24 @@ describe("rebaseScanScope：scan 的 path/exclude 重基", () => {
 
   it("from 与 repo 相同 ⇒ 原样返回（无需重基）", () => {
     const args = { repo: top };
+
     expect(rebaseScanScope(args, top, top)).toBe(args);
   });
 
   it("未给/空 path ⇒ 补原目录；空 exclude 保留为空数组", () => {
     const out = rebaseScanScope({ path: null, exclude: [] }, from, top);
+
     expect(out["fileRoot"]).toBe(from);
     expect(out["path"]).toStrictEqual(["pkg/foo"]);
     expect(out["exclude"]).toStrictEqual([]);
+
     // 空数组与只有空白/逗号的字符串同样补回原目录。
     const emptyArrayPath = rebaseScanScope({ path: [] }, from, top)["path"];
+
     expect(emptyArrayPath).toStrictEqual(["pkg/foo"]);
+
     const blankStringPath = rebaseScanScope({ path: " , " }, from, top)["path"];
+
     expect(blankStringPath).toStrictEqual(["pkg/foo"]);
     // 没给 exclude 时不凭空造一个键。
     expect("exclude" in rebaseScanScope({}, from, top)).toBe(false);
@@ -4776,6 +5157,7 @@ describe("rebaseScanScope：scan 的 path/exclude 重基", () => {
       from,
       top,
     );
+
     expect(out["path"]).toStrictEqual([
       "pkg/foo/src",
       ".",
@@ -4787,6 +5169,7 @@ describe("rebaseScanScope：scan 的 path/exclude 重基", () => {
 
   it("逗号串 path 与各形态 exclude 原样/逐项处理", () => {
     const stringPath = rebaseScanScope({ path: "src,../bar" }, from, top)["path"];
+
     expect(stringPath).toStrictEqual(["pkg/foo/src", "pkg/bar"]);
     expect(rebaseScanScope({ path: 42 }, from, top)["path"]).toBe(42);
     expect(rebaseScanScope({ path: ["ok", 42] }, from, top)["path"]).toStrictEqual(["ok", 42]);
@@ -4802,6 +5185,7 @@ describe("rebaseScanScope：scan 的 path/exclude 重基", () => {
 
   it("原始目录不在顶层内 ⇒ 原样返回（不做会改变范围的重基）", () => {
     const args = { path: ["x"] };
+
     expect(rebaseScanScope(args, path.resolve(OUTSIDE_REPO), top)).toBe(args);
   });
 });
@@ -4852,13 +5236,16 @@ describe("装载期自检：只量本地 CLI 版本，上游端点不在装载�
     host.shell.scripts.push({ exitCode: 0, stdoutText: VERSION_OK_OUT });
     applyPlugin(host);
     await settledTick();
+
     expect(host.shell.resolveCalls).toHaveLength(1);
     expect(String(host.shell.resolveCalls[0]?.command)).toContain("version");
+
     const service = host.provided.get(OCR_REMOTE_NAMESPACE) as
       | { providers: () => Promise<Record<string, unknown>> }
       | undefined;
     // 载荷里不再有端点自检那一格：端点结论只由「测试连接」/autoVerify 产生。
     const providers = await service?.providers();
+
     expect(providers).not.toHaveProperty("endpointVerify");
   });
 });
@@ -4871,6 +5258,7 @@ describe("前台超时：显式分钟数由本包自管", () => {
     host.shell.scripts.push({ output: REVIEW_JSON });
     applyPlugin(host);
     await toolOf(host, "ocr_review").execute({ repo: "/repo", wait: true }, makeExec());
+
     expect(host.shell.resolveCalls[0]?.timeoutMs).toBe(30 * 60_000);
 
     const explicitZero = makeHost();
@@ -4879,6 +5267,7 @@ describe("前台超时：显式分钟数由本包自管", () => {
     explicitZero.shell.scripts.push({ output: REVIEW_JSON });
     applyPlugin(explicitZero);
     await toolOf(explicitZero, "ocr_review").execute({ repo: "/repo", wait: true }, makeExec());
+
     expect(explicitZero.shell.resolveCalls[0]?.timeoutMs).toBe(2_147_483_647);
   });
 
@@ -4888,6 +5277,7 @@ describe("前台超时：显式分钟数由本包自管", () => {
     host.shell.scripts.push({ output: REVIEW_JSON });
     applyPlugin(host);
     await toolOf(host, "ocr_review").execute({ repo: "/repo", wait: true }, makeExec());
+
     expect(host.shell.resolveCalls[0]?.timeoutMs).toBe(30 * 60_000);
     expect(host.shell.resolveCalls[0]?.onExpiry).toBe("none");
   });
@@ -4905,7 +5295,9 @@ describe("前台超时：显式分钟数由本包自管", () => {
       expect(run).rejects.toThrow(format(zh.execTimedOutExplicit, { minutes: "30" })),
       vi.advanceTimersByTimeAsync(30 * 60_000),
     ]);
+
     expect(calls[0]?.onExpiry).toBe("none");
+
     vi.useRealTimers();
   });
 });
@@ -4922,6 +5314,7 @@ describe("插件卸载：在跑的前台调用一起断", () => {
     for (const dispose of host.effectDisposers) {
       dispose();
     }
+
     await expect(run).rejects.toThrow(zh.execAborted);
     expect(calls[0]?.signal?.aborted).toBe(true);
   });

@@ -79,15 +79,15 @@ Remove with `dsh plugin --profile web remove @jayyuen66/dsh-ocr-review`. The pac
 
 If your profile pins `@jayyuen66/dsh-plugin-shared` with a pnpm `overrides` entry, that pin must be at least the version this package declares. A lower pin installs a copy without the names imported at runtime, and the host then reports `N entries did not activate` together with `does not provide an export named ...` at boot — the package installs fine and never loads, and no per-repository CI run can see it.
 
-Bundle order matters too: from alpha.3 on, several bundles may insert the same `dsh-plugin-shared` row. Do not rely on which insertion wins; keep every inserted copy at or above the version this package declares, and upgrade mixed old/new plugin sets together. This package declares `^0.3.2`: its client stylesheets (`meta.stylesheets`) and `ProgressBar` are not in `0.3.1`, so do not lower the range to `^0.3.1` — that would silently drop the card styles. Treat `0.3.2` as the effective floor for releases and single-repository CI.
+Bundle order matters too: from alpha.3 on, several bundles may insert the same `dsh-plugin-shared` row. Do not rely on which insertion wins; keep every inserted copy at or above the version this package declares, and upgrade mixed old/new plugin sets together. This package declares `^0.3.3`: its client stylesheets (`meta.stylesheets`) and `ProgressBar` are not in `0.3.1`, and the save-path `useInvalidFields.clear({ guard })` is not in `0.3.2`, so do not lower the range — that would silently drop the card styles or the in-flight-save guard. Treat `0.3.3` as the effective floor for releases and single-repository CI.
 
 ## <img src="https://api.iconify.design/lucide/terminal.svg?color=%23658EFF&height=22" height="22" width="22" align="absmiddle" alt="" /> The external CLI
 
-This package spawns `ocr`; it never installs or upgrades it. The command contract is verified against **1.14.4** (`EXPECTED_OCR_CLI_VERSION` in `lib/cli.ts`, declared once as `ocrCliVersion` in package.json — tests pin the manifest, the code constant and both READMEs to the same string).
+This package spawns `ocr`; it never installs or upgrades it. The command contract is verified against **1.14.6** (`EXPECTED_OCR_CLI_VERSION` in `lib/cli.ts`, declared once as `ocrCliVersion` in package.json — tests pin the manifest, the code constant and both READMEs to the same string).
 
 ```sh
 brew install open-code-review                        # the formula tracks the newest release
-npm i -g @alibaba-group/open-code-review@1.14.4      # pinned to the version this plugin verifies against
+npm i -g @alibaba-group/open-code-review@1.14.6      # pinned to the version this plugin verifies against
 ```
 
 - **brew cannot pin.** `homebrew/core` carries one stable formula and no versioned variant, so `brew install` / `brew upgrade` always yields whatever is newest upstream. The npm command is the only one that can carry the verified version.

@@ -566,6 +566,7 @@ describe("cardStore 取官方快照的三态", () => {
   it("ready 快照逐位直取，同一快照引用回同一视图对象（uSES 不死循环）", () => {
     const { form } = scopeWith(snap());
     const store = cardStore(form);
+
     expect(store.getSnapshot()).toStrictEqual({
       status: "ready",
       writable: true,
@@ -579,8 +580,11 @@ describe("cardStore 取官方快照的三态", () => {
       snap({ status: "loading", value: undefined, revision: undefined }),
     );
     const store = cardStore(form);
+
     expect(store.getSnapshot()).toStrictEqual({ status: "loading", writable: true, value: {} });
+
     emit(snap({ status: "unavailable", writable: false }));
+
     expect(store.getSnapshot()).toStrictEqual({
       status: "unavailable",
       writable: false,
@@ -601,8 +605,10 @@ describe("apply 的官方 locale 接线", () => {
     // dsh-client-ui-settings/lib/types/client/config-form.d.ts 的 Context 增强、
     // 同文件的 get<T>(entryId): ConfigForm<T>）。精确全等，不放宽为包含判定。
     expect(inject).toStrictEqual(["slots", "configForms", "locale"]);
+
     const harness = makeCtx();
     apply(harness.ctx);
+
     // 表单按 **profile 条目 id** 取（当前宿主的设置命名空间即条目 id），本包那一行是
     // cordis.patch.yml 里的不带前缀的 id `ocr-review`（和下面装配那条用例用同一个判断）。
     expect(harness.formEntryIds).toStrictEqual([PLUGIN_ENTRY_ID]);
@@ -647,8 +653,11 @@ describe("apply 的官方 locale 接线", () => {
     const harness = makeCtx({ bound: tEn });
     apply(harness.ctx);
     const payload = harness.payloadOf();
+
     expect(payload).not.toBeNull();
+
     const injected = payload as unknown as { t: Translate; hooks: unknown; set: unknown };
+
     expect(injected.t).toBe(tEn);
     expect(injected.hooks).toBeDefined();
     // payload 里那份就是 bind 回来的 translator：插值真能把字典模板填出来。
@@ -659,7 +668,9 @@ describe("apply 的官方 locale 接线", () => {
     expect(harness.effects).toHaveLength(2);
     expect(harness.slotCleanups).toHaveLength(7);
     expect(injectedStyles).toHaveLength(0);
+
     harness.cleanSlots();
+
     expect(harness.payloadOf()).toBeNull();
     // 当前宿主契约：`configForms.get()` 交回的是 provider 持有的**共享**表单
     //（installed config-form.d.ts "owned by this provider"），消费契约 `ConfigForm`
@@ -668,9 +679,11 @@ describe("apply 的官方 locale 接线", () => {
     //（迁移前这里是 `toBe(1)`：卡片自己 dispose 那张共享表单，重挂之后每次保存被静默丢弃）。
     // mock 的 dispose 是一根会抛的绊线，真被调用时 cleanSlots() 就直接炸在这里。
     expect(harness.disposedOf()).toBe(0);
+
     for (const teardown of harness.effects) {
       teardown();
     }
+
     expect(injectedStyles).toHaveLength(0);
     expect(globalThis.ocrReviewCardApplied).toBeUndefined();
   });
@@ -679,6 +692,7 @@ describe("apply 的官方 locale 接线", () => {
     const harness = makeCtx();
     apply(harness.ctx);
     apply(harness.ctx);
+
     expect(harness.formEntryIds).toStrictEqual([PLUGIN_ENTRY_ID]);
     // 一次注册带齐两语（官方类型化 register），第二次 apply 什么都没加——旧写法在这里是
     // 两份按语言的注册、第二次 apply 之后仍然是 2 条，判断（不重复注册）完全一致。
@@ -695,11 +709,14 @@ describe("apply 的官方 locale 接线", () => {
     // 读不了 cordis.patch.yml），条目 id 与那一行的对拍靠上面 formEntryIds 的精确断言 +
     // node 侧 test/build-client.test.ts（那里解析 cordis.patch.yml 与 profile 的 bundles 清单）。
     expect(inject).not.toContain("settingsScope");
+
     const harness = makeCtx();
     apply(harness.ctx);
+
     // 只取一次，取的是本包在 cordis.patch.yml 里声明的那一行 `ocr-review`
     //（当前宿主的设置命名空间即条目 id；本包没有 danger-guard 那种持 Config 的 bulkhead 行）。
     expect(harness.formEntryIds).toStrictEqual([PLUGIN_ENTRY_ID]);
+
     // 槽位名和"只注册这一张槽"在这里钉住；槽 key 的**值**由 node 那侧
     // test/build-client.test.ts 用 profileBundleName() 从
     // `~/.dsh/profiles/web/package.json` 解析出来钉住（宿主派发用的是 bundle 包名：
@@ -710,6 +727,7 @@ describe("apply 的官方 locale 接线", () => {
     //（installed dsh-client-ui-renderer/lib/client.js 逐字相等，退回 = 卡片静默消失）。
     // tool.call.toolview 的 7 个 key 在上面单独钉；这里只点设置卡那 6 条。
     const surfaceSlots = harness.slotDescs.filter((one) => one.name !== TOOLVIEW_SLOT);
+
     expect(surfaceSlots).toHaveLength(6);
     // 六条注册逐个点名（顺序即 apply 里的注册顺序）：槽位被改名的症状是那块表面静默
     // 不出现，比只断言条数更能第一时间红。
@@ -721,18 +739,24 @@ describe("apply 的官方 locale 接线", () => {
       SETTINGS_SECTION_SLOT,
       SETTINGS_SECTION_ICON_SLOT,
     ]);
+
     // 两条 keyed 槽（卡片、启用指引）必须同键，且那个键既不是空串也不是裸条目 id：
     // renderer 按逐字相等匹配 entryKey，退回不带前缀的 id 就等于让表面静默消失。
     const keyedSlots = surfaceSlots.filter((one) => one.key !== undefined);
+
     expect(keyedSlots.map((one) => one.name)).toStrictEqual([CARD_SLOT, ACTIVATION_SLOT]);
+
     const cardKey = keyedSlots[0]?.key;
+
     expect(keyedSlots[1]?.key).toBe(cardKey);
     expect(cardKey).toBeTypeOf("string");
     expect(cardKey).not.toBe("");
     expect(cardKey).not.toBe(PLUGIN_ENTRY_ID);
     // disposer 只 unregister：0.1.7 的 ConfigForm 没有 dispose，跑到绊线就抛（→ 用例红）。
     expect(harness.slotCleanups).toHaveLength(7);
+
     harness.cleanSlots();
+
     expect(harness.disposedOf()).toBe(0);
   });
 });
@@ -744,9 +768,12 @@ const clean = (t: Translate): string => saveBarOf(t, { dirty: false });
 describe("卡片双语（换 translator 即换语言，同一条渲染路径）", () => {
   it("状态条（SaveBar）：zh 中文状态条，en 全英文且不残留汉字", () => {
     const zh = saveBarOf(tZh);
+
     expect(zh).toContain("有未保存的修改，点「保存」生效");
     expect(zh).toContain("撤销");
+
     const en = saveBarOf(tEn);
+
     expect(en).toContain("Unsaved changes — press Save to apply");
     expect(en).toContain("Revert");
     expect(en).not.toMatch(HAN);
@@ -772,10 +799,12 @@ describe("卡片双语（换 translator 即换语言，同一条渲染路径）"
       keyHint: enHint,
     });
     const en = textOf(buildProviderSection(enDeps));
+
     expect(en).toContain("Apply to OCR config");
     expect(en).toContain("Migrate plain-text keys");
     expect(en).toContain("no key configured");
     expect(en).toContain("Keys are read dynamically via get-cred.mjs");
+
     // 「中文」是语言枚举值本身的自称（刻意不进字典）。textOf 把每层取值用空格拼开，所以按
     // 整枚 token 精确剔除这个自称：漏译里的汉字要么自成 token、要么夹在别的词里，两种都留在
     // 断言范围内。按行剔除会把自称所在那一行的其余内容一起放走，等于把漏译藏进被删的行里。
@@ -783,12 +812,15 @@ describe("卡片双语（换 translator 即换语言，同一条渲染路径）"
       .split(" ")
       .filter((token) => token !== "中文")
       .join(" ");
+
     // 剔除后必须还是那张卡：整串被抹空时下面这条 HAN 断言会永远成立，测不出任何漏译。
     expect(enWithoutSelfName).toContain("Apply to OCR config");
     expect(enWithoutSelfName).not.toMatch(HAN);
+
     const zhHint = tZh("keyScriptMissing");
     const zhDeps = depsWith(tZh, { data: READY_DATA, keyHint: zhHint });
     const zh = textOf(buildProviderSection(zhDeps));
+
     expect(zh).toContain("应用到 OCR 配置");
     expect(zh).toContain("（未配置 key）");
     expect(zh).toContain("⚠ get-cred 脚本缺失");
@@ -796,12 +828,16 @@ describe("卡片双语（换 translator 即换语言，同一条渲染路径）"
 
   it("provider 区三条降级路径按语言（含宿主没给原因时顶上的那句）", () => {
     const loading = (t: Translate): string => textOf(buildProviderSection(depsWith(t)));
+
     expect(loading(tZh)).toContain("加载 providers…");
     expect(loading(tEn)).toContain("loading providers…");
+
     const failed = (t: Translate): string =>
       textOf(buildProviderSection(depsWith(t, { fetchError: REFUSE_REASON })));
+
     expect(failed(tZh)).toContain("加载 providers 失败：boom（远程面未就绪？重启 dsh 后重试）");
     expect(failed(tEn)).toContain("failed to load providers: boom");
+
     const degraded = (t: Translate): string =>
       textOf(
         buildProviderSection(
@@ -810,8 +846,10 @@ describe("卡片双语（换 translator 即换语言，同一条渲染路径）"
           }),
         ),
       );
+
     expect(degraded(tZh)).toContain("未能从 dsh 配置服务读取 provider 列表：宿主未给出原因");
     expect(degraded(tEn)).toContain("the host gave no reason");
+
     // 宿主给了原因时原样透出那半句（它已在 host 侧按语言生成，卡片不再翻）
     const withReason = textOf(
       buildProviderSection(
@@ -823,6 +861,7 @@ describe("卡片双语（换 translator 即换语言，同一条渲染路径）"
         }),
       ),
     );
+
     expect(withReason).toContain("Could not read the provider list");
     expect(withReason).toContain("reason from host");
   });
@@ -835,6 +874,7 @@ describe("卡片双语（换 translator 即换语言，同一条渲染路径）"
         modelOptions: SENSENOVA.models,
       });
     const zhModel = textOf(buildProviderSection(modelDeps(tZh)));
+
     // 标签钉住「仅 review」这半句：scan 侧没有 --effort（OCR 只把它注册给 review），
     // 标签不写明会让用户以为调它能让扫描更深。
     expect(zhModel).toContain("评审深度 (effort，仅 review)");
@@ -842,11 +882,15 @@ describe("卡片双语（换 translator 即换语言，同一条渲染路径）"
     expect(zhModel).toContain("medium — 均衡");
     expect(zhModel).toContain("评审语言");
     expect(zhModel).toContain("应用后自动验证");
+
     const zh = textOf(buildSettingsSection(depsWith(tZh), true, noop));
+
     expect(zh).toContain("摘要评论条数 (maxComments)");
     expect(zh).toContain("前台等待上限 (foregroundWaitMinutes)");
     expect(zh).not.toContain("运行超时 (foregroundWaitMinutes)");
+
     const enModel = textOf(buildProviderSection(modelDeps(tEn)));
+
     expect(enModel).toContain("Review depth (effort, review only)");
     expect(enModel).toContain("auto — follow the OCR config");
     expect(enModel).toContain("medium — balanced");
@@ -856,7 +900,9 @@ describe("卡片双语（换 translator 即换语言，同一条渲染路径）"
     expect(enModel).toContain("中文");
     expect(enModel).toContain("English");
     expect(enModel).toContain("Review language");
+
     const en = textOf(buildSettingsSection(depsWith(tEn), true, noop));
+
     expect(en).toContain("Summary comment cap (maxComments)");
     expect(en).toContain("Foreground wait cap (foregroundWaitMinutes)");
     expect(en).toContain("Review parameters");
@@ -871,8 +917,11 @@ describe("卡片双语（换 translator 即换语言，同一条渲染路径）"
       effectiveModel: SENSENOVA_MODEL,
     });
     const section = buildProviderSection(deps);
+
     expect(textOf(section)).toContain("该 provider 没有目录模型列表，可直接输入模型 ID。");
+
     const modelField = fieldProps(section, "ocrModel");
+
     expect(modelField?.disabled).toBe(false);
     expect(modelField?.placeholder).toBe("例如 gpt-4o");
     expect(modelField?.value).toBe(SENSENOVA_MODEL);
@@ -926,6 +975,7 @@ describe("admin section", () => {
     };
     const node = buildAdminSection(base, false);
     const zh = textOf(node);
+
     expect(zh).toContain("MCP servers");
     expect(zh).toContain("检查登录态");
     expect(zh).toContain(AUTH_LOGIN_COMMAND);
@@ -933,17 +983,25 @@ describe("admin section", () => {
     expect(fieldProps(node, "mcpJson")?.value).toBe(base.mcpJson);
     expect(fieldProps(node, "mcpJson")?.disabled).toBe(false);
     expect(fieldProps(node, "chatGptModel")?.value).toBe(GPT_MODEL);
+
     fieldProps(node, "mcpSave")?.onClick?.();
     fieldProps(node, "authCheck")?.onClick?.();
     fieldProps(node, "chatGptUse")?.onClick?.();
+
     expect([saved, checked, used]).toStrictEqual([1, 1, 1]);
+
     // 还没读到当前配置：编辑器与保存都禁用——里面的 "{}" 不是真实配置，保存会整段覆盖。
     const unloaded = buildAdminSection({ ...base, mcpReady: false }, false);
+
     expect(fieldProps(unloaded, "mcpJson")?.disabled).toBe(true);
     expect(fieldProps(unloaded, "mcpSave")?.disabled).toBe(true);
+
     const disabled = textOf(buildAdminSection({ ...base, available: false }, false));
+
     expect(disabled).toContain("不可用");
+
     const en = textOf(buildAdminSection({ ...base, t: tEn }, false));
+
     expect(en).not.toMatch(HAN);
     expect(en).toContain("MCP servers");
     expect(en).toContain("Use ChatGPT");
@@ -1080,6 +1138,7 @@ describe("外部 CLI 状态行：wire 形状、四档文本与检测回执", () 
   it("英文那一份整行不含汉字，且随包/未找到两档各自成话", () => {
     const bundled = binaryStatusText(tEn, viewOf({ source: "bundled", path: BUNDLED_LAUNCHER }));
     const missing = binaryStatusText(tEn, viewOf({ source: "none", path: null }));
+
     expect(bundled).not.toMatch(HAN);
     expect(missing).not.toMatch(HAN);
     expect(bundled).not.toBe(missing);
@@ -1090,7 +1149,9 @@ describe("外部 CLI 状态行：wire 形状、四档文本与检测回执", () 
     expect(cliVersionText(tZh, viewOf({ measuredVersion: "1.13.3" }))).toContain(
       "本机实测 1.13.3，与核对版本一致",
     );
+
     const diverged = cliVersionText(tZh, viewOf({ measuredVersion: "1.12.13" }));
+
     expect(diverged).toContain("本机实测 1.12.13");
     expect(diverged).toContain("与核对版本 1.13.3 不一致");
     // 宿主没报或没给核对版本 ⇒ 整行不说（不编一句「版本未知」的结论）。
@@ -1110,6 +1171,7 @@ describe("外部 CLI 状态行：wire 形状、四档文本与检测回执", () 
       depsWith(tZh, { binary: viewOf({ source: "none", path: null }) }),
     );
     const text = textOf(node);
+
     expect(text).toContain("外部 CLI（ocr）");
     expect(text).toContain("未找到 ocr");
     expect(text).toContain(VIEW_INSTALL);
@@ -1124,11 +1186,14 @@ describe("外部 CLI 状态行：wire 形状、四档文本与检测回执", () 
   it("进行中：按钮文案换成「检测中…」并禁用（防连点起两个 ocr 进程）", () => {
     const node = buildCliStatusRow(depsWith(tZh, { busy: "probe" }));
     const props = fieldProps(node, "probe");
+
     expect(props?.disabled).toBe(true);
     expect(textOf(node)).toContain("检测中…");
     expect(textOf(fieldProps(node, "probe"))).not.toContain("检测版本");
     expect(progressLabels(node)).toStrictEqual(["检测中…"]);
+
     const idleRow = buildCliStatusRow(depsWith(tZh, {}));
+
     expect(progressLabels(idleRow)).toStrictEqual([]);
   });
 
@@ -1139,14 +1204,19 @@ describe("外部 CLI 状态行：wire 形状、四档文本与检测回执", () 
     const probing = buildProviderSection(
       depsWith(tZh, { data: READY_DATA, ready: true, busy: "probe" }),
     );
+
     expect(textOf(probing)).not.toContain("应用中");
     expect(fieldProps(probing, "apply")?.disabled).toBe(true);
+
     const applying = buildProviderSection(
       depsWith(tZh, { data: READY_DATA, ready: true, busy: "apply" }),
     );
+
     expect(textOf(applying)).toContain("应用中");
     expect(progressLabels(applying)).toStrictEqual(["应用中…"]);
+
     const statusRow = buildCliStatusRow(depsWith(tZh, { busy: "apply" }));
+
     // 别人在飞时本按钮同样禁用（同一时刻只跑一条），但文案仍是「检测版本」。
     expect(fieldProps(statusRow, "probe")?.disabled).toBe(true);
     expect(textOf(statusRow)).toContain("检测版本");
@@ -1155,15 +1225,20 @@ describe("外部 CLI 状态行：wire 形状、四档文本与检测回执", () 
 
   it("回执条：有则按 ok/err 上色，无则整条不画", () => {
     const idle = buildCliStatusRow(depsWith(tZh, {}));
+
     expect(fieldProps(idle, PROBE_RESULT)).toBeNull();
+
     const failed = buildCliStatusRow(
       depsWith(tZh, { probeMsg: { ok: false, text: "未取到版本号：x" } }),
     );
     // Callout 是函数组件：树里拿到的是 tone prop，class 由 shared 按 tone 映射。
     const failedProps = fieldProps(failed, PROBE_RESULT);
+
     expect(failedProps?.tone).toBe("err");
     expect(textOf(failed)).toContain("未取到版本号：x");
+
     const passed = buildCliStatusRow(depsWith(tEn, { probeMsg: { ok: true, text: "v" } }));
+
     // 成功回执照设计稿走 LogPanel（原始回执可复制），失败仍走 err Callout。
     expect(fieldProps(passed, PROBE_RESULT)).not.toBeNull();
     expect(textOf(passed)).toContain("v");
@@ -1177,6 +1252,7 @@ describe("外部 CLI 状态行：wire 形状、四档文本与检测回执", () 
       async () => ({ providers: [] }),
       async () => ({ ocrBinary: { source: "installed" } }),
     ]);
+
     await expect(loadCliStatus(stub.reader)).resolves.toStrictEqual({
       source: "path",
       path: PATH_LAUNCHER,
@@ -1195,6 +1271,7 @@ describe("外部 CLI 状态行：wire 形状、四档文本与检测回执", () 
         throw new TypeError(REFUSAL);
       },
     ]);
+
     await expect(loadCliStatus(stub.reader)).resolves.toBeNull();
   });
 });
@@ -1244,6 +1321,7 @@ describe("三处对外贡献：subject 过滤 + 纯渲染", () => {
     expect(cliBadgeText(tZh, viewOf({ source: "path" }))).toBe(ZH_BADGE_PATH);
     expect(cliBadgeText(tZh, viewOf({ source: "none", path: null }))).toBe("未找到 ocr");
     expect(cliBadgeText(tZh, null)).toBe("ocr 状态未取到");
+
     for (const status of [
       viewOf({ source: "bundled" }),
       viewOf({ source: "path" }),
@@ -1252,6 +1330,7 @@ describe("三处对外贡献：subject 过滤 + 纯渲染", () => {
     ] satisfies (OcrBinaryView | null)[]) {
       expect(cliBadgeText(tEn, status)).not.toMatch(HAN);
     }
+
     // 短文案和整句状态文本共用同一份判断，但必须各说各的话（标题旁边放不下整句）。
     expect(cliBadgeText(tZh, viewOf({ source: "none", path: null }))).not.toBe(
       binaryStatusText(tZh, viewOf({ source: "none", path: null })),
@@ -1268,26 +1347,34 @@ describe("三处对外贡献：subject 过滤 + 纯渲染", () => {
 
   it("buildCliBadge 走 shared Badge，并按档位给语气与状态点", () => {
     const node = buildCliBadge(tZh, viewOf({ source: "bundled" }));
+
     expect(fieldProps(node, "cli-badge")?.tone).toBe("business");
     // textOf 会把 className/data-field 一起拼进来，所以按「含短文案」断言而不是整串相等。
     expect(textOf(node)).toContain("ocr 走随包兜底");
     expect(textOf(buildCliBadge(tEn, null))).toContain("ocr status unavailable");
+
     // PATH 是一份能用的外部 CLI：给 ok 语气与状态点，不再伪装成中性来源标签。
     const path = buildCliBadge(tZh, viewOf({ source: "path" }));
+
     expect(fieldProps(path, "cli-badge")?.tone).toBe("ok");
     expect(fieldProps(path, "cli-badge")?.dot).toBe("ok");
     expect(cliStatusTone(viewOf({ source: "path" }))).toBe("ok");
     expect(cliStatusTone(viewOf({ source: "none", path: null }))).toBe("err");
     expect(cliStatusTone(null)).toBe("mute");
+
     const diverged = buildCliBadge(tZh, viewOf({ measuredVersion: "1.12.13" }));
+
     expect(fieldProps(diverged, "cli-badge")?.tone).toBe("warn");
     expect(cliBadgeView(tZh, viewOf({ measuredVersion: "1.12.13" })).dot).toBe("warn");
   });
 
   it("buildCliSection 画齐标题、状态、版本核对与「版本要去卡片点检测」的指路", () => {
     const node = buildCliSection(tZh, viewOf());
+
     expect(fieldProps(node, "cli-section")).not.toBeNull();
+
     const text = textOf(node);
+
     expect(text).toContain("外部 CLI（ocr）");
     expect(text).toContain(PATH_LAUNCHER);
     expect(text).toContain(ZH_VERSION_EXPECTED);
@@ -1295,14 +1382,18 @@ describe("三处对外贡献：subject 过滤 + 纯渲染", () => {
     // 详情区同样有状态行：PATH 档是可用状态，状态行存在且色调映射为 ok。
     expect(fieldProps(node, "cli-state")?.className).toContain("dsu-inlineRow");
     expect(cliStatusTone(viewOf())).toBe("ok");
+
     // 没装时那一句装法要在区块里看得见（详情页是用户读文档之外的第二个入口）。
     const missingZh = textOf(buildCliSection(tZh, viewOf({ source: "none", path: null })));
+
     expect(missingZh).toContain(VIEW_INSTALL);
+
     // 那句是 host 按当前语言组好的原文，卡片只原样显示：英文界面下样本也按英文给，
     // 这里断的是「卡片自己那一半文案不带汉字」，不是替 host 翻它给的那句。
     const missingEn = textOf(
       buildCliSection(tEn, viewOf({ source: "none", path: null, installHint: "brew install" })),
     );
+
     expect(missingEn).not.toMatch(HAN);
   });
 
@@ -1320,18 +1411,23 @@ describe("三处对外贡献：subject 过滤 + 纯渲染", () => {
       },
       VIEW_INSTALL,
     );
+
     expect(fieldProps(node, "cli-activation")).not.toBeNull();
     // 装法原文来自 host（带核对版本），卡片不再自己写一遍命令：两处各写一份就会漂成
     // 「卡片教的版本与插件核对的版本不是一版」。
     expect(textOf(node)).toContain(VIEW_INSTALL);
+
     const details = fieldProps(node, "guide-details");
     const dismiss = fieldProps(node, "guide-dismiss");
+
     expect(details?.className).toContain("dsu-btn");
     expect(dismiss?.className).toContain("dsu-btn");
     expect(details?.onClick).toBeTypeOf("function");
     expect(dismiss?.onClick).toBeTypeOf("function");
+
     details?.onClick?.();
     dismiss?.onClick?.();
+
     expect(clicked).toStrictEqual(["details", "dismiss"]);
     // 英文那份同样不含汉字（指引出现在启用那一刻，是最外侧的可见文本）。
     expect(
@@ -1377,6 +1473,7 @@ async function applyOnce(json: unknown): Promise<ProbeRun> {
 describe("应用这条动作：写入成功与验证结论分开判", () => {
   it("select 成功、autoVerify 关着 ⇒ 回执成功，文案注明未验证", async () => {
     const run = await applyOnce({ ok: true });
+
     expect(run.actions).toStrictEqual(["select"]);
     expect(run.messages).toStrictEqual([
       null,
@@ -1388,6 +1485,7 @@ describe("应用这条动作：写入成功与验证结论分开判", () => {
 
   it("select 成功但 llmTest 失败 ⇒ 回执按失败着色，文案保留失败输出", async () => {
     const run = await applyOnce({ ok: true, llmTest: { ok: false, output: "401 unauthorized" } });
+
     expect(run.messages).toStrictEqual([
       null,
       { ok: false, text: "已应用：amd / m\n✗ ocr llm test 失败：401 unauthorized" },
@@ -1396,6 +1494,7 @@ describe("应用这条动作：写入成功与验证结论分开判", () => {
 
   it("select 成功且 llmTest 通过 ⇒ 回执成功", async () => {
     const run = await applyOnce({ ok: true, llmTest: { ok: true, output: "" } });
+
     expect(run.messages).toStrictEqual([
       null,
       { ok: true, text: "已应用：amd / m\n✓ ocr llm test 通过" },
@@ -1448,6 +1547,7 @@ describe("检测版本这条动作：动作名、回执文本与忙位回收", (
       version: "1.12.13",
       output: "npm i -g @alibaba-group/open-code-review@1.13.3",
     });
+
     // 动作名逐字钉：读取器的 descriptor 改了而卡片没跟上，症状正是「点了没反应」之外的那句报错。
     expect(run.actions).toStrictEqual(["probe"]);
     expect(run.messages).toStrictEqual([
@@ -1463,6 +1563,7 @@ describe("检测版本这条动作：动作名、回执文本与忙位回收", (
 
   it("只有版本号时不补空行（output 缺席就只写版本行）", async () => {
     const run = await probeOnce({ ok: true, version: "1.12.13" });
+
     expect(run.messages[1]).toStrictEqual({ ok: true, text: "ocr 版本：1.12.13" });
   });
 
@@ -1473,18 +1574,22 @@ describe("检测版本这条动作：动作名、回执文本与忙位回收", (
       changeText: "brew 那条命令：`brew upgrade open-code-review`",
       output: "open-code-review 1.12.13 darwin/arm64",
     });
+
     expect(withCommand.messages[1]?.text.split("\n")).toStrictEqual([
       "ocr 版本：1.12.13",
       "brew 那条命令：`brew upgrade open-code-review`",
       "open-code-review 1.12.13 darwin/arm64",
     ]);
+
     // 一致那一档 host 交回空串：多一行「怎么换版」是噪音。
     const without = await probeOnce({ ok: true, version: "1.13.3", changeText: "" });
+
     expect(without.messages[1]?.text).toBe("ocr 版本：1.13.3");
   });
 
   it("host 报失败时把原因写进回执，并把 ok 落成假", async () => {
     const run = await probeOnce({ ok: false, reason: "ocr version 超时" });
+
     expect(run.messages[1]).toStrictEqual({ ok: false, text: "未取到版本号：ocr version 超时" });
     expect(run.busy).toStrictEqual(["probe", null]);
     // 来回成了、只是没取到版本：载荷照样重读（CLI 可能刚被拆掉，那行得跟着改）。
@@ -1493,6 +1598,7 @@ describe("检测版本这条动作：动作名、回执文本与忙位回收", (
 
   it("传输层失败也归成一条错误回执，且忙位照样回收", async () => {
     const run = await probeOnce({}, true);
+
     expect(run.messages[1]?.ok).toBe(false);
     expect(run.messages[1]?.text).toContain("请求失败：");
     expect(run.messages[1]?.text).toContain(REFUSAL);
@@ -1556,6 +1662,7 @@ describe("saveSettingsDraft：按字段收集受理结果，不是一处失败�
         },
       ),
     );
+
     // 重试只会重写真正没写到磁盘的那一个；已写入的若留在 touched 上会被重复提交。
     expect(touchedAfter).toStrictEqual({ foregroundWaitMinutes: 30 });
     expect(error).toContain("foregroundWaitMinutes");
@@ -1599,9 +1706,12 @@ describe("saveSettingsDraft：按字段收集受理结果，不是一处失败�
     // 第一个字段已拒绝，但第二个还没 settle：此时 busy 必须仍是 true，
     // 否则用户能再点保存，对飞行中的那个字段重复写入。
     await Promise.resolve();
+
     // undefined（从未置真）也要红：只在 finally 里调一次 false 的实现算漏了 busy 位。
     expect(busyAfter).toBe(true);
+
     await running;
+
     expect(busyAfter).toBe(false);
     expect(seen).toStrictEqual(["maxComments", "foregroundWaitMinutes"]);
   });
@@ -1627,6 +1737,7 @@ describe("saveSettingsDraft：按字段收集受理结果，不是一处失败�
         },
       ),
     );
+
     expect(touchedAfter).toStrictEqual({});
     expect(error).toBeNull();
   });
@@ -1669,6 +1780,7 @@ describe("runChatGptSwitch：写成功才触发 providers 重读", () => {
         saved.push(1);
       },
     });
+
     expect(saved).toStrictEqual([1]);
     expect(busyTrail).toStrictEqual([true, false]);
     expect(msgs).toStrictEqual([null, tZh("chatGptSaved")]);
@@ -1690,6 +1802,7 @@ describe("runChatGptSwitch：写成功才触发 providers 重读", () => {
         saved.push(1);
       },
     });
+
     expect(saved).toStrictEqual([1]);
     expect(msgs.at(-1)).toContain(REFUSE_REASON);
 
@@ -1712,6 +1825,7 @@ describe("runChatGptSwitch：写成功才触发 providers 重读", () => {
         saved.push(1);
       },
     });
+
     expect(saved).toStrictEqual([1]);
     expect(busyTrail).toStrictEqual([true, false, true, false, true, false]);
     expect(msgs.at(-1)).toContain(CARRIER_DOWN);
@@ -1750,6 +1864,7 @@ describe("runMcpSave：没读成功不写盘；写成功回读盘上现值", () 
         reloads.push(1);
       },
     });
+
     expect(saves).toStrictEqual([]);
     expect(reloads).toStrictEqual([]);
     expect(msgs).toStrictEqual([tZh("mcpNotLoaded")]);
@@ -1790,6 +1905,7 @@ describe("runMcpSave：没读成功不写盘；写成功回读盘上现值", () 
         reloads.push(1);
       },
     });
+
     expect(saves).toStrictEqual([{ json: MCP_JSON_DRAFT, revision: "rev-1" }]);
     expect(reloads).toStrictEqual([1]);
     expect(dirtyCleared).toStrictEqual([1]);
@@ -1855,11 +1971,14 @@ describe("runMcpSave：没读成功不写盘；写成功回读盘上现值", () 
     });
     await refused;
     await carrier;
+
     expect(reloads).toStrictEqual([]);
     expect(dirtyCleared).toStrictEqual([]);
     expect(busyTrail).toStrictEqual([true, true, false, false]);
+
     // 两条保存各自先置 null 提示：过滤后再按顺序断言拒因。
     const texts = msgs.filter((message): message is string => message !== null);
+
     expect(texts.at(0)).toContain("baseline drift");
     expect(texts.at(1)).toContain(CARRIER_DOWN);
   });
@@ -1896,14 +2015,17 @@ describe("configWritesBusy 与 settingsBusy 的禁用面", () => {
 
   it("configWritesBusy：任一写入口在飞，其余入口的按钮与编辑器全部禁用", () => {
     const admin = buildAdminSection({ ...adminBase, t: tZh, writable: true }, true);
+
     expect(fieldProps(admin, "mcpJson")?.disabled).toBe(true);
     expect(fieldProps(admin, "mcpSave")?.disabled).toBe(true);
     expect(fieldProps(admin, "authCheck")?.disabled).toBe(true);
     expect(fieldProps(admin, "chatGptModel")?.disabled).toBe(true);
     expect(fieldProps(admin, "chatGptUse")?.disabled).toBe(true);
+
     const provider = buildProviderSection(
       depsWith(tZh, { data: READY_DATA, ready: true, configWritesBusy: true }),
     );
+
     expect(fieldProps(provider, "apply")?.disabled).toBe(true);
     expect(fieldProps(provider, "test")?.disabled).toBe(true);
     expect(fieldProps(provider, "migrate")?.disabled).toBe(true);
@@ -1915,6 +2037,7 @@ describe("configWritesBusy 与 settingsBusy 的禁用面", () => {
     const probing = buildProviderSection(
       depsWith(tZh, { data: READY_DATA, ready: true, busy: "probe" }),
     );
+
     expect(fieldProps(probing, "apply")?.disabled).toBe(true);
   });
 
@@ -1924,16 +2047,23 @@ describe("configWritesBusy 与 settingsBusy 的禁用面", () => {
       touchedFields.push(field);
     };
     const frozen = buildSettingsSection(depsWith(tZh, { settingsBusy: true }), true, setField);
+
     expect(fieldProps(frozen, "maxComments")?.disabled).toBe(true);
     expect(fieldProps(frozen, "foregroundWaitMinutes")?.disabled).toBe(true);
     expect(fieldProps(frozen, "ocrConfigPath")?.disabled).toBe(true);
+
     const scan = buildScanSection(depsWith(tZh, { settingsBusy: true }), true, setField);
+
     expect(fieldProps(scan, "scanMaxTokens")?.disabled).toBe(true);
     expect(fieldProps(scan, "scanConcurrency")?.disabled).toBe(true);
+
     const open = buildSettingsSection(depsWith(tZh, {}), true, setField);
+
     expect(fieldProps(open, "maxComments")?.disabled).toBe(false);
+
     // 不可写照旧禁用（与 settingsBusy 无关的那一支仍生效）。
     const readOnlyCard = buildSettingsSection(depsWith(tZh, {}), false, setField);
+
     expect(fieldProps(readOnlyCard, "maxComments")?.disabled).toBe(true);
   });
 });
@@ -1968,6 +2098,7 @@ describe("saveSettingsDraft 补充：onSaved 与保存窗口内的新编辑", ()
         },
       ),
     );
+
     // 提交值 20 已落盘摘除（显示回落快照）；窗口内改的 24 与提交之外的新键保住。
     expect(touchedAfter).toStrictEqual({ maxComments: 24, effort: "high" });
     expect(savedCalls).toBe(1);
@@ -1992,6 +2123,7 @@ describe("saveSettingsDraft 补充：onSaved 与保存窗口内的新编辑", ()
         },
       ),
     );
+
     expect(touchedAfter).toStrictEqual({ foregroundWaitMinutes: 30, maxComments: 24 });
   });
 });

@@ -111,7 +111,7 @@ export interface SessionListView {
 export interface SessionShowView {
   summary: SessionSummaryView;
   items: SessionItemView[];
-  /** 1.14.4 的 session_end.llm_retry_report；只从会话 JSONL 末行读取，list 不扫文件。 */
+  /** 1.14.6 的 session_end.llm_retry_report；只从会话 JSONL 末行读取，list 不扫文件。 */
   retryReport: SessionRetryReportView | null;
 }
 
@@ -348,7 +348,7 @@ function showView(raw: Record<string, unknown>): SessionShowView | null {
 
 /**
  * 给 show 投影挂上 `session_end.llm_retry_report`。报告住在会话 JSONL 的最后一行，
- * 1.14.4 的 `session show --json` 不返回它；只有显式 show 时才读文件，list 不扫盘。
+ * 1.14.6 的 `session show --json` 不返回它；只有显式 show 时才读文件，list 不扫盘。
  * 缺失、末行不是 `session_end` 或没有非空 `schema_version` 时保持 null，
  * 不把「没读到」写成一次零重试。
  */

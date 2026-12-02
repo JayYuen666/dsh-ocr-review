@@ -128,6 +128,7 @@ describe("get-cred.mjs（OCR api_key_cmd 入口）", () => {
     const broken = `version: 1\nrefs:\n  OCR_TEST_KEY: ${secret}\n   OCR_OTHER: oops\n`;
     const home = homeWith({ credentialsYaml: broken });
     const res = await runCred(["OCR_TEST_KEY", home], { HOME: ROOT, DSH_HOME: undefined });
+
     expect(res.code).toBe(1);
     expect(res.stderr).toMatch(/不是合法 YAML/u);
     expect(res.stderr).not.toContain(secret);
@@ -143,6 +144,7 @@ describe("get-cred.mjs（OCR api_key_cmd 入口）", () => {
       HOME: ROOT,
       DSH_HOME: undefined,
     });
+
     expect(res.code).toBe(1);
     expect(res.stdout).toBe("");
     expect(res.stderr).toContain("必须是绝对路径");
@@ -153,6 +155,7 @@ describe("get-cred.mjs（OCR api_key_cmd 入口）", () => {
       HOME: ROOT,
       DSH_HOME: "relative/.dsh",
     });
+
     expect(res.code).toBe(1);
     expect(res.stdout).toBe("");
     expect(res.stderr).toContain("必须是绝对路径");
@@ -160,6 +163,7 @@ describe("get-cred.mjs（OCR api_key_cmd 入口）", () => {
 
   it("非法 ref 名直接拒绝，不读任何文件", async () => {
     const res = await runCred(["bad;rm -rf"], { HOME: ROOT, DSH_HOME: undefined });
+
     expect(res.code).toBe(1);
     expect(res.stdout).toBe("");
     expect(res.stderr).toMatch(/非法 env key 名/u);
@@ -168,6 +172,7 @@ describe("get-cred.mjs（OCR api_key_cmd 入口）", () => {
   it("第三参数指定数据目录 ⇒ 从该目录的托管文档取 key", async () => {
     const home = homeWith({ credentialsYaml: DOC });
     const res = await runCred(["OCR_TEST_KEY", home], { HOME: ROOT, DSH_HOME: undefined });
+
     expect(res.code).toBe(0);
     expect(res.stdout).toBe(MANAGED_DOC_STDOUT);
   });
@@ -175,6 +180,7 @@ describe("get-cred.mjs（OCR api_key_cmd 入口）", () => {
   it("无第三参数时按 $DSH_HOME 定位数据目录", async () => {
     const home = homeWith({ credentialsYaml: DOC });
     const res = await runCred(["OCR_TEST_KEY"], { HOME: ROOT, DSH_HOME: home });
+
     expect(res.code).toBe(0);
     expect(res.stdout).toBe(MANAGED_DOC_STDOUT);
   });
@@ -188,6 +194,7 @@ describe("get-cred.mjs（OCR api_key_cmd 入口）", () => {
       HOME: ROOT,
       DSH_HOME: byEnv,
     });
+
     expect(res.code).toBe(0);
     expect(res.stdout).toBe(MANAGED_DOC_STDOUT);
   });
@@ -198,6 +205,7 @@ describe("get-cred.mjs（OCR api_key_cmd 入口）", () => {
     mkdirSync(dotDsh, { recursive: true });
     writeFileSync(path.join(dotDsh, ".credentials.yaml"), DOC);
     const res = await runCred(["OCR_TEST_KEY"], { HOME: parent, DSH_HOME: undefined });
+
     expect(res.code).toBe(0);
     expect(res.stdout).toBe(MANAGED_DOC_STDOUT);
   });
@@ -209,6 +217,7 @@ describe("get-cred.mjs（OCR api_key_cmd 入口）", () => {
       DSH_HOME: undefined,
       OCR_TEST_KEY: PROCESS_ENV_KEY,
     });
+
     expect(res.code).toBe(0);
     expect(res.stdout).toBe(MANAGED_DOC_STDOUT);
   });
@@ -223,6 +232,7 @@ describe("get-cred.mjs（OCR api_key_cmd 入口）", () => {
       DSH_HOME: undefined,
       OCR_OTHER_KEY: PROCESS_ENV_KEY,
     });
+
     expect(res.code).toBe(0);
     expect(res.stdout).toBe(`${PROCESS_ENV_KEY}\n`);
   });
@@ -231,10 +241,13 @@ describe("get-cred.mjs（OCR api_key_cmd 入口）", () => {
     const DOT_ENV_KEY = "sk-from-dot-env";
     const home = homeWith({ dotEnv: `export OCR_TEST_KEY="${DOT_ENV_KEY}"\nOTHER=1\n` });
     const viaEnv = await runCred(["OCR_TEST_KEY"], { HOME: ROOT, DSH_HOME: home });
+
     expect(viaEnv.code).toBe(0);
     expect(viaEnv.stdout).toBe(`${DOT_ENV_KEY}\n`);
+
     // 显式参数指向同一目录时走同一条回退（参数只决定数据目录，不改变层序）。
     const viaArg = await runCred(["OCR_TEST_KEY", home], { HOME: ROOT, DSH_HOME: undefined });
+
     expect(viaArg.code).toBe(0);
     expect(viaArg.stdout).toBe(`${DOT_ENV_KEY}\n`);
   });
@@ -242,6 +255,7 @@ describe("get-cred.mjs（OCR api_key_cmd 入口）", () => {
   it("空值按未配置处理，并给出查过哪几层的可行动错误", async () => {
     const home = homeWith({ credentialsYaml: DOC });
     const res = await runCred(["OCR_BLANK_KEY", home], { HOME: ROOT, DSH_HOME: undefined });
+
     expect(res.code).toBe(1);
     expect(res.stdout).toBe("");
     expect(res.stderr).toMatch(/取不到 OCR_BLANK_KEY/u);
@@ -251,11 +265,14 @@ describe("get-cred.mjs（OCR api_key_cmd 入口）", () => {
   it("托管文档坏 YAML ⇒ 继续找 .env；两边都不成时把坏消息一起报出", async () => {
     const home = homeWith({ credentialsYaml: "version: 1\nrefs: [oops\n" });
     const missing = await runCred(["OCR_TEST_KEY", home], { HOME: ROOT, DSH_HOME: undefined });
+
     expect(missing.code).toBe(1);
     expect(missing.stdout).toBe("");
     expect(missing.stderr).toMatch(/不是合法 YAML/u);
+
     writeFileSync(path.join(home, ".env"), "OCR_TEST_KEY=sk-after-bad-doc\n");
     const rescued = await runCred(["OCR_TEST_KEY", home], { HOME: ROOT, DSH_HOME: undefined });
+
     expect(rescued.stdout).toBe("sk-after-bad-doc\n");
     // 回退成功也要说话：用户必须知道生效的 key 不是最高优先级那层给的。
     expect(rescued.code).toBe(0);
@@ -285,6 +302,7 @@ describe("get-cred.mjs（OCR api_key_cmd 入口）", () => {
     // 只有 version、没有 refs：官方允许的可选键，不算坏形状，不该报警。
     const versionOnly = homeWith({ credentialsYaml: "version: 1\n", dotEnv: "OCR_TEST_KEY=sk\n" });
     const quiet = await runCred(["OCR_TEST_KEY", versionOnly], { HOME: ROOT, DSH_HOME: undefined });
+
     expect(quiet.code).toBe(0);
     expect(quiet.stderr).toBe("");
   });
@@ -292,6 +310,7 @@ describe("get-cred.mjs（OCR api_key_cmd 入口）", () => {
   it("坏消息来自 .env 自身时，告警点名实际来源，不臆断「更低的一层」", async () => {
     const home = homeWith({ dotEnv: 'OCR_TEST_KEY=sk-good\nOCR_TEST_KEY="broken\n' });
     const res = await runCred(["OCR_TEST_KEY", home], { HOME: ROOT, DSH_HOME: undefined });
+
     expect(res.code).toBe(0);
     expect(res.stdout).toBe("sk-good\n");
     expect(res.stderr).toMatch(/实际取自 .*\.env/u);
@@ -301,21 +320,29 @@ describe("get-cred.mjs（OCR api_key_cmd 入口）", () => {
   it(".env 行内注释剥离：未加引号从「 #」剥离，# 前无空格视为值的一部分", async () => {
     const home = homeWith({ dotEnv: "OCR_TEST_KEY=sk-inline # tail comment\n" });
     const res = await runCred(["OCR_TEST_KEY", home], { HOME: ROOT, DSH_HOME: undefined });
+
     expect(res.stdout).toBe("sk-inline\n");
+
     const noSpace = homeWith({ dotEnv: "OCR_TEST_KEY=sk#tag\n" });
     const res2 = await runCred(["OCR_TEST_KEY", noSpace], { HOME: ROOT, DSH_HOME: undefined });
+
     expect(res2.stdout).toBe("sk#tag\n");
+
     const quoted = homeWith({ dotEnv: 'OCR_TEST_KEY="sk-q" # tail\n' });
     const res3 = await runCred(["OCR_TEST_KEY", quoted], { HOME: ROOT, DSH_HOME: undefined });
+
     expect(res3.stdout).toBe("sk-q\n");
   });
 
   it(".env 同名 key 最后一行生效；末行空值把这层 unset", async () => {
     const lastWins = homeWith({ dotEnv: "OCR_TEST_KEY=sk-first\nOCR_TEST_KEY=sk-second\n" });
     const res = await runCred(["OCR_TEST_KEY", lastWins], { HOME: ROOT, DSH_HOME: undefined });
+
     expect(res.stdout).toBe("sk-second\n");
+
     const lastEmpty = homeWith({ dotEnv: "OCR_TEST_KEY=sk-first\nOCR_TEST_KEY=\n" });
     const res2 = await runCred(["OCR_TEST_KEY", lastEmpty], { HOME: ROOT, DSH_HOME: undefined });
+
     expect(res2.code).toBe(1);
     expect(res2.stderr).toMatch(/取不到 OCR_TEST_KEY/u);
   });
@@ -323,9 +350,12 @@ describe("get-cred.mjs（OCR api_key_cmd 入口）", () => {
   it(".env 双引号内转义成立，单引号内全字面", async () => {
     const escaped = homeWith({ dotEnv: 'OCR_TEST_KEY="a\\"b\\\\c"\n' });
     const res = await runCred(["OCR_TEST_KEY", escaped], { HOME: ROOT, DSH_HOME: undefined });
+
     expect(res.stdout).toBe('a"b\\c\n');
+
     const literal = homeWith({ dotEnv: "OCR_TEST_KEY='a\"b'\n" });
     const res2 = await runCred(["OCR_TEST_KEY", literal], { HOME: ROOT, DSH_HOME: undefined });
+
     expect(res2.stdout).toBe('a"b\n');
   });
 
@@ -333,16 +363,21 @@ describe("get-cred.mjs（OCR api_key_cmd 入口）", () => {
     // 单边引号：硬砍首尾等于把凭据改短一位，拿错 key 打 401 比报「未配置」难排查。
     const unpaired = homeWith({ dotEnv: 'OCR_TEST_KEY="abc\n' });
     const res = await runCred(["OCR_TEST_KEY", unpaired], { HOME: ROOT, DSH_HOME: undefined });
+
     expect(res.code).toBe(1);
     expect(res.stderr).toMatch(/引号未配对/u);
+
     // 闭引号后跟多余字符同样作废。
     const trailing = homeWith({ dotEnv: 'OCR_TEST_KEY="abc"x\n' });
     const res2 = await runCred(["OCR_TEST_KEY", trailing], { HOME: ROOT, DSH_HOME: undefined });
+
     expect(res2.code).toBe(1);
     expect(res2.stderr).toMatch(/多余字符/u);
+
     // 坏行不抹掉前面好的值；但成功路径必须带出警告。
     const mixed = homeWith({ dotEnv: 'OCR_TEST_KEY=sk-good\nOCR_TEST_KEY="broken\n' });
     const res3 = await runCred(["OCR_TEST_KEY", mixed], { HOME: ROOT, DSH_HOME: undefined });
+
     expect(res3.code).toBe(0);
     expect(res3.stdout).toBe("sk-good\n");
     expect(res3.stderr).toMatch(/引号未配对/u);
@@ -351,6 +386,7 @@ describe("get-cred.mjs（OCR api_key_cmd 入口）", () => {
   it(".env 引号内的纯空白按未配置处理（剥引号后 trim 判空）", async () => {
     const home = homeWith({ dotEnv: 'OCR_TEST_KEY="   "\n' });
     const res = await runCred(["OCR_TEST_KEY", home], { HOME: ROOT, DSH_HOME: undefined });
+
     expect(res.code).toBe(1);
     expect(res.stderr).toMatch(/取不到 OCR_TEST_KEY/u);
   });

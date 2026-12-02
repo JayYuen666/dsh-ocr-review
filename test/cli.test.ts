@@ -201,6 +201,7 @@ function makeEmptyDir(): string {
 
 /** 命令串里的 `--format json`：多处以断言与拼接两种方式出现，抽一份免得字面量散落。 */
 const FORMAT_JSON_FLAG = "--format json";
+
 describe("commaList 的边界闸", () => {
   it("数组项自身含逗号 ⇒ 拒绝（join 后与「两项数组」无法区分）", () => {
     // ["a,b"] 与 ["a","b"] join 后都是 "a,b"，而 glob 花括号（{ts,tsx}）恰好含逗号：
@@ -223,6 +224,7 @@ describe("commaList 的边界闸", () => {
 
   it("limit 非法（NaN / ≤0）回落到保守默认，而不是静默放开上限", () => {
     const many = Array.from(Array.from({ length: 260 }).keys(), (index) => `f${index}.ts`);
+
     // out.length >= NaN 恒为 false ⇒ 修复前上限完全失效。回落默认后 260 条超限 ⇒ 抛错，
     // 而不是悄悄只留 200 条（默认 200 仍在，只是超限从静默丢变成明说拒绝）。
     expect(() => listOf(many, "paths", Number.NaN)).toThrow(/超过 200 条上限（多出 60 条）/u);
@@ -280,6 +282,7 @@ describe("assertAbsoluteRoot / resolveRoot", () => {
     Object.defineProperty(process, "platform", { value: "win32", configurable: true });
     try {
       const winSep = path.win32.sep;
+
       expect(rootOf(String.raw`C:\repo\sub${winSep}`)).toBe(String.raw`C:\repo\sub`);
       expect(rootOf(String.raw`\\server\share\repo${winSep}`)).toBe(
         String.raw`\\server\share\repo`,
@@ -361,6 +364,7 @@ const REVIEW_CMD = "ocr review --audience agent";
 describe("命令词的合法形态", () => {
   it("要么是 shq 转义的绝对路径，要么是未安装时刻意留下的不带路径的 `ocr`", () => {
     const legal = OCR === "ocr" || /^'\/.*'$/u.test(OCR);
+
     expect(legal, `命令词形态不认识：${OCR}`).toBe(true);
   });
 });
@@ -371,6 +375,7 @@ describe("ocrCommand：命令词的解析（与 resolveOcrAvailability 用同一
   beforeEach(() => {
     pinPlatform("linux");
   });
+
   afterEach(() => {
     restorePlatform();
   });
@@ -381,6 +386,7 @@ describe("ocrCommand：命令词的解析（与 resolveOcrAvailability 用同一
     const bin = makeBinDir(["ocr"]);
     const launcher = makeBinDir(["ocr.js"]);
     const memo = {};
+
     expect(ocrCommand(() => path.join(launcher, "ocr.js"), memo, { PATH: pathEntry(bin) })).toBe(
       shq(path.join(bin, "ocr")),
     );
@@ -390,10 +396,13 @@ describe("ocrCommand：命令词的解析（与 resolveOcrAvailability 用同一
     const launcher = makeBinDir(["ocr.js"]);
     const empty = makeEmptyDir();
     const memo = {};
+
     expect(ocrCommand(() => path.join(launcher, "ocr.js"), memo, { PATH: pathEntry(empty) })).toBe(
       shq(path.join(launcher, "ocr.js")),
     );
+
     const bare = {};
+
     expect(ocrCommand(() => null, bare, { PATH: pathEntry(empty) })).toBe("ocr");
   });
 
@@ -401,6 +410,7 @@ describe("ocrCommand：命令词的解析（与 resolveOcrAvailability 用同一
     const bin = makeBinDir(["ocr"]);
     const other = makeBinDir(["ocr"]);
     const memo = {};
+
     expect(ocrCommand(() => null, memo, { PATH: pathEntry(bin) })).toBe(shq(path.join(bin, "ocr")));
     expect(ocrCommand(() => null, memo, { PATH: pathEntry(other) })).toBe(
       shq(path.join(bin, "ocr")),
@@ -421,6 +431,7 @@ describe("ocrCommand：命令词的解析（与 resolveOcrAvailability 用同一
     try {
       const bin = makeBinDir(["ocr"]);
       const memo = {};
+
       expect(ocrCommand(() => null, memo, { PATH: pathEntry(bin) })).toBe("ocr");
       expect(ocrCommand(() => null, {})).toBe("ocr");
     } finally {
@@ -444,13 +455,16 @@ describe("ocrCommand：命令词的解析（与 resolveOcrAvailability 用同一
     const launcher = path.join(binDir, "ocr.js");
     writeFileSync(launcher, "#!/usr/bin/env node\n");
     const resolveEntry = (): string => path.join(pkgDir, "package.json");
+
     expect(locateLauncher(resolveEntry)).toBe(launcher);
+
     fsStub.exists = false;
     try {
       expect(locateLauncher(resolveEntry)).toBeNull();
     } finally {
       fsStub.exists = true;
     }
+
     expect(
       locateLauncher(() => {
         throw new Error("cannot find module");
@@ -472,14 +486,18 @@ describe("wrapWithHostReaper", () => {
   beforeEach(() => {
     pinPlatform("linux");
   });
+
   afterEach(() => {
     restorePlatform();
   });
 
   it("外层 bash -c，内部命令完整保留且 ppid 监视带可用性探测", () => {
     const wrapped = wrapWithHostReaper(REVIEW_CMD, zh);
+
     expect(wrapped.startsWith("bash -c '")).toBe(true);
+
     const inner = unwrapReaper(wrapped);
+
     expect(inner).toContain(REVIEW_CMD);
     expect(inner).toContain(`{ ${REVIEW_CMD} ; } & ocr=$!`);
     expect(inner).toContain(
@@ -495,6 +513,7 @@ describe("wrapWithHostReaper", () => {
     // 这条回归断言固定两件事：HAVEPS=0 那条分支真的存在（否则一个永远成立的条件会冒充看护在位），
     // 以及 ps 在该分支下不被调用（否则围栏里每 2 秒刷一次 EPERM）。
     const inner = unwrapReaper(wrapWithHostReaper(REVIEW_CMD, zh));
+
     expect(inner).toContain(`[ "$HAVEPS" = 0 ] ||`);
     expect(inner).toContain(`isl() { [ "$HAVEPS" = 1 ] &&`);
     expect(inner).toContain(
@@ -511,6 +530,7 @@ describe("wrapWithHostReaper", () => {
     Object.defineProperty(process, "platform", { value: "win32", configurable: true });
     try {
       const command = REVIEW_CMD;
+
       expect(wrapWithHostReaper(command, zh)).toBe(command);
       expect(wrapWithHostReaper(command, zh)).not.toContain("bash -c");
     } finally {
@@ -524,6 +544,7 @@ describe("wrapWithHostReaper", () => {
 
   it("ps 与 pgrep 都探测；任一不可用就整条不挂守护（残缺 reap 只会杀中间 bash 壳）", () => {
     const inner = unwrapReaper(wrapWithHostReaper(REVIEW_CMD, zh));
+
     // ps 的探测：永远成立的 ppid 比对会把「硬退出的看护没生效」伪装成在位
     expect(inner).toContain("HAVEPS");
     // pgrep 探测：它只出现在后代快照 desc() 里，漏探时 cs 恒空 ⇒ 真 ocr 进程全部泄漏。
@@ -539,9 +560,11 @@ describe("wrapWithHostReaper", () => {
   it("降级说明走 messages 注入：换语言只换文案，两个探针不变", () => {
     const zhInner = unwrapReaper(wrapWithHostReaper(REVIEW_CMD, zh));
     const enInner = unwrapReaper(wrapWithHostReaper(REVIEW_CMD, MESSAGES.en));
+
     expect(zhInner).not.toBe(enInner);
     expect(zhInner).toContain("宿主回收守护已降级");
     expect(enInner).toContain("host reaper degraded");
+
     for (const probe of ["HAVEPS", "HAVEPG", "pgrep -P 1"]) {
       expect(zhInner).toContain(probe);
       expect(enInner).toContain(probe);
@@ -552,6 +575,7 @@ describe("wrapWithHostReaper", () => {
     const cmd = "ocr review --exclude 'a; rm -rf /' --background 'it''s ok'";
     const wrapped = wrapWithHostReaper(cmd, zh);
     const inner = unwrapReaper(wrapped);
+
     expect(inner).toContain("{ ocr review --exclude 'a; rm -rf /' --background 'it''s ok' ; }");
   });
 });
@@ -563,6 +587,7 @@ const RESUME_FLAG = `--resume '${RESUME_ID}'`;
 describe("buildReviewCommand", () => {
   it("workspace 默认形态：--audience agent --format json --output", () => {
     const { command, workdir } = reviewCmd({ repo: "/r" }, "/tmp/out.json");
+
     expect(workdir).toBe("/r");
     expect(command).toContain(`${OCR} review --audience agent --format json`);
     expect(command).toContain("--output '/tmp/out.json'");
@@ -571,6 +596,7 @@ describe("buildReviewCommand", () => {
 
   it("commit 模式携带 -c 且与 from/to 互斥", () => {
     const { command } = reviewCmd({ repo: "/r", scope: "commit", commit: "abc123" }, "/o");
+
     expect(command).toContain("--commit 'abc123'");
     expect(() =>
       reviewCmd({ repo: "/r", scope: "commit", commit: "a", from: "main", to: "f" }, "/o"),
@@ -583,11 +609,14 @@ describe("buildReviewCommand", () => {
       { repo: "/r", scope: "branch", from: "main", to: "feature", effort: "high" },
       "/o",
     );
+
     expect(command).toContain("--from 'main' --to 'feature'");
     expect(command).toContain("--effort high");
+
     // from 单给：透传 --from，不自己补 --to——基准点的默认语义归 CLI
     //（shared_flags.go 的 normalizeDiffTarget），插件写死会在上游改默认时各说一套。
     const fromOnly = reviewCmd({ repo: "/r", scope: "branch", from: "main" }, "/o");
+
     expect(fromOnly.command).toContain("--from 'main'");
     expect(fromOnly.command).not.toContain("--to");
     // to 单给仍非法：上游 validateDiffMode 的「--from is required when --to is specified」。
@@ -601,6 +630,7 @@ describe("buildReviewCommand", () => {
       { repo: "/r", exclude: ["a; rm -rf /", "b/c"], background: "需求：$API 与 `x`" },
       "/o",
     );
+
     expect(command).toContain("--exclude 'a; rm -rf /,b/c'");
     expect(command).not.toContain("--exclude 'a; rm -rf /' --exclude");
     expect(command).toContain("--background '需求：$API 与 `x`'");
@@ -608,6 +638,7 @@ describe("buildReviewCommand", () => {
 
   it("maxTokensBudget 透传 --max-tokens-budget", () => {
     const { command } = reviewCmd({ repo: "/r", maxTokensBudget: 200_000 }, "/o");
+
     expect(command).toContain("--max-tokens-budget 200000");
   });
 
@@ -616,6 +647,7 @@ describe("buildReviewCommand", () => {
       { repo: "/r", scope: "commit", commit: "abc", analysis: true },
       "/o",
     ).command;
+
     expect(commit).toContain("--commit 'abc'");
     expect(commit).toContain("--analysis");
     expect(commit).not.toContain("--analysis-max-tokens-budget");
@@ -624,12 +656,15 @@ describe("buildReviewCommand", () => {
       { repo: "/r", from: "main", to: "feature", analysis: true, analysisMaxTokensBudget: 0 },
       "/o",
     ).command;
+
     expect(branch).toContain("--from 'main' --to 'feature'");
     expect(branch).toContain("--analysis --analysis-max-tokens-budget 0");
+
     const budget = reviewCmd(
       { repo: "/r", commit: "abc", analysis: true, analysisMaxTokensBudget: 300_000 },
       "/o",
     ).command;
+
     expect(budget).toContain("--analysis --analysis-max-tokens-budget 300000");
   });
 
@@ -667,6 +702,7 @@ describe("buildReviewCommand", () => {
       },
       "/o",
     );
+
     expect(command).toContain("--timeout 0");
     expect(command).toContain("--max-tools 0");
     expect(command).toContain("--max-tokens 3000000");
@@ -676,6 +712,7 @@ describe("buildReviewCommand", () => {
 
   it("数值 flag 缺省省略（跟随 OCR flag 默认）；非法值当场拒绝", () => {
     const base = reviewCmd({ repo: "/r" }, "/o");
+
     expect(base.command).not.toContain("--timeout");
     expect(base.command).not.toContain("--max-tools");
     expect(base.command).not.toContain("--max-tokens");
@@ -687,6 +724,7 @@ describe("buildReviewCommand", () => {
   it("outputPath 缺省（后台模式）省略 --output：结果以 OCR 会话记录为准", () => {
     const review = reviewCmd({ repo: "/r" }, undefined).command;
     const scan = scanCmd({ repo: "/r", path: ["a.mjs"] }, undefined).command;
+
     expect(review).not.toContain("--output");
     expect(scan).not.toContain("--output");
   });
@@ -696,16 +734,21 @@ describe("buildReviewCommand", () => {
     // 1.13.10 删掉那条拒绝后，提前拦反而会拦住一个本来能恢复的会话：identity 不匹配时
     // OCR 自己会回 `resume rejected: …`，由 host.ts 翻成中文——那是唯一该拒的地方。
     const workspace = reviewCmd({ repo: "/r", resume: RESUME_ID }, "/o");
+
     expect(workspace.command).toContain(RESUME_FLAG);
     // workspace 档不带区间旗标：恢复的对象就是当前工作区。
     expect(workspace.command).not.toContain("--from");
+
     // commit/branch 模式下 resume 合法，原样透传。
     const commit = reviewCmd(
       { repo: "/r", scope: "commit", commit: "abc", resume: RESUME_ID },
       "/o",
     );
+
     expect(commit.command).toContain(RESUME_FLAG);
+
     const branch = reviewCmd({ repo: "/r", from: "main", to: "f", resume: RESUME_ID }, "/o");
+
     expect(branch.command).toContain(RESUME_FLAG);
   });
 });
@@ -716,6 +759,7 @@ describe("buildScanCommand", () => {
       { repo: "/r", path: ["internal/a", "internal/b.go"], batch: "by-directory" },
       "/o",
     );
+
     expect(command).toContain("--path 'internal/a,internal/b.go'");
     expect(command).not.toContain("--path 'internal/a' --path");
     expect(command).toContain("--batch 'by-directory'");
@@ -733,6 +777,7 @@ describe("buildScanCommand", () => {
       },
       "/o",
     );
+
     expect(command).toContain("--timeout 0");
     expect(command).toContain("--max-tools 0");
     expect(command).toContain("--max-tokens 0");
@@ -741,6 +786,7 @@ describe("buildScanCommand", () => {
 
   it("provider/model 透传 --provider/--model（shared_flags.go 的 registerScanFlags，与 review 对齐）", () => {
     const { command } = scanCmd({ repo: "/r", provider: "p1", model: "m1" }, "/o");
+
     expect(command).toContain("--provider 'p1'");
     expect(command).toContain("--model 'm1'");
     // 缺省省略，跟随 OCR 全局配置。
@@ -751,6 +797,7 @@ describe("buildScanCommand", () => {
 describe("buildSessionCommand", () => {
   it("list 缺省：--json --repo --limit 钳制", () => {
     const { command } = sessionCmd({ repo: "/r" });
+
     expect(command).toContain(`${OCR} session list --json`);
     expect(command).toContain("--repo '/r' --limit 10");
   });
@@ -774,6 +821,7 @@ describe("buildSessionCommand", () => {
     expect(sessionCmd({ repo: "/r", limit: 50 }).command).toContain("--limit 50");
     // 数字字符串和 pushIntFlag 一样：接受。
     expect(sessionCmd({ repo: "/r", limit: "25" }).command).toContain("--limit 25");
+
     for (const bad of [0, 101, 1.5, true, "abc"]) {
       expect(() => sessionCmd({ repo: "/r", limit: bad })).toThrow(/1-100/u);
     }
@@ -823,6 +871,7 @@ describe("withHomeEnv / buildLlmTestCommand", () => {
   beforeEach(() => {
     pinPlatform("linux");
   });
+
   afterEach(() => {
     restorePlatform();
   });
@@ -884,6 +933,7 @@ describe("delegate 命令", () => {
       model: "m",
     } as DelegatePreviewArgs;
     const { command } = previewCmd(args);
+
     expect(command).toContain("--background 'ctx'");
     expect(command).not.toContain(PROVIDER_FLAG);
     expect(command).not.toContain(MODEL_FLAG);
@@ -896,16 +946,20 @@ describe("delegate 命令", () => {
       from: "main",
       to: "f",
     });
+
     expect(command).toContain(`${OCR} delegate preview --format json`);
     expect(command).toContain("--from 'main' --to 'f'");
   });
 
   it("rule：位置参数逐条转义、-- 分隔防 dash 开头", () => {
     const { command } = ruleCmd({ repo: "/r", paths: ["-weird.ts", "src/a.ts"] });
+
     expect(command).toContain(`${OCR} delegate rule --format json -- '-weird.ts' 'src/a.ts'`);
     expect(() => ruleCmd({ repo: "/r", paths: [] })).toThrow(/至少传一个/u);
+
     // 位置参数逐个进 argv，上限与 scan 的 --path（逗号串）分开一枚常量；超限整条拒绝。
     const tooMany = Array.from({ length: 201 }, (_unused, index) => `src/f${index}.ts`);
+
     expect(() => ruleCmd({ repo: "/r", paths: tooMany })).toThrow(/超过 200 条上限/u);
   });
 });
@@ -977,6 +1031,7 @@ describe("防注入：所有插值的槽位都必须经 shq 或白名单", () =>
   beforeEach(() => {
     pinPlatform("linux");
   });
+
   afterEach(() => {
     restorePlatform();
   });
@@ -985,16 +1040,20 @@ describe("防注入：所有插值的槽位都必须经 shq 或白名单", () =>
     expect(resolveOutputFormat("json")).toBe("json");
     expect(resolveOutputFormat("text")).toBe("text");
     expect(resolveOutputFormat("sarif")).toBe("sarif");
+
     for (const payload of PAYLOADS) {
       expect(resolveOutputFormat(payload)).toBe("json");
+
       const review = reviewCmd({ repo: "/r", format: payload }, "/o").command;
       const scan = scanCmd({ repo: "/r", format: payload }, "/o").command;
+
       expect(review).toContain(FORMAT_JSON_FLAG);
       expect(scan).toContain(FORMAT_JSON_FLAG);
       expect(review).not.toContain("touch");
       expect(skeleton(review)).not.toMatch(METACHARS);
       expect(skeleton(scan)).not.toMatch(METACHARS);
     }
+
     // 非字符串同样进不了命令串
     expect(resolveOutputFormat({ toString: () => "text" })).toBe("json");
     expect(resolveOutputFormat(42)).toBe("json");
@@ -1009,6 +1068,7 @@ describe("防注入：所有插值的槽位都必须经 shq 或白名单", () =>
       expect(() => reviewCmd({ repo: "/r", format }, "/o")).toThrow(/只支持 --format json/u);
       expect(() => scanCmd({ repo: "/r", format }, "/o")).toThrow(/只支持 --format json/u);
     }
+
     // 反向：json 与缺省都必须照常出命令，别把正常档一起拦掉。
     expect(reviewCmd({ repo: "/r", format: "json" }, "/o").command).toContain(FORMAT_JSON_FLAG);
     expect(reviewCmd({ repo: "/r" }, "/o").command).toContain(FORMAT_JSON_FLAG);
@@ -1032,6 +1092,7 @@ describe("防注入：所有插值的槽位都必须经 shq 或白名单", () =>
         "/tmp/out file.json",
       );
       const stripped = skeleton(command);
+
       expect(stripped).not.toMatch(METACHARS);
       // 载荷必须整段落在引号里：⟦Q⟧ 个数 = 可控槽位数（commit/background/
       // exclude/provider/model/resume/output）+ 命令词本身。命令词只在解析到绝对路径时
@@ -1054,6 +1115,7 @@ describe("防注入：所有插值的槽位都必须经 shq 或白名单", () =>
         "/o",
       );
       const stripped = skeleton(command);
+
       expect(stripped).not.toMatch(METACHARS);
       expect(stripped.split("⟦Q⟧").length - 1).toBe(SCAN_SLOTS + OCR_QUOTED);
     }
@@ -1069,10 +1131,15 @@ describe("防注入：所有插值的槽位都必须经 shq 或白名单", () =>
         background: payload,
         exclude: [payload],
       }).command;
+
       expect(skeleton(preview)).not.toMatch(METACHARS);
+
       const rule = ruleCmd({ repo: "/r", paths: [payload, "b.ts"] }).command;
+
       expect(skeleton(rule)).not.toMatch(METACHARS);
+
       const session = sessionCmd({ repo: "/r", id: payload, action: "show" }).command;
+
       expect(skeleton(session)).not.toMatch(METACHARS);
     }
   });
@@ -1088,7 +1155,9 @@ describe("防注入：所有插值的槽位都必须经 shq 或白名单", () =>
         rejected += 1;
       }
     }
+
     expect(rejected).toBeGreaterThan(0);
+
     for (const command of accepted) {
       expect(/--max-tokens \d+(?:\s|$)/u.test(command)).toBe(true);
       expect(skeleton(command)).not.toMatch(METACHARS);
@@ -1099,6 +1168,7 @@ describe("防注入：所有插值的槽位都必须经 shq 或白名单", () =>
     for (const payload of PAYLOADS) {
       const { command } = reviewCmd({ repo: "/r", commit: payload }, "/o");
       const wrapped = wrapWithHostReaper(command, zh);
+
       expect(wrapped.startsWith("bash -c '")).toBe(true);
       expect(unwrapReaper(wrapped)).toContain(command);
       // 整段 inner 必须只算「一个」shq 参数：骨架里除 ⟦Q⟧ 外什么都不剩，
@@ -1229,7 +1299,9 @@ describe("拒绝理由双语（注入 en 那份）", () => {
     expect(() => reviewCmd({ repo: "/r", concurrency: 0 }, "/o", en)).toThrow(
       "--concurrency must be an integer ≥ 1, got 0",
     );
+
     const mixed = { repo: "/r", scope: "branch", commit: "c", from: "a", to: "b" };
+
     expect(() => reviewCmd(mixed, "/o", en)).toThrow(
       "scope=branch/from/to and commit are mutually exclusive",
     );
@@ -1263,14 +1335,23 @@ describe("拒绝理由双语（注入 en 那份）", () => {
       exclude: ["a", "b"],
       background: "上下文",
     };
+
     expect(reviewCmd(reviewArgs, "/o", en).command).toBe(reviewCmd(reviewArgs, "/o", zh).command);
+
     const scanArgs: ScanScopeArgs = { repo: "/r", path: ["x.ts"], batch: "by-directory" };
+
     expect(scanCmd(scanArgs, "/o", en).command).toBe(scanCmd(scanArgs, "/o", zh).command);
+
     const previewArgs: DelegatePreviewArgs = { repo: "/r", exclude: "a,b" };
+
     expect(previewCmd(previewArgs, en).command).toBe(previewCmd(previewArgs, zh).command);
+
     const ruleArgs = { repo: "/r", paths: ["src/a.ts"] };
+
     expect(ruleCmd(ruleArgs, en).command).toBe(ruleCmd(ruleArgs, zh).command);
+
     const sessionArgs: SessionArgs = { repo: "/r", action: "comments", id: "s1" };
+
     expect(sessionCmd(sessionArgs, en).command).toBe(sessionCmd(sessionArgs, zh).command);
   });
 });
@@ -1284,6 +1365,7 @@ describe("只问文件系统、不 spawn 的判断：装没装、哪一份、谁
     beforeEach(() => {
       pinPlatform("linux");
     });
+
     afterEach(() => {
       restorePlatform();
     });
@@ -1293,6 +1375,7 @@ describe("只问文件系统、不 spawn 的判断：装没装、哪一份、谁
       // 插件却仍跑随包那份，卡片报的版本与他终端里跑的永远对不上。
       const bin = makeBinDir(["ocr"]);
       const launcher = path.join(makeBinDir(["ocr.js"]), "ocr.js");
+
       expect(
         resolveOcrAvailability({ PATH: pathEntry(bin) }, () => launcher, "darwin"),
       ).toStrictEqual({
@@ -1305,6 +1388,7 @@ describe("只问文件系统、不 spawn 的判断：装没装、哪一份、谁
     it("PATH 上没有候选、随包入口在磁盘上 ⇒ bundled（这一档只剩兜底的意义）", () => {
       const empty = makeEmptyDir();
       const launcher = path.join(makeBinDir(["ocr.js"]), "ocr.js");
+
       expect(
         resolveOcrAvailability({ PATH: pathEntry(empty) }, () => launcher, "darwin"),
       ).toStrictEqual({
@@ -1318,6 +1402,7 @@ describe("只问文件系统、不 spawn 的判断：装没装、哪一份、谁
       const dirAsBin = makeEmptyDir();
       mkdirSync(path.join(dirAsBin, "ocr"));
       const nothing = makeEmptyDir();
+
       expect(
         resolveOcrAvailability({ PATH: pathEntry(dirAsBin) }, () => null, "darwin").source,
       ).toBe("none");
@@ -1330,6 +1415,7 @@ describe("只问文件系统、不 spawn 的判断：装没装、哪一份、谁
       // shell 把空段解释成**当前工作目录**，跟着这条语义走就会把被审查仓库里恰好叫
       // ocr 的文件报成「PATH 上有」——而工作目录正是本包每次评审都在用的那个。
       const bin = makeBinDir(["ocr"]);
+
       expect(
         resolveOcrAvailability({ PATH: `:${pathEntry(bin)}` }, () => null, "linux"),
       ).toStrictEqual({
@@ -1343,6 +1429,7 @@ describe("只问文件系统、不 spawn 的判断：装没装、哪一份、谁
     it("按 PATH 顺序找：前一个目录没有就继续往下一个", () => {
       const empty = makeEmptyDir();
       const bin = makeBinDir(["ocr"]);
+
       expect(
         resolveOcrAvailability(
           { PATH: `${pathEntry(empty)}:${pathEntry(bin)}` },
@@ -1366,6 +1453,7 @@ describe("只问文件系统、不 spawn 的判断：装没装、哪一份、谁
       // 文件系统的事，在 POSIX 上照着做就错了，这一条不替平台改写含义。
       const bin = makeBinDir(["ocr.cmd"]);
       const launcher = makeBinDir(["ocr.js"]);
+
       expect(
         resolveOcrAvailability(
           { PATH: bin, PATHEXT: ".COM;.cmd" },
@@ -1377,6 +1465,7 @@ describe("只问文件系统、不 spawn 的判断：装没装、哪一份、谁
 
     it("win32 的 PATHEXT 缺席时认不带可执行后缀的名字；Path 这种环境变量名也读", () => {
       const bin = makeBinDir(["ocr"]);
+
       expect(resolveOcrAvailability({ Path: bin }, () => null, "win32")).toStrictEqual({
         source: "path",
         path: path.join(bin, "ocr"),
@@ -1386,6 +1475,7 @@ describe("只问文件系统、不 spawn 的判断：装没装、哪一份、谁
 
     it("win32 的 PATHEXT 里空段与重复段都不生出多余候选", () => {
       const bin = makeBinDir(["ocr"]);
+
       expect(
         resolveOcrAvailability({ PATH: bin, PATHEXT: ";;.cmd;" }, () => null, "win32").source,
       ).toBe("path");
@@ -1432,6 +1522,7 @@ describe("只问文件系统、不 spawn 的判断：装没装、哪一份、谁
       ]);
       const link = path.join(dir, "ocr");
       await symlink(cellar, link);
+
       expect(inferOcrInstallChannel(link)).toBe("brew");
     });
 
@@ -1452,6 +1543,7 @@ describe("只问文件系统、不 spawn 的判断：装没装、哪一份、谁
   describe("ocrCommandsFor：给人照抄的两条命令", () => {
     it("npm 那条恒带核对版本，且与 install/upgrade 无关（覆盖安装即换版）", () => {
       const npm = `npm i -g @alibaba-group/open-code-review@${EXPECTED_OCR_CLI_VERSION}`;
+
       expect(ocrCommandsFor("npm", false).npm).toBe(npm);
       expect(ocrCommandsFor("npm", true).npm).toBe(npm);
       expect(ocrCommandsFor("brew", true).npm).toBe(npm);
@@ -1471,17 +1563,20 @@ describe("1.13.3 新增参数：preview / noFilter / scan 开关 / max-git-procs
   // POSIX 分支的判断：先钉住平台再判（做法同 dsh-danger-guard 的平台测试替身）——Windows CI 上
   // 这些用例会跑进 win32 轨道、以假理由红；win32 轨道由各 win32 桩用例自证。
   const realPlatform = Object.getOwnPropertyDescriptor(process, "platform");
+
   beforeEach(() => {
     // Windows 上不桩平台：这里的 root 是真实盘符路径，assertAbsoluteRoot 必须走 win32 分支。
     if (!runsOnWindows) {
       Object.defineProperty(process, "platform", { value: "linux", configurable: true });
     }
   });
+
   afterEach(() => {
     if (!runsOnWindows) {
       Object.defineProperty(process, "platform", realPlatform ?? {});
     }
   });
+
   const root = mkdtempSync(path.join(tmpdir(), "ocr-cli-flags-"));
   const outside = mkdtempSync(path.join(tmpdir(), "ocr-cli-outside-"));
   const outsideFile = path.join(outside, "outside.json");
@@ -1500,6 +1595,7 @@ describe("1.13.3 新增参数：preview / noFilter / scan 开关 / max-git-procs
 
   it("review preview：只带 --preview，不带 --effort；与 resume 互斥", () => {
     const { command } = reviewCmd({ repo: root, preview: true }, "/o");
+
     expect(command).toContain(" review --audience agent --format json --preview ");
     expect(command).not.toContain("--effort");
     expect(command).toContain("--output '/o'");
@@ -1514,8 +1610,11 @@ describe("1.13.3 新增参数：preview / noFilter / scan 开关 / max-git-procs
     // OCR 的 agent.Preview 用模板 MaxTokens 把超限文件标成不审（scan 的 selectScanItems
     // 同一种处理）；不转发会让预览和同参数的实际运行给出两份不同的清单。
     const review = reviewCmd({ repo: root, preview: true, maxTokens: 3000 }, "/o").command;
+
     expect(review).toContain("--max-tokens 3000");
+
     const scan = scanCmd({ repo: root, preview: true, maxTokens: 5000 }, "/o").command;
+
     expect(scan).toContain("--max-tokens 5000");
     // 类型不对仍然按数值槽位那条规则抛错，不能因为是 preview 就默默吞掉。
     expect(() => reviewCmd({ repo: root, preview: true, maxTokens: "abc" }, "/o")).toThrow(
@@ -1537,6 +1636,7 @@ describe("1.13.3 新增参数：preview / noFilter / scan 开关 / max-git-procs
       },
       "/o",
     );
+
     expect(command).toContain("--no-filter");
     expect(command).toContain("--max-git-procs 4");
     expect(command).toContain("--rule");
@@ -1547,11 +1647,13 @@ describe("1.13.3 新增参数：preview / noFilter / scan 开关 / max-git-procs
 
   it("scan preview 不带 LLM/provider 参数；scan 的 no-* / resume / maxGitProcs 透传", () => {
     const preview = scanCmd({ repo: root, preview: true, provider: "p" }, "/o").command;
+
     expect(preview).toContain(" scan --audience agent --format json --preview ");
     expect(preview).not.toContain(PROVIDER_FLAG);
     expect(() => scanCmd({ repo: root, preview: true, resume: "s" }, "/o")).toThrow(
       /preview 不读写会话/u,
     );
+
     const normal = scanCmd(
       {
         repo: root,
@@ -1564,6 +1666,7 @@ describe("1.13.3 新增参数：preview / noFilter / scan 开关 / max-git-procs
       },
       "/o",
     ).command;
+
     expect(normal).toContain("--no-plan");
     expect(normal).toContain("--no-dedup");
     expect(normal).toContain("--no-summary");
@@ -1585,6 +1688,7 @@ describe("1.13.3 新增参数：preview / noFilter / scan 开关 / max-git-procs
     // 非提权环境会 EPERM——跳过的是符号链接那一段的前提，不是用例意图。
     const link = path.join(root, "escape.json");
     await symlink(outsideFile, link);
+
     expect(() => reviewCmd({ repo: root, rule: "escape.json" }, "/o")).toThrow(/repo 根目录内/u);
   });
 
@@ -1595,6 +1699,7 @@ describe("1.13.3 新增参数：preview / noFilter / scan 开关 / max-git-procs
       before: "old",
       after: "new",
     });
+
     expect(command).toBe(`${OCR} session compare --json --repo '${root}' -- 'old' 'new'`);
     expect(() => sessionCmd({ repo: root, action: "compare", before: "old" })).toThrow(
       /需要同时给出 before 与 after/u,
@@ -1622,7 +1727,9 @@ describe("1.13.3 新增参数：preview / noFilter / scan 开关 / max-git-procs
     expect(() => resolveRepoFile(root, "a\u0000b", "rule", 1024, zh)).toThrow(/NUL/u);
     expect(() => resolveRepoFile("/no/such/root", "a", "rule", 1024, zh)).toThrow(/根目录不可读/u);
     expect(() => resolveRepoFile(root, "missing.json", "rule", 1024, zh)).toThrow(/文件不存在/u);
+
     const emptyFlag = reviewCmd({ repo: root, rule: "  " }, "/o").command;
+
     expect(emptyFlag).not.toContain("--rule");
   });
 
@@ -1635,6 +1742,7 @@ describe("1.13.3 新增参数：preview / noFilter / scan 开关 / max-git-procs
 
   it("session 的推断与互斥分支：compare 推断、list/show 冲突、非法 severity", () => {
     const inferred = sessionCmd({ repo: root, before: "a", after: "b" }).command;
+
     expect(inferred).toContain("session compare");
     expect(() => sessionCmd({ repo: root, action: "list", before: "a" })).toThrow(
       /before\/after 只适用于/u,
@@ -1663,18 +1771,24 @@ describe("1.13.3 新增参数：preview / noFilter / scan 开关 / max-git-procs
       rule: "rule.json",
       maxGitProcs: 2,
     }).command;
+
     expect(preview).toContain("--background-file");
     expect(preview).toContain("--rule");
     expect(preview).toContain("--max-git-procs 2");
+
     const rule = ruleCmd({ repo: root, paths: ["a.ts"], rule: "rule.json" }).command;
+
     expect(rule).toContain("--rule");
     expect(rule.indexOf("--rule")).toBeLessThan(rule.indexOf(" -- "));
   });
 
   it("rules check：文件路径走 -- 之后；rule 同样受 repo 根路径闸", () => {
     const { command } = rulesCheckCmd({ repo: root, path: "src/a.ts" });
+
     expect(command).toBe(`${OCR} rules check --repo '${root}' -- 'src/a.ts'`);
+
     const withRule = rulesCheckCmd({ repo: root, path: "src/a.ts", rule: "rule.json" }).command;
+
     expect(withRule).toContain("--rule");
     expect(withRule).toContain("-- 'src/a.ts'");
     expect(() => rulesCheckCmd({ repo: root, path: "" })).toThrow(/path 必填/u);
@@ -1697,9 +1811,11 @@ describe("1.13.3 新增参数：preview / noFilter / scan 开关 / max-git-procs
       severity: ["HIGH"],
       category: ["bug", "security"],
     }).command;
+
     expect(comments).toContain("--severity 'high'");
     expect(comments).toContain("--category 'bug,security'");
     expect(comments).toContain("-- 's1'");
+
     // 重复值在合法输入里很常见：上限按「防失控输入」取值，不拿枚举个数当上限，归一后去重。
     // 拿 4 当上限时 `critical,high,medium,low,low` 会误报超限。
     const repeated = sessionCmd({
@@ -1708,6 +1824,7 @@ describe("1.13.3 新增参数：preview / noFilter / scan 开关 / max-git-procs
       id: "s1",
       severity: "critical,high,medium,low,low",
     }).command;
+
     expect(repeated).toContain("--severity 'critical,high,medium,low'");
     expect(
       sessionCmd({ repo: root, action: "comments", id: "s1", severity: ["HIGH", "high"] }).command,
@@ -1718,12 +1835,14 @@ describe("1.13.3 新增参数：preview / noFilter / scan 开关 / max-git-procs
     expect(() => sessionCmd({ repo: root, action: "show", id: "s1", severity: ["high"] })).toThrow(
       /只适用于 action=comments/u,
     );
+
     const exported = sessionCmd({
       repo: root,
       action: "export",
       id: "s1",
       output: "/tmp/review.html",
     }).command;
+
     expect(exported).toBe(`${OCR} session export --repo '${root}' -o '/tmp/review.html' -- 's1'`);
     expect(() => sessionCmd({ repo: root, action: "export" })).toThrow(/输出路径/u);
     expect(() =>
@@ -1732,8 +1851,10 @@ describe("1.13.3 新增参数：preview / noFilter / scan 开关 / max-git-procs
     expect(() => sessionCmd({ repo: root, action: "export", output: "/tmp/x", limit: 2 })).toThrow(
       /不接受 before/u,
     );
+
     // 无 id = 导出最新一场，命令里不应出现位置参数。
     const newest = sessionCmd({ repo: root, action: "export", output: "/tmp/x" }).command;
+
     expect(newest).toBe(`${OCR} session export --repo '${root}' -o '/tmp/x'`);
   });
 });
