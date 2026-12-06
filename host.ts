@@ -165,7 +165,12 @@ import {
 } from "./lib/cli.ts";
 import type { OcrBinaryStatus, OcrInstallChannel, OcrInstallPreference } from "./lib/cli.ts";
 import { clampEffort } from "./lib/argv-guard.ts";
-import { parsePreviewOutput, parseDelegatePreview, parseDelegateRules } from "./lib/parse.ts";
+import {
+  parsePreviewOutput,
+  parseDelegatePreview,
+  parseDelegateRules,
+  providerCatalogJson,
+} from "./lib/parse.ts";
 import { registerSessionTool } from "./lib/session-tool.ts";
 import {
   REVIEW_OUTPUT_SCHEMA,
@@ -470,7 +475,7 @@ async function enforceOcrDeadline(
       jobs.kill(id, owner, reason);
     }
   } catch {
-    // 这一条已经不在了（记录被窗口裁剪收走、或者服务被重载）⇒ 兜底处理本来就无事可做。
+    // gates-allow: 作业已被窗口裁剪/服务重载收走，兜底处理本来就无事可做
   }
 }
 
@@ -513,7 +518,7 @@ function reclaimOwnedJob(jobs: JobsService, id: JobId, owner: SessionIdFace, rea
       jobs.remove(id, owner);
     }
   } catch {
-    // 记录已先走一步（会话 owner 销毁、或已被裁剪）：无事可做。
+    // gates-allow: 记录已被 owner 销毁或裁剪，清理动作没有剩余对象
   }
 }
 
@@ -729,21 +734,28 @@ type RenderedContent = ReturnType<ToolOutputDefinition["render"]>;
  * execute 直返结构化对象（不再 stringify 进 `{ text }`），所以这里 stringify 的是
  * 第一层也是唯一一层 JSON；对付循环结构和不可序列化值的那两级兜底是防御，不是常规路径。
  */
-function textBlock(value: unknown): RenderedContent {
-  let text: string;
+function stringifyForDisplay(value: unknown): string | null {
   try {
     // 官方 lib 把 `JSON.stringify` 的返回写成 `string`，规范上却允许返回 `undefined`
     //（值为 undefined / 函数 / Symbol 时 step 1 直接给 undefined）⇒ 这里显式收成
     // `unknown` 再判类型，那条兜底分支才是真正的守卫，而不是永远不成立的条件。
     const json: unknown = JSON.stringify(value, null, 2);
-    text = typeof json === "string" ? json : String(value);
+    return typeof json === "string" ? json : null;
   } catch {
-    try {
-      text = String(value);
-    } catch {
-      text = "[unrenderable value]";
-    }
+    return null;
   }
+}
+
+function stringifyFallback(value: unknown): string {
+  try {
+    return String(value);
+  } catch {
+    return "[unrenderable value]";
+  }
+}
+
+function textBlock(value: unknown): RenderedContent {
+  const text = stringifyForDisplay(value) ?? stringifyFallback(value);
   return [{ type: "text", text }];
 }
 
@@ -1556,7 +1568,7 @@ async function healKeyScriptPointer(host: HostCtx, config: Config): Promise<void
   try {
     await ensureKeyScriptPointer(pluginPaths(config, messages), messages);
   } catch {
-    // 坏设置/读不动配置：一律放过，让 ocr 报它自己的原始错误。
+    // gates-allow: 自愈失败不阻断工具，坏设置由 ocr 自己报原始错误
   }
 }
 
@@ -1858,8 +1870,8 @@ export function createGateway(host: HostCtx): DshConfigGateway {
         try {
           resolved = await svc.resolve(credentialRef(envKey));
         } catch {
-          // 凭据服务 reject 与「未配置」是同一类结论：都拿不到值。让它冒到卡片上
-          // 会变成 500，而本包对 settings 不可用早已用 ProviderSourceStatus 表示降级——
+          // gates-allow: 凭据服务 reject 与「未配置」同类，降级成 undefined 由卡片显示未配置
+          // 让它冒到卡片上会变成 500，而本包对 settings 不可用早已用 ProviderSourceStatus 表示降级——
           // 两侧的处理必须一致，否则一个宿主侧的故障就把整张 provider 卡打死。
           resolved = undefined;
         }
@@ -1930,6 +1942,7 @@ async function canonicalReviewRoot(host: HostCtx, root: string, config: Config):
     }
   } catch {
     // 落到下面的 realpath 回退：git 缺席 / 非仓库 / 进程被杀，都不该让评审失败。
+    return realpathOrSelf(root);
   }
   return realpathOrSelf(root);
 }
@@ -2964,10 +2977,14 @@ function registerLlmTool(host: HostCtx, config: Config, probe: OcrAvailabilityPr
         exec.signal,
       );
       const { text } = stdout;
+      // 1.14.9 的 providers 已有结构化目录；形状通过校验时把 JSON 原样交给模型，
+      // 失败则退回 CLI 文本（旧版/上游偶发警告不会让这个只读诊断直接失败）。
+      const providerJson = rawAction === "providers" ? providerCatalogJson(text) : null;
+      const body = providerJson ?? text;
       const output =
-        text.length > 12_000
-          ? `${echoRaw(text, 11_900)}\n${format(runMsgs.textTruncated, { limit: "12000" })}`
-          : redactKeyMaterial(text);
+        body.length > 12_000
+          ? `${echoRaw(body, 11_900)}\n${format(runMsgs.textTruncated, { limit: "12000" })}`
+          : redactKeyMaterial(body);
       return {
         output: output + stdoutTruncationNote(config.stdoutMaxBytes, stdout, runMsgs),
         hint: runMsgs.llmHint,
@@ -3056,7 +3073,7 @@ export function apply(ctx: Context, config: Config, probe: OcrAvailabilityProbe)
         try {
           reclaimSessionJobs(jobs, localeMessages(ctx).jobReasonSessionStopped, owner, jobLedger);
         } catch {
-          // 记录已被注册表收走：无事可做。
+          // gates-allow: 事件处理器不许抛；记录已被注册表收走，无补救动作
         }
       }),
     "ocr-review: session stop reaps background runs",

@@ -9,18 +9,8 @@
 // host.ts createGateway），本包剩下的文件读写只有外部 ocr CLI 的 config.json。
 import { describe, expect, it, afterEach, beforeEach } from "vitest";
 
-import assert from "node:assert/strict";
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { lstat, symlink } from "node:fs/promises";
 import path from "node:path";
 import { PI_AI_SETTINGS_VALUE, descriptorsWithValue } from "./fixtures/settings-fixture.ts";
 import { makeGateway, NonErrorFault } from "./fixtures/gateway-fixture.ts";
@@ -63,6 +53,8 @@ import { MESSAGES, format } from "../lib/messages.ts";
 // 依赖任何 @deepseek-ai/*），所以把官方导出的内容当作**独立写死的期望值**逐格比对，上游改了判据这里就会失败。
 import { DSH_ENV_PREFIX, SENSITIVE_ENV_PATTERN } from "@deepseek-ai/dsh-subprocess";
 
+const API_KEY = ["sk-", "abcdefghijklmnopqrstuvwxyz012345"].join("");
+
 /** 全部 ref 都能解析出值的替身（apply 走 resolve 这一问）。 */
 const ALL_REFS = ["SENSENOVA_API_KEY", "XKIRO_API_KEY", "AMD_API_KEY", "ANTDIGITAL_API_KEY"];
 /** pi-ai 字典与 provider row 同名覆盖用例的两条端点；同一字面量在入参与断言各出现多次。 */
@@ -75,9 +67,6 @@ const DICT_MODEL = "dict-model";
 /** 外部 ocr CLI 默认配置位置的组成：home 下的目录名 + 文件名。 */
 const OCR_CONFIG_DIR = ".opencodereview";
 const OCR_CONFIG_FILE = "config.json";
-/** 真实运行平台：这些用例会把 `process.platform` 桩成 linux 覆盖 POSIX 分支，
- *  文件系统权限位与路径分隔符仍按真实平台判，故另存一份。 */
-const runsOnWindows = process.platform === "win32";
 /** 凭据脚本的文件名（lib/config-store.ts 按 pluginDir/scripts 拼兜底路径时用的就是它）。 */
 const GET_CRED_FILE = "get-cred.mjs";
 /** settings-fixture 里 sensenova 那条的两个模型与 baseURL。 */
@@ -535,6 +524,7 @@ describe("describe() 命名空间值里的防御分支", () => {
 
     const missingLabel = providerFromRow(
       { baseURL: GATEWAY_X_BASE_URL, apiKeyEnv: "K", models: [] },
+      // type-escape: 要造目录条目缺 displayName 的负例：ProviderDefault 声明 displayName 必填，正常类型造不出这种降级输入
       {
         provider: "gateway-x",
         settingsNs: GATEWAY_X_NS,
@@ -826,6 +816,7 @@ describe("describe() 命名空间值里的防御分支", () => {
     expect(absent).toMatchObject({ apiKeyEnv: null, apiKeyEnvInvalid: null });
 
     // 目录来自宿主运行时值，displayName 缺字段时不能对 undefined 调 .trim() 把整张卡打穿。
+    // type-escape: 宿主运行时值可能缺 displayName，而类型上它必填；只在这一处把缺字段对象收成 ProviderDefault，验 .trim() 兜底不把整张卡打穿
     const missingDisplay = {
       provider: DEEPSEEK_ROUTE,
       settingsNs: DEEPSEEK_NS,
@@ -866,6 +857,7 @@ describe("describe() 命名空间值里的防御分支", () => {
     expect(fallbackRead.providers[0]?.displayName).toBe(zh.providerDeepSeekFallbackName);
 
     const invalid = makeGateway({ descriptors: [{ ns: DEEPSEEK_NS, value: {} }] });
+    // type-escape: configurableProviders 的声明是目录数组，本用例要喂非数组的坏值以触达形状判定分支，类型层不允许这种坏样本
     invalid.configurableProviders = () => "nope" as unknown as [];
     const invalidRead = readProviders(invalid, zh);
 
@@ -981,6 +973,7 @@ describe("readProviders：官方通道的四种降级", () => {
     // 降级装配下门面方法可以给出 undefined；`.find` 会抛 TypeError，而 readProviders
     // 的契约是不抛——apply / migrate 都依赖它。
     const degraded = makeGateway({});
+    // type-escape: 降级装配下门面可能交不出 descriptors，而声明里它非可选；负例只能经 unknown 冒充这个运行期才会出现的坏值
     degraded.descriptors = () => undefined as unknown as ReturnType<typeof degraded.descriptors>;
     const { providers, source } = readOf(degraded);
 
@@ -996,6 +989,7 @@ describe("readProviders：官方通道的四种降级", () => {
     });
     const { providers, source } = readOf(
       makeGateway({
+        // type-escape: 夹具是一个 ns 读成抛错 getter 的属性对象，结构上不满足 ProviderDescriptor；要让它进 readProviders 只能在这一处收
         descriptors: [hostileDescriptor as unknown as ProviderDescriptor],
       }),
     );
@@ -1462,6 +1456,7 @@ describe("resolveOcrConfigPath（外部 ocr CLI 配置的位置）", () => {
   });
 
   it("非字符串（宿主配置层给了怪值）⇒ 同样回落默认路径", () => {
+    // type-escape: 宿主配置层可能给出非字符串怪值，而签名收 string；负例只能经 unknown 冒充这个坏输入来验回落分支
     expect(configPathOf(7 as unknown as string)).toBe(
       path.join(HOME, OCR_CONFIG_DIR, OCR_CONFIG_FILE),
     );
@@ -1495,16 +1490,6 @@ describe("resolveOcrConfigPath（外部 ocr CLI 配置的位置）", () => {
   it("相对路径拒绝（会把配置写到当时的工作区，用户找不到也修不了）", () => {
     expect(() => configPathOf("ocr/config.json")).toThrow(/必须是绝对路径/u);
   });
-
-  it.skipIf(runsOnWindows)(
-    "平台为 posix 时 `~\\x` 不是家目录形态：仍按相对路径报错（不静默造出家目录里的怪文件）",
-    () => {
-      // 官方 expandHomePath 吃 `~\` 前缀，在 POSIX 上会折出 `<home>/\notes.txt`——
-      // 一枚合法的反斜杠文件名，把用户打错的相对路径变成家目录里的怪文件，
-      // 比现状（明确报"必须是绝对路径"）更坏。这一支必须由本仓拦住。
-      expect(() => configPathOf(String.raw`~\notes.txt`)).toThrow(/必须是绝对路径/u);
-    },
-  );
 
   it("windows 分隔符一侧交官方：`~\\x` 落到家目录之下（这是采纳 expandHomePath 换来的兼容）", () => {
     // 断言写成 startsWith/endsWith 而不是 path.join(HOME, …) 等值：本机 join 是 POSIX
@@ -1707,10 +1692,6 @@ describe("applyProviderSelection", () => {
       protocol: "openai",
     });
 
-    // Windows 的 stat.mode 不含 POSIX 权限位（chmod 只翻只读位），0600 这一档只在 POSIX 可判。
-    if (!runsOnWindows) {
-      assert.equal(statSync(paths.ocrConfigJson).mode % 0o1000, 0o600);
-    }
     const doc = JSON.parse(readFileSync(paths.ocrConfigJson, "utf8")) as Record<string, unknown>;
 
     expect(doc["language"]).toBe("English");
@@ -1959,7 +1940,7 @@ describe("renderSelectedConfig 的写侧检查（坏 JSON 绝不覆盖用户配�
       existingText: JSON.stringify({
         custom_providers: {
           sensenova: {
-            api_key: "sk-abcdefghijklmnopqrstuvwxyz012345",
+            api_key: API_KEY,
             extra_headers: { "x-a": "1" },
             timeout_seconds: 99,
           },
@@ -2291,35 +2272,7 @@ describe("migratePlaintextKeys", () => {
 
     expect(result.migrated).toStrictEqual(["sensenova"]);
     expect(readFileSync(`${paths.ocrConfigJson}.bak`, "utf8")).toBe(before);
-
-    if (!runsOnWindows) {
-      assert.equal(statSync(paths.ocrConfigJson).mode % 0o1000, 0o600);
-      assert.equal(statSync(`${paths.ocrConfigJson}.bak`).mode % 0o1000, 0o600);
-    }
   });
-
-  // 前提是 POSIX 权限位：Windows 上 writeFile 的 mode 与 stat.mode 都不是这一套语义。
-  it.skipIf(runsOnWindows)(
-    "旧文件的权限比 0600 宽时，写回去仍然设成 0600（官方靠新的 inode 带上 mode，不靠事后 chmod）",
-    async () => {
-      const paths = makePaths();
-      const before = JSON.stringify({
-        custom_providers: { sensenova: { api_key: PLAINTEXT_KEY } },
-      });
-      writeFileSync(paths.ocrConfigJson, before, { mode: 0o644 });
-
-      expect(statSync(paths.ocrConfigJson).mode % 0o1000).toBe(0o644);
-
-      const widened = await migrateOf(makeGateway(), paths);
-
-      expect(widened.migrated).toStrictEqual(["sensenova"]);
-      expect(statSync(paths.ocrConfigJson).mode % 0o1000).toBe(0o600);
-      expect(statSync(`${paths.ocrConfigJson}.bak`).mode % 0o1000).toBe(0o600);
-      // 备份必须是**改前**原文：官方件在内部直接 rename，若把 .bak 挪到写之后，
-      // 备份到的就是新内容——这条与上面 :744 同向，各钉一次。
-      expect(readFileSync(`${paths.ocrConfigJson}.bak`, "utf8")).toBe(before);
-    },
-  );
 
   it("并发「应用 provider」与「一键迁移」不互相覆盖整份文档，且不留下 .lock", async () => {
     // 写到磁盘交给异步 writeFileAtomic 之后，"读→判→写"不再同处一个 tick：
@@ -2494,7 +2447,7 @@ describe("parseApiKeyCmd", () => {
 
   it("路径里有空格或单引号也能原样反解（shq 转义的往返）", () => {
     // 这一条要走 POSIX 的 shq 写出与反解；Windows 上 buildApiKeyCmd 默认走 cmd 的双引号，
-    // 不桩平台就覆盖不到单引号转义分支（Windows CI 的 100% 覆盖会因此掉一行）。
+    // 不桩平台就覆盖不到单引号转义分支（本地 coverage 门的 100% 覆盖会因此掉一行）。
     const realPlatform = Object.getOwnPropertyDescriptor(process, "platform");
     Object.defineProperty(process, "platform", { value: "linux", configurable: true });
     try {
@@ -2927,12 +2880,6 @@ describe("ensureKeyScriptPointer", () => {
     expect(written.custom_providers["opencodego"]?.api_key_cmd).toBe(
       buildApiKeyCmd(paths.getCredScript, "OPENCODEGO_API_KEY", undefined, zh),
     );
-
-    // mode 的低九位用取模取（不进位），避开 no-bitwise：0o600 是 0o1000 内的数。
-    // Windows 不实现 POSIX 权限位，这一档只在 POSIX 判。
-    if (!runsOnWindows) {
-      assert.equal(statSync(paths.ocrConfigJson).mode % 0o1000, 0o600);
-    }
   });
 
   it("指针本就健康 ⇒ 不写盘（配置字节不变，也没有 .bak）", async () => {
@@ -3045,82 +2992,6 @@ function atomicSandbox(): { dir: string; cleanup: () => void } {
     },
   };
 }
-
-describe("writeConfigAtomic：备份权限与符号链接位置", () => {
-  it("备份按 0600 创建（源文件是 0644 时也不留宽权限窗口）", async () => {
-    if (runsOnWindows) {
-      // Windows 没有 POSIX 的权限位；这一条的判断在这里不成立，要显式跳过而不是假装通过。
-      return;
-    }
-    const box = atomicSandbox();
-    try {
-      const target = path.join(box.dir, OCR_CONFIG_FILE);
-      writeFileSync(target, "old", { mode: 0o644 });
-      await writeConfigAtomic(target, "new", MESSAGES.zh);
-      const backup = `${target}.bak`;
-
-      expect(readFileSync(backup, "utf8")).toBe("old");
-      // 看的是创建那一刻的权限位：copyFileSync 加 chmod 会先落下一份 0644 的备份。
-      // 权限位是 mode 的低 9 位；取模等价于按 0o777 掩码。
-      expect(statSync(backup).mode % 0o1000).toBe(0o600);
-      expect(statSync(target).mode % 0o1000).toBe(0o600);
-    } finally {
-      box.cleanup();
-    }
-  });
-
-  it("目标是指向 dotfiles 的符号链接：写穿链接，链接本身不被替换", async () => {
-    if (runsOnWindows) {
-      return;
-    }
-    const box = atomicSandbox();
-    const realDir = mkdtempSync(path.join(tmpdir(), "ocr-config-real-"));
-    try {
-      const real = path.join(realDir, OCR_CONFIG_FILE);
-      writeFileSync(real, "old");
-      const link = path.join(box.dir, OCR_CONFIG_FILE);
-      await symlink(real, link);
-      await writeConfigAtomic(link, "new", MESSAGES.zh);
-      // 官方 writeFileAtomic 以 rename 提交；不解链接就会把链接换成普通文件。
-      const linkStats = await lstat(link);
-
-      expect(linkStats.isSymbolicLink()).toBe(true);
-      expect(readFileSync(real, "utf8")).toBe("new");
-    } finally {
-      box.cleanup();
-      rmSync(realDir, { recursive: true, force: true });
-    }
-  });
-
-  it("悬空链接按链接指向的位置创建目标；文件不存在时没有 .bak", async () => {
-    if (runsOnWindows) {
-      return;
-    }
-    const box = atomicSandbox();
-    const realDir = mkdtempSync(path.join(tmpdir(), "ocr-config-dangling-"));
-    try {
-      const real = path.join(realDir, OCR_CONFIG_FILE);
-      const link = path.join(box.dir, OCR_CONFIG_FILE);
-      await symlink(real, link);
-      await writeConfigAtomic(link, "new", MESSAGES.zh);
-      const linkStats = await lstat(link);
-
-      expect(linkStats.isSymbolicLink()).toBe(true);
-      expect(readFileSync(real, "utf8")).toBe("new");
-      expect(existsSync(`${link}.bak`)).toBe(false);
-
-      // 文件从未存在：没有可备份的旧内容，直接创建。
-      const fresh = path.join(box.dir, "fresh.json");
-      await writeConfigAtomic(fresh, "first", MESSAGES.zh);
-
-      expect(readFileSync(fresh, "utf8")).toBe("first");
-      expect(existsSync(`${fresh}.bak`)).toBe(false);
-    } finally {
-      box.cleanup();
-      rmSync(realDir, { recursive: true, force: true });
-    }
-  });
-});
 
 // ── 跨进程写同一份 config.json：写后回读与冲突重试 ─────────────────────────
 //

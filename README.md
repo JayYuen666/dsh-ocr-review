@@ -11,8 +11,8 @@
   <a href="https://www.npmjs.com/package/@jayyuen66/dsh-ocr-review"><img src="https://img.shields.io/npm/d18m/@jayyuen66/dsh-ocr-review?style=flat-square" alt="npm downloads (total)" /></a>
   <a href="https://github.com/JayYuen666/dsh-ocr-review/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/JayYuen666/dsh-ocr-review/ci.yml?branch=main&style=flat-square&label=ci" alt="ci" /></a>
   <img src="https://img.shields.io/badge/license-MIT-4c1?style=flat-square" alt="MIT" />
-  <img src="https://img.shields.io/badge/node-%5E24.22.3%7C%7C%3E%3D26.13.1-4c1?style=flat-square&logo=nodedotjs&logoColor=white" alt="node" />
-  <img src="https://img.shields.io/badge/dsh-%5E0.2.3--alpha.3-658EFF?style=flat-square" alt="dsh" />
+  <img src="https://img.shields.io/badge/node-%3E%3D24.22.3-4c1?style=flat-square&logo=nodedotjs&logoColor=white" alt="node" />
+  <img src="https://img.shields.io/badge/dsh-%5E0.2.3--alpha.4-658EFF?style=flat-square" alt="dsh" />
   <a href="https://github.com/deepseek-ai/deepseek-harness"><img src="https://img.shields.io/badge/powered_by_dsh-4D6BFE?style=flat-square&logo=deepseek&logoColor=white" alt="powered by dsh" /></a>
 </p>
 
@@ -28,28 +28,6 @@
 </p>
 
 **A code-review bridge for [dsh](https://github.com/deepseek-ai/deepseek-harness): seven model tools (`ocr_review`, `ocr_scan`, `ocr_delegate_preview`, `ocr_delegate_rule`, `ocr_session`, `ocr_rules_check`, `ocr_llm`) plus a settings card that applies the host's provider/model selection to the external CLI's own config — as a runtime command, never a plaintext key.**
-
-## <img src="https://api.iconify.design/lucide/file-text.svg?color=%23658EFF&height=22" height="22" width="22" align="absmiddle" alt="" /> Contents
-
-- [ Contents](#-contents)
-- [ What it does](#-what-it-does)
-- [ Install](#-install)
-  - [ Shared version floor](#-shared-version-floor)
-- [ The external CLI](#-the-external-cli)
-- [ Verify it is live](#-verify-it-is-live)
-- [ What it does not provide](#-what-it-does-not-provide)
-- [ Enabling it in dsh](#-enabling-it-in-dsh)
-- [ Tools exposed to the model](#-tools-exposed-to-the-model)
-- [ Settings](#-settings)
-- [ Public interface](#-public-interface)
-- [ Credentials and the OCR config file](#-credentials-and-the-ocr-config-file)
-- [ Background runs as host jobs](#-background-runs-as-host-jobs)
-- [ Data and privacy](#-data-and-privacy)
-- [ Known boundaries](#-known-boundaries)
-- [ FAQ](#-faq)
-- [ Development](#-development)
-- [ Feedback](#feedback)
-- [ License](#-license)
 
 ## <img src="https://api.iconify.design/lucide/shield.svg?color=%23658EFF&height=22" height="22" width="22" align="absmiddle" alt="" /> What it does
 
@@ -70,24 +48,23 @@ dsh plugin --profile web add @jayyuen66/dsh-ocr-review
 Remove with `dsh plugin --profile web remove @jayyuen66/dsh-ocr-review`. The package is on the public npm registry, so installation needs no credentials.
 
 - **Upgrading an installed copy is remove-then-add.** On a profile running HMR (the shipped ones do), `add` on a package the profile already depends on refuses before pnpm runs (`already-installed`) — run `remove` first, then `add` the target version; the new one starts without a restart. Without HMR the same `add` runs pnpm and reports `restart-required`.
-- **Requires Node.js `^24.22.3 || >=26.13.1` and host `dsh` on the `0.2.3-alpha.3` line or later.** The host reads `engines.dsh` (`^0.2.3-alpha.3`) and decides on it alone; prereleases participate in the comparison. An incompatible host needs the explicit risk grant `dsh plugin --profile <p> allow-version @jayyuen66/dsh-ocr-review@<version> --dsh-version <exact> --accept-risk`. The support window rolls: this package is verified against every released host version inside the window at publish time and re-verified once the window moves, so the version number in this bullet is not a standing promise.
-- **No `@deepseek-ai/*` under `dependencies`, by contract** (`test/publish-manifest.test.ts` enforces it). Consumer profiles install with `nodeLinker: hoisted` and `autoInstallPeers: false`, so a host package there is materialized as a real directory next to the copy the running host already loaded. `@deepseek-ai/dsh-tools` once keyed its scheduler with a plain `Symbol` on the `0.2.2` host line (removed in `0.2.3`) (not `Symbol.for`), so symbol identity is per instance and **every native tool call in that profile throws** — while this package's build, typecheck and coverage gates stay green right up to that moment.
-- **The six host packages `host.js` imports as values are required peers**: `@deepseek-ai/schemastery` (the host fork — only it resolves `.volatile()` fields), `@deepseek-ai/dsh-credentials`, `@deepseek-ai/dsh-home-paths`, `@deepseek-ai/dsh-atomic-write`, `@deepseek-ai/dsh-error` (the `HarnessError` base) and `@deepseek-ai/dsh-typert-protocol` (the Remote service base). Each also appears in `devDependencies` pinned to the compile-time host line (which may differ from the peer support window above) so this repository's own typecheck resolves them; the build externalizes all manifest tables, keeping bare specifiers in the artifact.
-- **What ships** (see `files` in `package.json`): `host.js`, `client.js`, `cordis.patch.yml`, `scripts/`, `locale/*.json`, `docs/`, `icon.svg`, `CHANGELOG.md` and `THIRD_PARTY_NOTICES.md`. `prepare` rebuilds the bundles, so nothing stale is published.
+- **Requires Node.js `>=24.22.3` and host `dsh` on the `0.2.3-alpha.4` line or later.** The host reads `engines.dsh` (`^0.2.3-alpha.4`) and decides on it alone; prereleases participate in the comparison. An incompatible host needs the explicit risk grant `dsh plugin --profile <p> allow-version @jayyuen66/dsh-ocr-review@<version> --dsh-version <exact> --accept-risk`. The support window rolls: this package is verified against every released host version inside the window at publish time and re-verified once the window moves, so the version number in this bullet is not a standing promise.
+- **No `@deepseek-ai/*` under `dependencies`; value-imported host packages go in both `peerDependencies` and `devDependencies`.** Both halves are pinned by `test/publish-manifest.test.ts`; the build externalizes all manifest tables.
+- **What ships** follows `files` in `package.json` (`host.js`, `client.js`, `cordis.patch.yml`, `scripts/`, `locale/`, `docs/`, `icon.svg` and the two notices); `prepare` rebuilds both bundles.
 
 ### <img src="https://api.iconify.design/lucide/arrow-down-to-line.svg?color=%23658EFF&height=22" height="22" width="22" align="absmiddle" alt="" /> Shared version floor
 
 If your profile pins `@jayyuen66/dsh-plugin-shared` with a pnpm `overrides` entry, that pin must be at least the version this package declares. A lower pin installs a copy without the names imported at runtime, and the host then reports `N entries did not activate` together with `does not provide an export named ...` at boot — the package installs fine and never loads, and no per-repository CI run can see it.
 
-Bundle order matters too: from alpha.3 on, several bundles may insert the same `dsh-plugin-shared` row. Do not rely on which insertion wins; keep every inserted copy at or above the version this package declares, and upgrade mixed old/new plugin sets together. This package declares `^0.3.3`: its client stylesheets (`meta.stylesheets`) and `ProgressBar` are not in `0.3.1`, and the save-path `useInvalidFields.clear({ guard })` is not in `0.3.2`, so do not lower the range — that would silently drop the card styles or the in-flight-save guard. Treat `0.3.3` as the effective floor for releases and single-repository CI.
+Bundle order matters too: from alpha.3 on, several bundles may insert the same `dsh-plugin-shared` row. Do not rely on which insertion wins; keep every inserted copy at or above the version this package declares, and upgrade mixed old/new plugin sets together. This package declares `^0.3.4`: its client stylesheets (`meta.stylesheets`) and `ProgressBar` are not in `0.3.1`, and the save-path `useInvalidFields.clear({ guard })` is not in `0.3.2`, the gate engine entry `./tool/gates` used by this package's `scripts/gates.mjs` is not in `0.3.3` either, so do not lower the range — that would silently drop the card styles or the in-flight-save guard. Treat `0.3.4` as the effective floor for releases and single-repository CI.
 
 ## <img src="https://api.iconify.design/lucide/terminal.svg?color=%23658EFF&height=22" height="22" width="22" align="absmiddle" alt="" /> The external CLI
 
-This package spawns `ocr`; it never installs or upgrades it. The command contract is verified against **1.14.6** (`EXPECTED_OCR_CLI_VERSION` in `lib/cli.ts`, declared once as `ocrCliVersion` in package.json — tests pin the manifest, the code constant and both READMEs to the same string).
+This package spawns `ocr`; it never installs or upgrades it. The command contract is verified against **1.14.9** (`EXPECTED_OCR_CLI_VERSION` in `lib/cli.ts`, declared once as `ocrCliVersion` in package.json — tests pin the manifest, the code constant and both READMEs to the same string).
 
 ```sh
 brew install open-code-review                        # the formula tracks the newest release
-npm i -g @alibaba-group/open-code-review@1.14.6      # pinned to the version this plugin verifies against
+npm i -g @alibaba-group/open-code-review@1.14.9      # pinned to the version this plugin verifies against
 ```
 
 - **brew cannot pin.** `homebrew/core` carries one stable formula and no versioned variant, so `brew install` / `brew upgrade` always yields whatever is newest upstream. The npm command is the only one that can carry the verified version.
@@ -116,7 +93,7 @@ npm i -g @alibaba-group/open-code-review@1.14.6      # pinned to the version thi
 ## <img src="https://api.iconify.design/lucide/plug.svg?color=%23658EFF&height=22" height="22" width="22" align="absmiddle" alt="" /> Enabling it in dsh
 
 - `dsh.bundle.patch` in `package.json` points at `cordis.patch.yml`, which carries a `- id: dsh-plugin-shared` supplier row (keep it enabled; disabling it removes the cards' shared component supply) plus the `- id: ocr-review` entry with `name` set to the bare package name — the bare name is what makes the host scan the client half. The card components come from the shared client row, externalized as `@jayyuen66/dsh-plugin-shared/client`; the host module table provides `react`, `zod` and that shared row.
-- The card needs a web profile (`dsh.client.platform: web`, `immediately: true`). The nine `ocrReview` methods are installed unconditionally on the apply fiber, so a host whose web layer never comes up (a TUI) still has the tools and settings.
+- The card needs a web profile (`dsh.client.platform: web`, `immediately: true`). The nine `ocrReview` methods — `providers()`, `select(request)`, `migrate()`, `test()`, `probe()`, `mcp()`, `saveMcp(request)`, `auth()` and `chatGpt(request)` — are installed unconditionally on the apply fiber, so a host whose web layer never comes up (a TUI) still has the tools and settings.
 - The gateway exposes the methods only to clients of this profile; this package adds nothing in front of it.
 - Deployment defaults go on the registration line's `config:` (cordis validates through the exported `Config` schema); precedence: settings-card runtime value > line config > built-in default.
 
@@ -128,63 +105,35 @@ npm i -g @alibaba-group/open-code-review@1.14.6      # pinned to the version thi
 | Numeric group (review and scan) | concurrency / timeoutMinutes / maxTools / maxTokens / maxTokensBudget, mapped to `--concurrency` `--timeout` `--max-tools` `--max-tokens` `--max-tokens-budget`. The `timeoutMinutes` here is the **call argument** (OCR's `--timeout`), not the settings-card `foregroundWaitMinutes`; values pass through faithfully, min floors are 1 for concurrency and 0 for the rest, and non-integers or below-floor values error instead of clamping |
 | `ocr_scan` | repo, path, exclude, batch none/by-language/by-directory, provider/model (the CLI's native shared flags), the same numeric group, maxTools (raise-only: values below the template default of 60 do nothing), maxTokens (the 58888 template default trips the 80% prompt gate), preview, noPlan/noDedup/noSummary, resume, maxGitProcs, rule (repo-root file), wait. The scan-depth knobs default to the plugin settings (`scanMaxTokens` / `scanConcurrency` / `scanMaxTools` / `scanNoPlan` / `scanNoDedup`), and an explicit argument always wins. The repo is normalized to the git top level (path/exclude are rebased from the original directory, so the scan scope is unchanged), which makes scan sessions started in a subdirectory visible to `ocr_session`. Whole-repo scanning, no git diff required |
 | `ocr_delegate_preview` / `ocr_delegate_rule` | preview: repo, scope/commit/from/to, exclude, background, backgroundFile/rule/maxGitProcs; returns up to 1000 files per bucket (`reviewableDropped` / `excludedDropped` report the omitted count), while `totalFiles` / `reviewableCount` / `excludedCount` still count the complete list. rule: repo plus paths — required, up to 200 entries, positional after `--`, each escaped — plus rule (repo-root JSON). Zero LLM cost on the OCR side: they return the file list and the rule groups |
-| `ocr_session` | repo, action list/show/comments/compare/export, id, before/after (compare), severity/category (comments filter), branch (list filter; exact match, applied before limit — show/comments with an id reject it), limit (list, default 10; 1–100 — show/comments with an id reject it), commentLimit (comments, default 100; 1–500), includeThinking (comments, default false — thinking is usually the largest field). list/show/comments return a structured projection: the summary carries identity, `scope` (`diffFrom`/`diffTo`/`diffCommit`/`resumedFrom`/`resumeLineage`), counts, `run_manifest` (`runId`/`parentRunId`/`input` resolved base/head/exact range) terminal state/failure cause/coverage, and `analysisDir` when analysis was enabled; `show` also carries `retryReport` (schema version plus total/retried/recovered/failed/cancelled request counts) read from `session_end.llm_retry_report`, or `null` when the file or field is absent; comments omit `thinking` by default. compare returns the four buckets; export returns an HTML path and verifies the file exists (older export directories are cleaned up by TTL on later exports) |
+| `ocr_session` | repo, action list/show/comments/compare/export, id, before/after (compare), severity/category (comments filter), branch (list filter; exact match, applied before limit — show/comments with an id reject it), limit (list, default 10; 1–100 — show/comments with an id reject it), commentLimit (comments, default 100; 1–500), includeThinking (comments, default false — thinking is usually the largest field). list/show/comments return a structured projection: the summary carries identity, `scope` (`diffFrom`/`diffTo`/`diffCommit`/`resumedFrom`/`resumeLineage`), counts, `run_manifest` (`runId`/`parentRunId`/`ocrVersion`/`input` resolved base/head/exact range) terminal state/failure cause/coverage, and `analysisDir` when analysis was enabled; `show` also carries `retryReport` (schema version plus total/retried/recovered/failed/cancelled request counts) read from `session_end.llm_retry_report`, or `null` when the file or field is absent; comments omit `thinking` by default. compare returns the four buckets; export returns an HTML path and verifies the file exists (older export directories are cleaned up by TTL on later exports) |
 | `ocr_rules_check` | repo, path (required), rule (repo-root file): print the winning rule layer, glob and body; no LLM call |
-| `ocr_llm` | action providers/models: read-only LLM catalogue queries; no review and no connectivity test |
+| `ocr_llm` | action providers/models: read-only LLM catalogue queries; `providers` returns the built-in catalogue as JSON (`name`/`displayName`/`protocol`/`baseUrl`/`models`), `models` returns the ChatGPT account list as text; no review and no connectivity test |
 | List caps | exclude and path take up to 2000 entries each; exceeding the cap rejects the call. Entries are never silently dropped — "reviewed fewer files than the list" must not be reportable as success |
 
-`wait: false` starts a background run with no host deadline (poll `ocr_session`; the subprocess is also an official job, see [Background runs as host jobs](#background-runs-as-host-jobs)), and on POSIX the reaper guard takes the OCR process tree down when dsh exits in any way (Windows has no reaper, see [Platforms](#platforms)). Cancelling the tool call does **not** stop the background run: it is not wired to the caller's abort signal, and it ends only when the host exits, the session stops, the plugin unloads, an explicit `job_kill` arrives, or the optional `ocrBackgroundMaxMs` window expires.
+`wait: false` starts a background run with no host deadline (poll `ocr_session`; the subprocess is also an official job, see [Background runs as host jobs](#-background-runs-as-host-jobs)), and on POSIX the reaper guard takes the OCR process tree down when dsh exits in any way (Windows has no reaper, see [Platforms](#-the-external-cli)). Cancelling the tool call does **not** stop the background run: it is not wired to the caller's abort signal, and it ends only when the host exits, the session stops, the plugin unloads, an explicit `job_kill` arrives, or the optional `ocrBackgroundMaxMs` window expires.
 
 ## <img src="https://api.iconify.design/lucide/sliders-horizontal.svg?color=%23658EFF&height=22" height="22" width="22" align="absmiddle" alt="" /> Settings
 
-The namespace is the entry id `ocr-review`; the card fields are the `.volatile()` ones. Controls with card hints document their own values, defaults, ranges, and effects; this section keeps only the exceptions and deployment contract.
+The **ocr-review** card is the field reference: every control carries a localized hint, and the card is authoritative for defaults, ranges and effects.
 
-Provider and Model project the host's model namespace and credential status; they are not persisted OCR settings. Keyless entries are disabled. Model shows the resolved base URL when catalogue models exist, or a free-text hint when the catalogue is empty. **Migrate plain-text keys** replaces only reachable plaintext `api_key` values; unresolved entries are listed and left unchanged.
+Provider and Model project the host's model namespace and credential status; they are not persisted OCR settings, and keyless entries are disabled. `autoVerify` defaults to true: applying a provider/model also runs `ocr llm test`, capped by `llmTestTimeoutMs`; `language` is written with that application.
 
-`autoVerify` has only a label and defaults to true: a successful provider/model application also runs `ocr llm test`, capped by `llmTestTimeoutMs`. Turning it off leaves manual **Test connection** available. `language` is written with that application. A custom `ocrConfigPath` redirects config and sessions through `HOME=<X>` only on POSIX; Windows keeps OCR's default path. The legacy `timeoutMinutes` setting is read only when `foregroundWaitMinutes` is absent and is unrelated to the tool argument of the same name.
+**Do not conflate the four timeouts:** `foregroundWaitMinutes` (card) only bounds the host-shell wait while `wait=true`; `timeoutMinutes` is the per-call `--timeout` passed to OCR by `ocr_review` / `ocr_scan`; `toolTimeoutMs` is the host `ToolDefinition.timeoutMs` backstop; `ocrBackgroundMaxMs` is the backstop window for `wait=false` background jobs (0 = no window).
 
-**Do not conflate the four timeout fields:**
-
-- `foregroundWaitMinutes` (settings card): only the host-shell wall clock while `wait=true` waits for ocr; 0/unset = request the host cap. It is not OCR's `--timeout`.
-- `timeoutMinutes` (`ocr_review` / `ocr_scan` call argument): the per-task `--timeout` passed to OCR for this call; unrelated to the settings card.
-- `toolTimeoutMs` (deployment key): the host `ToolDefinition.timeoutMs` backstop, reported as `TOOL_TIMEOUT`; the default background path never goes through it.
-- `ocrBackgroundMaxMs` (deployment key): backstop window for `wait=false` background jobs; 0 = no window.
-
-The scan-depth card values are defaults for `ocr_scan`; explicit tool arguments win. The MCP and ChatGPT inputs administer OCR's own config, not a plugin-hosted MCP server, and neither is a model tool. Their write and sign-in boundaries are described under **Public interface** and **Credentials and the OCR config file**.
-
-The deployment keys below are deliberately **not** on the card — they are plain (non-volatile) fields of the exported `Config`, settable only on the profile's `config:` line and taking effect on restart:
+These deployment keys are deliberately off-card, set on the profile row's `config:` and effective after restart:
 
 | Key | Default | Use |
 | --- | --- | --- |
-| `llmTestTimeoutMs` | `90000` | Wall clock for `ocr llm test`, shared by autoVerify and the card's test connection; raise it on slow machines |
-| `startupVerify` | `true` | Run one CLI version measurement when the plugin starts (local, no network). Turn it off if loads must stay process-free. The provider endpoint is never called at startup — that is a real, billed request, and it happens only when you press “Test connection” or when `autoVerify` runs as you apply a provider/model selection |
-| `ocrBackgroundMaxMs` | `0` | Backstop window for background reviews (registry wait to the deadline, then kill); 0 = no window — an owned run also ends when its session stops, while an agentless one ends only when the host exits, the plugin unloads or the job is killed |
-| `stdoutMaxBytes` | `400000` | Shell executor stdout cap, shared by foreground and background runs (review results go through the `--output` temp file precisely to step outside it) |
-| `scanMaxTools` | `0` | Default `--max-tools` for `ocr_scan`; 0 = omit it and use the template's 60. Scan treats it as **raise-only**: values below 60 do nothing (review is the one that lifts 1-49 up to 50) |
-| `scanNoPlan` | `false` | Pass `--no-plan` by default: skip the per-file plan pre-check (files under 200 lines already skip it) |
-| `scanNoDedup` | `false` | Pass `--no-dedup` by default: skip the in-batch dedup task |
-| `toolTimeoutMs` | `3600000` | Backstop ceiling handed to the host as `ToolDefinition.timeoutMs` (rc.2's timeout policy enforces it and reports `TOOL_TIMEOUT` on expiry). It is **not** a review's time budget, and it only bounds foreground tool calls (`wait=true`); the default `wait=false` path returns at start and never goes through it. When `foregroundWaitMinutes` is above 0 this package runs with `onExpiry: "none"` and its own deadline, deliberately bypassing `shell.maxTimeoutMs`. The 1-hour default only constrains foreground calls; use the background path for multi-hour reviews, or raise both `foregroundWaitMinutes` and this value together — compressing only this value cuts a healthy long review with nothing but the host's `tool call timed out`, while this package's timeout attribution never gets to speak. Unlike `foregroundWaitMinutes` it cannot be volatile: the host validates it at `tools.register` and never recomputes it |
-| `ocrNoAutoUpdate` | `false` | true puts `OCR_NO_UPDATE=1` on every command this package spawns, stopping upstream's mid-review `npm i -g` of a newer release; false keeps upstream behaviour. The version probe sets the variable regardless |
-| `ocrInstallHint` | `both` | Which install command to lead with when nothing is installed: `both` / `brew` / `npm`. A fallback, not an override — an existing copy is always described by its own source, because telling a formula user to run `npm i -g` leaves a second copy behind while PATH still resolves the old one. The npm command always carries the verified version; the brew one never can |
-| `ocrSandbox` | `full` | File fence for the `ocr` subprocesses. `full` requests `danger-full-access` (the behaviour since 0.1.14: ocr keeps its state in `$HOME/.opencodereview`, outside the workspace, and a confined run loses finished reviews at `finalize session`). `inherit` follows the sandbox mode the host executor reports instead: `workspace-write` narrows to the workspace root plus `additionalWritableRoots` for the OCR state directory and the system temp area, while `read-only` and unrecognised modes are refused; `workspace-write` on Windows is refused too — since dsh 0.2.2-rc.2, Windows applies additional writable roots to file tools only and never to a confined subprocess, so the OCR state directory cannot be granted. The inherited policy never carries the deployment's own `additionalWritableRoots` — deployments that need more paths should use `full` |
-
-## <img src="https://api.iconify.design/lucide/network.svg?color=%23658EFF&height=22" height="22" width="22" align="absmiddle" alt="" /> Public interface
-
-One official Typert Remote namespace, `ocrReview` (`OCR_REMOTE_NAMESPACE` in `lib/remote-shape.ts`), its nine methods marked programmatically in `host.ts`. The service registers at construction and is withdrawn with its fiber, so a hot reload cannot leave a stale namespace behind.
-
-| Method | Input | Success payload |
-| --- | --- | --- |
-| `providers()` | — | `{providers (each with a hasKey boolean), current, getCredReady, source, ocrBinary}` — never a key. `ocrBinary` carries the filesystem-only availability verdict plus the version context (`source`, `channel`, `expectedVersion`, `measuredVersion: string \| null`, `installHint`); reading this method never spawns |
-| `select(request)` | `{provider, model}`, both must hit the list `describe()` returns | `{ok, applied, llmTest}` (`llmTest` is null when `autoVerify` is off) |
-| `migrate()` | — | `{ok, migrated, skippedUnknown}` |
-| `test()` | — | `{ok, output}` — `ok` is the **test verdict**, not whether the call ran; output is redacted first, then cut to 8000 characters |
-| `probe()` | — | `{ok, version, expectedVersion, consistent, output, reason, changeText}` — one `ocr version` under a 15 s wall clock, with `OCR_NO_UPDATE=1`. `consistent` is three-state (`null` = nothing was measured, where claiming a mismatch would be claiming without evidence); `reason` names the failure arm; `changeText` carries the install/upgrade sentence only when there is a command to give |
-| `mcp()` | — | `{ok, json, revision}` — only the `mcp_servers` object as pretty JSON, never providers or keys; `revision` is that branch's digest |
-| `saveMcp(request)` | `{json, revision?}` — raw JSON text, at most 64 KiB; stdio/remote entries are validated field by field; `revision` is the digest from `mcp()` | `{ok, count, revision, warnings}` — writes only `mcp_servers`; other config is preserved. A stale `revision` refuses the whole write (nothing is written) and returns a readable "changed after it was read" error; omitting it keeps the old last-writer-wins behavior. `warnings` is non-blocking: the save succeeded, but a remote header references an environment variable that is empty in the current process, which OCR would expand to an empty string and reject at connect time |
-| `auth()` | — | `{ok, output, loginCommand}` — read-only `ocr auth status --provider chatgpt`; sign-in itself stays a terminal action because it needs a browser and a local callback |
-| `chatGpt(request)` | `{model}` | `{ok, model}` — sets `provider: "chatgpt"` and `providers.chatgpt.model`, writes no key |
-
-Refusals answer `{ok: false, error, status}` where `status` is a **retained semantic code, not an HTTP status** (400 for an empty or off-list selection, 500 for a failed write or a missing credential script) — the number lets the tests pin which rule fired, and the client renders `error` only. There is deliberately no client-side wall clock on these calls: the timeout belongs to the gateway, and a second one in the card is how a slow write gets reported lost while it actually landed.
+| `llmTestTimeoutMs` | `90000` | Wall clock for `ocr llm test`, shared by autoVerify and the card's test connection. |
+| `startupVerify` | `true` | Measure the CLI version once at load; turn it off if loads must stay process-free. |
+| `ocrBackgroundMaxMs` | `0` | Backstop window for background reviews; 0 = no window. |
+| `stdoutMaxBytes` | `400000` | Shell executor stdout cap. |
+| `scanMaxTools` | `0` | Default `--max-tools` for `ocr_scan`; 0 = the template's 60. |
+| `scanNoPlan` / `scanNoDedup` | `false` | Skip the per-file plan pre-check / in-batch dedup by default. |
+| `toolTimeoutMs` | `3600000` | Host-facing timeout ceiling; foreground `wait=true` calls only. |
+| `ocrNoAutoUpdate` | `false` | Put `OCR_NO_UPDATE=1` on every command, stopping upstream's self-upgrade. |
+| `ocrInstallHint` | `both` | Which install command to lead with when nothing is installed: `both` / `brew` / `npm`. |
+| `ocrSandbox` | `full` | File fence for `ocr` subprocesses: `full` requests full access; `inherit` follows the host executor, narrowed to the workspace plus the OCR state directory and temp area. |
 
 ## <img src="https://api.iconify.design/lucide/key-round.svg?color=%23658EFF&height=22" height="22" width="22" align="absmiddle" alt="" /> Credentials and the OCR config file
 
@@ -241,13 +190,14 @@ Refusals answer `{ok: false, error, status}` where `status` is a **retained sema
 
 ```sh
 pnpm install
-pnpm run check   # typecheck (both sides) → lint → client build → host build → tests with coverage → format
+pnpm run check   # check:pre (gates, source only) → client build → host build → tests with coverage → check:post (coverage, assembly)
+pnpm run check:ci  # same chain without the trailing check:post — what CI runs; assembly evidence needs a real host (721M) and is recorded locally
 ```
 
-- Coverage thresholds are **100%** across four metrics over the surface `vitest.config.ts` opts into (`coverageInclude`: `host.ts` + `lib/**`); two areas are deliberately outside it: the client half (`src/**`) is exercised through the bundle and the settings-card tests, and `scripts/get-cred.mjs` is driven by process-level tests spawning a child (v8 coverage cannot see a child process) — its behavioral gate lives in `test/get-cred.test.ts`.
+- Coverage is held at **100%** across four metrics by the `coverage` gate over every non-test TypeScript source (shared's `COVERAGE_ALL_SOURCE`), so the client half (`src/**`) is inside the measured surface as well; `coverageInclude` is only an emphasis list. `scripts/get-cred.mjs` is a `.mjs` script outside the TS target, and its behavioral gate remains `test/get-cred.test.ts`.
 - Adding this package's **local directory** to a profile (`pnpm add <path>`) needs pnpm ≥ 12.3.0: earlier pnpm 12 releases resolve an unaliased local path as a registry package name (upstream #14437, fixed in 12.3.0). Installing from the registry is unaffected.
 - Bundle freshness is pinned by `test/build-host.test.ts`: a stale `host.js` / `client.js` fails the suite. Never hand-edit the bundles; `prepare` rebuilds them.
-- The plugin source is TypeScript loaded directly by the host's cordis loader (Node ≥ 22.18 type stripping); the bundles exist for the published npm surface. Installing from a local path (`pnpm add <path>`) therefore reads the source and needs Node ≥ 22.18, while this package's own declared floor is `engines.node` (`^24.22.3 || >=26.13.1`).
+- The plugin source is TypeScript loaded directly by the host's cordis loader (Node ≥ 22.18 type stripping); the bundles exist for the published npm surface. Installing from a local path (`pnpm add <path>`) therefore reads the source and needs Node ≥ 22.18, while this package's own declared floor is `engines.node` (`>=24.22.3`).
 
 ## Feedback
 

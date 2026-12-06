@@ -25,13 +25,16 @@ export function echoRaw(text: string, limit: number): string {
 
 /** 读 --output 写到磁盘结果。OCR exit 0 却没写出文件（版本漂移/被中途 kill）时给
  *  可行动的错误，而不是把一条没有路径信息的 ENOENT 栈丢给模型。 */
-export function readOutFile(outPath: string, messages: OcrReviewMessages): string {
-  let size = 0;
+function sizeOrZero(outPath: string): number {
   try {
-    ({ size } = statSync(outPath));
+    return statSync(outPath).size;
   } catch {
-    // 读不到大小：读文件那一步会给出同一条可行动错误，这里不重复造文案。
+    return 0;
   }
+}
+
+export function readOutFile(outPath: string, messages: OcrReviewMessages): string {
+  const size = sizeOrZero(outPath);
   if (size > OUT_FILE_MAX_BYTES) {
     throw new Error(
       format(messages.outputFileTooLarge, {

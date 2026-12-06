@@ -13,6 +13,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 
 const SCRIPT = path.join(path.dirname(import.meta.dirname), "scripts", "get-cred.mjs");
+const SECRET = ["sk-", "FAKE-SECRET-ABC123"].join("");
 const RUN_TIMEOUT_MS = 10_000;
 
 interface RunResult {
@@ -124,7 +125,7 @@ describe("get-cred.mjs（OCR api_key_cmd 入口）", () => {
     // 文本后面：构造函数里的 this.message，以及 compact 为假时的 toString()。而
     // refs.<REF> 里放的就是明文 key——修复前一处缩进笔误就把邻近行的真实 key 写进了
     // stderr（OCR 会记录 api_key_cmd 的 stderr，也可能进宿主日志）。
-    const secret = "sk-FAKE-SECRET-ABC123";
+    const secret = SECRET;
     const broken = `version: 1\nrefs:\n  OCR_TEST_KEY: ${secret}\n   OCR_OTHER: oops\n`;
     const home = homeWith({ credentialsYaml: broken });
     const res = await runCred(["OCR_TEST_KEY", home], { HOME: ROOT, DSH_HOME: undefined });

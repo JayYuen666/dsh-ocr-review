@@ -45,6 +45,7 @@ const SUMMARY = {
     parent_run_id: "run-0",
     operation: "review",
     terminal_state: "completed_with_errors",
+    execution: { ocr_version: "1.14.9" },
     input: {
       mode: "range",
       requested_from: ORIGIN_MAIN,
@@ -118,6 +119,7 @@ describe("parseSessionText — list", () => {
       parentRunId: "run-0",
       operation: "review",
       terminalState: "completed_with_errors",
+      ocrVersion: "1.14.9",
       input: {
         mode: "range",
         requestedFrom: ORIGIN_MAIN,
@@ -148,6 +150,7 @@ describe("parseSessionText — list", () => {
             ...SUMMARY.run_manifest,
             run_id: undefined,
             parent_run_id: undefined,
+            execution: undefined,
             input: undefined,
           },
         },
@@ -173,6 +176,7 @@ describe("parseSessionText — list", () => {
     });
     expect(session?.manifest?.runId).toBe("");
     expect(session?.manifest?.parentRunId).toBe("");
+    expect(session?.manifest?.ocrVersion).toBe("");
     expect(session?.manifest?.input).toStrictEqual({
       mode: "",
       requestedFrom: "",

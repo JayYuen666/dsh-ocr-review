@@ -6,6 +6,42 @@
 之外的小节（如 `Docs`、`Verification`）。条目自 0.1.0 起；更早的
 1.0.0 / 0.6.x 是作用域迁移前的历史编号，npm 已永久记录，不在本文件重建。
 
+## 0.1.26
+
+### alpha.4 宿主适配
+
+本版把发布口径抬到 dsh `0.2.3-alpha.4`，并同步外部 OCR `1.14.9` 的 provider 目录与会话版本字段。
+
+### Added
+
+- **门禁入口与三枚脚本。** `scripts/gates.mjs` 调 `gatesCli()`；`package.json` 增 `check:gates`（`node scripts/gates.mjs run --all`）、`check:close`（`run --close`，另跑 tests 与 lockfile）与 `check:report`（`run --report`，只报不阻塞），`check` 链改成两段式：`check:pre`（`run --pre`，16 道只要源码的门）排在 `build` 之前，所以带类型错误、lint 违规或格式差异的树不会先被打成产物；`check:post`（`run --post`，coverage 与 assembly-smoke）排在 `test` 之后——覆盖率门读的是 `test` 写出的 `coverage/coverage-summary.json`，排在它之前会把「产物旧于源码」判成红。`check:gates`（`run --all`）保留为一次跑全 18 道门的入口。
+- **检查器表。** `typecheckChecks` 逐条 `presetTsc`，覆盖五个程序（`tsconfig.json` / `tsconfig.client.json` / `src/tsconfig.json` / `test/client/tsconfig.json` / `tsconfig.build-scripts.json`）；`lintChecks` 为 `presetOxlint()` + `presetMarkdownlint(markdownlintConfigPath())` + `presetSvglint()`；`formatChecks` 为 `presetOxfmt()`。`unchecked` 白名单逐条写 `checkedBy` 与 `reason`：`.gitattributes` / `.gitignore` / `.npmrc` / `LICENSE` / `pnpm-lock.yaml`。
+- **`.gates/baseline.json` 入库，装配证据改为运行时生成。** 前者是 13 道门的棘轮基线（`lint` 不落条目，四道报告门只报不阻塞；本仓逐门为 0）。装配冒烟的证据（真实宿主启动、探针 HTTP 200 且 JSON `ok` 为真、子进程存活）现在由 `node scripts/gates.mjs record --live` 现场取证写进 `.gates/assembly.json`，该路径已进 `.gitignore`、不再入库——证据证明的是「这台机器上的这一次」，提交进来只会让别人继承一份与自己产物无关的读数。CI 不跑这一段：它跑的是 `check:ci`（`check` 去掉末尾 `check:post`），装配证据由本机 `record --live` 现取现写。
+- **`devDependencies` 增 `markdownlint-cli2` 与 `svglint`**（走根 catalog）。
+
+### Changed
+
+- **发布 workflow 与 CI 同口径。** `publish.yml` 的验证步从完整 `check` 改为 `check:ci` + `node scripts/gates.mjs run --only coverage`：干净检出没有 `.gates/assembly.json`，完整 `check` 会在 assembly-smoke 判「无证据」而挡住发布；覆盖率仍由 coverage 门在打包前把关。
+- **Node.js 下限统一为 `>=24.22.3`。** `engines.node` 从 `^24.22.3 || >=26.13.1` 改为 `>=24.22.3`，两份 README 与生成物口径同步；宿主自身仍按自己的 `engines.node` 决定能否启动。
+- **OCR 外部契约抬到 `1.14.9`，并接入同名新增面。** `ocrCliVersion`、`EXPECTED_OCR_CLI_VERSION`、两侧 README、`docs/DETAIL*.md`、两张部署边界 SVG 与 `THIRD_PARTY_NOTICES.md` 同步；`ocr_llm` 的 `providers` 改走 `ocr llm providers --json`，输出为上游 JSON 目录（`name`/`displayName`/`protocol`/`baseUrl`/`models`）；`ocr_session` 的 `run_manifest` 带出 `execution.ocr_version`。`OCR_PRESET_PROVIDERS` 抽成独立清单，并由真实 CLI e2e 与 `ocr llm providers --json` 做集合比对。
+- **上游 1.14.7–1.14.9 的内部修复不复制进本包**：`log.showSignature` 背景污染、Git 懒拉取、analysis raw 捕获、Antigravity、`code_search`/`file_read`、H3/H4 报告标题、opencode SDK、llmloop 无工具重试上下文限制与 scan binary sniff buffer 都在外部 CLI 内部；`analysis_meta` 移除的 `template_version`/`tools_version` 本包从未读取，不需要兼容分支。
+- **Markdown 首次进 lint 面，存量 5 条清零。** `CHANGELOG.md` 的 MD022 / MD032 与 `README.md` / `README.zh-CN.md` 三条 MD051（目录锚点对不上标题）就地改到 0；`markdownlint-cli2` 现在与 oxlint、svglint 并列在 `lint` 门里。
+- **类型逃逸逐处写理由。** 72 处 `as unknown as` 在同一行注释里补 `type-escape: <理由>`；`type-escapes` 门四类各自计数、各自只降不升，缺理由即红。
+- **静默吞异常的豁免显式化。** 19 处 catch 补 `gates-allow: <理由>`，写明为什么这里不处置异常；被免掉的命中仍进 `facts`，不再无声放过。
+- **用例体内的自报跳过全部改到配置层。** 三处 `skipIf` 从用例里消失：符号链接逃逸与权限位那批 POSIX 专属用例搬到 `test/platform/posix/{cli-symlink-escape,ocr-config-perms}.test.ts`，真 CLI 端到端那一组留在 `test/e2e/real-cli.e2e.test.ts` 但改由收集面决定是否纳入。`vitest.config.ts` 用 `POSIX_PLATFORM_SUITE` 与 `REAL_OCR_SUITE` 决定整份文件收不收集；后者的判据只有一个来源——新增的 `test/e2e/real-ocr.ts` 导出 `locateRealOcr()`，要求候选是**普通文件**且 `version` 子命令真能跑通、输出能被本包解析（PATH 上同名目录或 `.cmd` shim 不算）。配置与用例共用这一份判断，避免漂成「配置说在、用例说没有」。报告里的 `skipped` 因此恒为 0：不满足前置是「没跑」，不是「跑了并跳过」。
+- **宿主支持窗口与开发基线同步。** `engines.dsh`、`@deepseek-ai/dsh-*` peer 与 devDependencies 统一到 `0.2.3-alpha.4`；cordis / schemastery 随宿主族到 `4.2.0-alpha.3` / `3.20.0-alpha.3`。两份 README、徽章与第三方声明同步。
+
+#### Tests
+
+- `typecheck` 与单元测试通过；真实 OCR CLI 版本固定契约按仓内 `1.14.9` 判读，本机若装的是更高补丁版，e2e 的版本一致性用例会按契约报差异，不随宿主升级放宽。真 CLI e2e 同时覆盖 `llm providers --json` 的目录形状，并把 provider 名字集合与 `OCR_PRESET_PROVIDERS` 对齐。
+
+本轮接入统一的仓库门禁体系。新增 `scripts/gates.mjs` 作为仓内唯一入口，类型检查、lint、格式、依赖环、密钥、静默跳过、静默吞异常、覆盖率、运行期 DDL、相对引用越界、I/O 容错、类型逃逸与装配冒烟统一交给 `@jayyuen66/dsh-plugin-shared/tool/gates` 的引擎，本仓只声明检查器表与白名单。
+
+### Docs
+
+- **README 精简。** 删除与设置卡重复的字段清单、内部装配细节与重复的 shared 下限段落；目录（TOC）退役，章节按「它做什么 → 安装 → 验证 → 不提供什么 → 用法/边界 → 设置 → 数据与隐私 → 已知边界 → 开发」收敛。
+- **设置段与部署表压缩。** 四个超时的分工保留，逐字段长文改为短句；`docs/images/capability-map*.svg` 的版本核对从 `1.14.x` 改为 `1.14.9`。
+
 ## 0.1.25
 
 shared 经 catalog 抬到 `^0.3.3`（两份 README 与第三方声明同步）；开发工具链 catalog 与 CI 同步到当期现量（oxfmt 0.81.0 / oxlint 1.96.0 / vite 8.4.1，pnpm 12.25.1）。
@@ -16,6 +52,7 @@ shared 经 catalog 抬到 `^0.3.3`（两份 README 与第三方声明同步）�
 
 - **OCR 契约抬到 `1.14.6`**：`package.json` 的 `ocrCliVersion`、`lib/cli.ts` 的 `EXPECTED_OCR_CLI_VERSION`、两侧 README、随包 `docs/DETAIL*.md` 与两张部署边界 SVG、`THIRD_PARTY_NOTICES.md` 统一到 `1.14.6`（`readme-parity` / `publish-manifest` / `docs-assets` 三门禁对齐）；`lib/session-view.ts` 与 `lib/session-tool.ts` 里「按 1.14.4 核对」的行为注释同步更正。
 - 不做硬失败：实测版本与本常量不一致时仍只提示（两侧数字都显示、徽标翻转、摘要 hint 说明），本包始终不安装也不升级外部 CLI。
+
 ### Tests
 
 - 补 `host` / `cli` / `ocr-config` / `mcp-config` / `output` / `parse` / `session-view` 等用例，覆盖配置分流与门禁分支（本版行为不变）。

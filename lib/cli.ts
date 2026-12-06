@@ -82,7 +82,7 @@ const BACKGROUND_FLAG = "--background";
  * test/readme-parity.test.ts 再断言两侧 README 写的也是它。三处只有一处是人写的、
  * 靠门禁钉住另两处，就不会出现「README 教用户装 A、代码按 B 校验」这种两边各自自洽的错误。
  */
-export const EXPECTED_OCR_CLI_VERSION = "1.14.6";
+export const EXPECTED_OCR_CLI_VERSION = "1.14.9";
 
 /** 报错用的值形态（永不调用可能被劫持的 toJSON/toString）。host.ts 的入参闸
  *  （effort、wait）复用同一种做法，所以导出。 */
@@ -574,6 +574,7 @@ export function locateLauncher(
     }
   } catch {
     // 依赖不在本包的依赖树里：默认安装下这一档恒空（见 LauncherLocator 的说明）。
+    return null;
   }
   return launcher;
 }
@@ -1049,10 +1050,13 @@ export function buildRulesCheckCommand(
   return { command: parts.join(" "), workdir: repo };
 }
 
-/** `ocr llm providers|models`：只读诊断命令，不需要仓库目录。 */
+/** `ocr llm providers|models`：只读诊断命令，不需要仓库目录。
+ *  providers 走 OCR 1.14.9 的 `--json`（结构化目录：name/displayName/protocol/
+ *  baseUrl/models）；models 没有 JSON 形态，保持原文本清单。 */
 export function buildLlmCommand(action: "providers" | "models"): string {
   const sub = action === "providers" ? "providers" : "models";
-  return `${ocrCommand()} llm ${sub} --color never`;
+  const json = action === "providers" ? " --json" : "";
+  return `${ocrCommand()} llm ${sub}${json} --color never`;
 }
 
 /** `ocr auth status`：卡片只读查询 ChatGPT 登录态。 */

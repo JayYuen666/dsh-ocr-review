@@ -57,6 +57,7 @@ function disclosure(): ReturnType<ToolCallViewProps["useDisclosure"]> {
   return { expanded: false, setExpanded: noop, toggle: noop };
 }
 
+// type-escape: 宿主 block 是随 phase 变形的判别联合，夹具手写的这条 tool-result 记录不可能在类型上凑齐全部成员，故整体收成宿主 block 形状交给被测行
 const block = {
   kind: "tool-result",
   seq: 1,
@@ -85,6 +86,7 @@ const block = {
   subCalls: [],
 } as unknown as ToolCallViewProps["block"];
 
+// type-escape: 宿主 props 含 useDisclosure 等运行时注入项，夹具只给出被测行真正读的那几位，故收成组件入参类型而不是补齐宿主注入面
 const props = {
   block,
   toolName: "ocr_session",
@@ -113,15 +115,24 @@ describe("ocr Web Client 工具行", () => {
     const html = textOf(element);
 
     expect(classNamesOf(element)).toContain("dsu-toolrow");
+
     expect(html).toContain("ocr_session");
+
     expect(html).toContain("完成");
+
     expect(html).toContain("repo");
+
     expect(html).toContain("/repo");
+
     expect(html).toContain("comments");
+
     expect(html).toContain("s1");
+
     expect(html).toContain("3");
+
     expect(html).toContain("2");
     // 工具行只画摘要，不把 sessionOutput 原文再塞回来。
+
     expect(html).not.toContain("sessionOutput");
   });
 
@@ -147,7 +158,9 @@ describe("ocr Web Client 工具行", () => {
     const html = textOf(structured);
 
     expect(html).toContain("list");
+
     expect(html).toContain("1");
+
     expect(html).not.toContain("sessionOutput");
   });
 
@@ -176,6 +189,7 @@ describe("ocr Web Client 工具行", () => {
   });
 
   it("运行中与失败态只按宿主 phase / isError 着色，不伪造错误原因", () => {
+    // type-escape: 运行态夹具要造 phase 为 start 的块，该 phase 下的块形状与 result 支不同，类型层不允许从 result 样本直接展开出来，故整体重铸成组件入参
     const running = {
       ...props,
       phase: "start",
@@ -192,8 +206,10 @@ describe("ocr Web Client 工具行", () => {
     const runningElement = renderRow(running);
 
     expect(textOf(runningElement)).toContain("运行中");
+
     expect(textOf(runningElement)).toContain("2");
 
+    // type-escape: 失败态只把 isError 置真，但同一 phase 的判别联合不接受这一改写，负例只能整体重铸成组件入参后交给被测行
     const failed = { ...props, block: { ...block, isError: true } } as unknown as Parameters<
       typeof OcrToolRow
     >[0];
@@ -207,6 +223,7 @@ describe("ocr Web Client 工具行", () => {
   });
 
   it("preview 的 dropped 只在非零时出现，且不丢总数", () => {
+    // type-escape: preview 结果块的 name/toolName 被换成本工具名，按 name 分派的结果块在类型上表示不出同一形状换个名字，故这里重铸
     const previewBlock = {
       ...block,
       name: "ocr_delegate_preview",
@@ -232,11 +249,14 @@ describe("ocr Web Client 工具行", () => {
     const html = textOf(preview);
 
     expect(html).toContain("5000");
+
     expect(html).toContain("4000");
+
     expect(html).toContain("已省略");
   });
 
   it("review 用 totalCommentCount，不把 topComments 数组长度当成总数", () => {
+    // type-escape: review 结果块同样靠换 name 造样本，类型上无法表达同名换块，故与上一条同法重铸
     const reviewBlock = {
       ...block,
       name: "ocr_review",
@@ -260,7 +280,9 @@ describe("ocr Web Client 工具行", () => {
     const html = textOf(review);
 
     expect(html).toContain("complete");
+
     expect(html).toContain("4");
+
     expect(html).not.toContain("2 条评论");
   });
 
@@ -307,6 +329,7 @@ describe("ocr Web Client 工具行", () => {
     } as Parameters<typeof OcrToolRow>[0]);
 
     expect(textOf(compare)).toContain("new 1");
+
     expect(textOf(compare)).toContain("resolved 3");
   });
 
@@ -324,6 +347,7 @@ describe("ocr Web Client 工具行", () => {
     } as Parameters<typeof OcrToolRow>[0]);
 
     expect(textOf(show)).toContain("s2");
+
     expect(textOf(show)).toContain("2");
 
     const rules = renderRow({
@@ -353,5 +377,141 @@ describe("ocr Web Client 工具行", () => {
 
   it("非 OCR wire 名返回 null，不抢别的工具的 key", () => {
     expect(renderRow({ ...props, toolName: "bash" })).toBeNull();
+  });
+
+  it("preparing 没有 argsRaw、坏 JSON 不抛，单 path 与顶层 kind 都按契约读取", () => {
+    // type-escape: phase="preparing" 的 block 形状不在官方 result 联合里，但要验的是同一解析器
+    const preparing = renderRow({
+      ...props,
+      phase: "preparing",
+      block: { ...block, kind: "tool-call", phase: "preparing" },
+    } as unknown as Parameters<typeof OcrToolRow>[0]);
+
+    expect(textOf(preparing)).toContain("运行中");
+
+    const broken = renderRow({
+      ...props,
+      block: { ...block, content: [{ type: "text", text: "{not json" }] },
+    } as Parameters<typeof OcrToolRow>[0]);
+
+    expect(textOf(broken)).toContain("ocr_session");
+
+    const single = renderRow({
+      ...props,
+      block: {
+        ...block,
+        call: { name: "ocr_session", argsRaw: JSON.stringify({ path: "/one.ts" }) },
+      },
+    } as Parameters<typeof OcrToolRow>[0]);
+
+    expect(textOf(single)).toContain("/one.ts");
+
+    const flatKind = renderRow({
+      ...props,
+      block: {
+        ...block,
+        content: [
+          {
+            type: "text",
+            text: JSON.stringify({ kind: "show", summary: { sessionId: "s3" }, items: [1] }),
+          },
+        ],
+      },
+    } as Parameters<typeof OcrToolRow>[0]);
+
+    expect(textOf(flatKind)).toContain("s3");
+  });
+
+  it("结果缺席时 preview / review / delegate rule 只画参数摘要", () => {
+    for (const toolName of ["ocr_delegate_preview", "ocr_review", "ocr_delegate_rule"] as const) {
+      const row = renderRow({
+        ...props,
+        toolName,
+        block: { ...block, content: [] },
+      } as Parameters<typeof OcrToolRow>[0]);
+
+      expect(textOf(row)).toContain(toolName);
+    }
+  });
+
+  it("非对象 JSON、非文本片段、坏 sessionOutput 与缺 counts 键都安全收口", () => {
+    // type-escape: 刻意去掉 call、塞非文本片段，验证解析器对宿主畸形 content 的容错
+    const nonObject = renderRow({
+      ...props,
+      block: {
+        ...block,
+        call: undefined,
+        content: [
+          { type: "image", text: "ignored" },
+          { type: "text", text: "[]" },
+        ],
+      },
+    } as unknown as Parameters<typeof OcrToolRow>[0]);
+
+    expect(textOf(nonObject)).toContain("ocr_session");
+
+    const badSession = renderRow({
+      ...props,
+      block: {
+        ...block,
+        content: [{ type: "text", text: JSON.stringify({ sessionOutput: "not json" }) }],
+      },
+    } as Parameters<typeof OcrToolRow>[0]);
+
+    expect(textOf(badSession)).toContain("ocr_session");
+
+    const hintOnly = renderRow({
+      ...props,
+      block: {
+        ...block,
+        content: [{ type: "text", text: JSON.stringify({ hint: "resume" }) }],
+      },
+    } as Parameters<typeof OcrToolRow>[0]);
+
+    expect(textOf(hintOnly)).toContain("ocr_session");
+
+    const partialCounts = renderRow({
+      ...props,
+      block: {
+        ...block,
+        content: [
+          {
+            type: "text",
+            text: JSON.stringify({
+              before: {},
+              after: {},
+              new: [],
+              counts: { new: 1 },
+            }),
+          },
+        ],
+      },
+    } as Parameters<typeof OcrToolRow>[0]);
+
+    expect(textOf(partialCounts)).toContain("persisting 0");
+  });
+
+  it("preview 的字符串计数按缺失处理，不把字符串当数字", () => {
+    const preview = renderRow({
+      ...props,
+      toolName: "ocr_delegate_preview",
+      block: {
+        ...block,
+        content: [
+          {
+            type: "text",
+            text: JSON.stringify({
+              totalFiles: "many",
+              reviewableCount: null,
+              excludedCount: Number.NaN,
+              reviewableDropped: 0,
+              excludedDropped: 0,
+            }),
+          },
+        ],
+      },
+    } as Parameters<typeof OcrToolRow>[0]);
+
+    expect(textOf(preview)).not.toContain("many");
   });
 });

@@ -20,7 +20,7 @@ import {
   ToolRowItem,
   isRecord,
 } from "@jayyuen66/dsh-plugin-shared/client";
-import type { BadgeTone, DotTone, ToolRowValueTone } from "@jayyuen66/dsh-plugin-shared/client";
+import type { BadgeTone, DotTone } from "@jayyuen66/dsh-plugin-shared/client";
 import type { LocaleNs, Translate, UiMessages } from "./ui-messages.ts";
 
 export const OCR_TOOLVIEW_NAMES = [
@@ -58,7 +58,6 @@ const BADGE_TONES: Record<ToolState, BadgeTone> = {
 interface RowItem {
   label: string;
   value: string;
-  tone?: ToolRowValueTone;
 }
 
 function recordAt(
@@ -124,10 +123,10 @@ function countOf(value: unknown): number | null {
   return Array.isArray(value) ? value.length : null;
 }
 
-function pushItem(rows: RowItem[], label: string, value: string, tone?: ToolRowValueTone): void {
+function pushItem(rows: RowItem[], label: string, value: string): void {
   const trimmed = value.trim();
   if (trimmed !== "") {
-    rows.push(tone === undefined ? { label, value: trimmed } : { label, value: trimmed, tone });
+    rows.push({ label, value: trimmed });
   }
 }
 
@@ -265,33 +264,16 @@ function itemsOf(
   t: Translate,
 ): RowItem[] {
   const rows = baseItems(args, t);
-  switch (name) {
-    case "ocr_delegate_preview": {
-      rows.push(...previewItems(result, t));
-      break;
-    }
-    case "ocr_session": {
-      rows.push(...sessionItems(result, t));
-      break;
-    }
-    case "ocr_review":
-    case "ocr_scan": {
-      rows.push(...reviewItems(result, t));
-      break;
-    }
-    case "ocr_delegate_rule": {
-      rows.push(...delegateRuleItems(result, t));
-      break;
-    }
-    case "ocr_rules_check":
-    case "ocr_llm": {
-      // 两者的结果都是纯文本 `output`，没有可数结构；工具行只留参数摘要。
-      break;
-    }
-    default: {
-      break;
-    }
+  if (name === "ocr_delegate_preview") {
+    rows.push(...previewItems(result, t));
+  } else if (name === "ocr_session") {
+    rows.push(...sessionItems(result, t));
+  } else if (name === "ocr_review" || name === "ocr_scan") {
+    rows.push(...reviewItems(result, t));
+  } else if (name === "ocr_delegate_rule") {
+    rows.push(...delegateRuleItems(result, t));
   }
+  // ocr_rules_check / ocr_llm：结果都是纯文本 `output`，没有可数结构；工具行只留参数摘要。
   return rows;
 }
 
@@ -329,7 +311,6 @@ export function OcrToolRow(props: OcrToolRowProps): ReactNode {
         key: `${row.label}:${index}`,
         label: row.label,
         value: row.value,
-        ...(row.tone === undefined ? {} : { tone: row.tone }),
       }),
     ),
   );

@@ -366,6 +366,7 @@ export function readProviders(
     const rawDefaults = gateway.configurableProviders?.() ?? [];
     defaults = Array.isArray(rawDefaults) ? rawDefaults : [];
   } catch {
+    // gates-allow: provider 目录是可选附加信息，catalog 抖动不能连坐 descriptors 清单
     defaults = [];
   }
   // `descriptors()` 是宿主门面方法：降级装配下可能给出 undefined，proxy 上读一次就抛。
@@ -496,7 +497,7 @@ export async function markKeyFlags(
         // GET /providers 的兜底处理（整张卡退化成 500 的 JSON），把其他 provider 已经探到的
         // 结果一起丢掉。降级成 false = 「此刻读不到」，与 host 侧 credentialSource 的
         // catch 是同一种处理方式。
-        hasKey = false;
+        return { ...providerCfg, hasKey: false };
       }
       return { ...providerCfg, hasKey };
     }),

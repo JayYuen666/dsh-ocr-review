@@ -1,15 +1,28 @@
 import { definePackageConfig } from "@jayyuen66/dsh-plugin-shared/config/vitest.base";
+import { locateRealOcr } from "./test/e2e/real-ocr.ts";
+
+// 平台与外部能力门控只留在配置层：用例体内不再自报跳过，不满足前置时整批文件
+// 不进入收集面（vitest 的 test.exclude），因此「没跑」与「跑了并跳过」不会再混同。
+const POSIX_PLATFORM_SUITE = process.platform !== "win32";
+const REAL_OCR_SUITE = locateRealOcr() !== undefined;
+const excluded: string[] = [];
+if (!POSIX_PLATFORM_SUITE) {
+  // 0600 权限位与符号链接写穿在 Windows 上不成立。
+  excluded.push("test/platform/posix/**");
+}
+if (!REAL_OCR_SUITE) {
+  // PATH 上没有可直接 spawn 的真 ocr 二进制时，这一层无从对照。
+  excluded.push("test/e2e/real-cli.e2e.test.ts");
+}
 
 // 公共配置（test.include / environment / testTimeout / provider / exclude / reporter /
-// reportsDirectory / 四项 100% 阈值）在 shared/config/vitest.base.ts 唯一来源；这里只留本包差异。
+// reportsDirectory / 覆盖率目标集与运行标记）在 shared/config/vitest.base.ts 唯一来源；这里只留本包差异。
 //
-// coverageInclude 是 100% 阈值的**分母声明**，刻意只有 host.ts + lib/**，两块缺席各有说明：
-// · src/**：client 半由 test/remote、test/i18n 与 test/client 用例直接执行，v8 能统计到；
-//   但组件分支依赖 React 运行时与渲染路径，本包的四项 100% 阈值只约束宿主侧，客户端侧的
-//   那份契约由那组用例的断言守住。README 的「Check」一节写的是同一套规则。
-// · scripts/get-cred.mjs：test/get-cred.test.ts 以**子进程 spawn** 驱动它（api_key_cmd 的
-//   契约就是「另起进程看 stdout/exit code」），v8 覆盖率只统计本进程内的执行，把脚本纳入
-//   include 只会得到一张 0% 的误报。它的行为门禁在进程级用例里，不在覆盖率阈值里。
+// coverageInclude 只是额外强调项：shared 的 definePackageConfig 会把**仓内全部非测试 TS**
+// 追加进分母（`**/*.{ts,tsx,mts,cts}` 减去目录/配置/生成物/测试/声明），所以这里不再决定
+// 分母上限。src/client-entry.ts 也在目标集里，必须由 DOM 渲染测试真正跑到；scripts/*.mjs
+// 不在 TS 目标集内（子进程契约仍由进程级用例守）。
 export default definePackageConfig({
   coverageInclude: ["host.ts", "lib/**/*.ts"],
+  test: excluded.length === 0 ? {} : { exclude: excluded },
 });

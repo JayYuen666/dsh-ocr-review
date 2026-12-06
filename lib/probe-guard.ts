@@ -9,6 +9,6 @@ export async function containedProbe(task: () => Promise<void>): Promise<void> {
   try {
     await task();
   } catch {
-    /* 静默：插件侧不打日志，失败也不写成成功。 */
+    // gates-allow: 装载期自检的 fire-and-forget 兜底；失败结论留空，不能变成未处理拒绝
   }
 }

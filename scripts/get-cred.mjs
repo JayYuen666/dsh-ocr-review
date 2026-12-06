@@ -163,7 +163,7 @@ function yamlErrorDetail(error) {
 /**
  * 读取并解析托管文档；读不到或解析失败都留一条 problem，交回 undefined。
  * @param {string} credPath
- * @returns {unknown}
+ * @returns {any}
  */
 function parseCredentialsDocument(credPath) {
   let text;
@@ -174,18 +174,14 @@ function parseCredentialsDocument(credPath) {
     if (!isNotFound(error)) {
       problems.push(`读取凭证文件失败：${credPath} ${String(error)}`);
     }
-    text = undefined;
+    return {};
   }
-  let doc;
-  if (text !== undefined) {
-    try {
-      doc = load(text);
-    } catch (error) {
-      problems.push(`凭证文件不是合法 YAML：${credPath} ${yamlErrorDetail(error)}`);
-      doc = undefined;
-    }
+  try {
+    return load(text);
+  } catch (error) {
+    problems.push(`凭证文件不是合法 YAML：${credPath} ${yamlErrorDetail(error)}`);
+    return {};
   }
-  return doc;
 }
 
 /**
@@ -368,13 +364,14 @@ function fromUserDotEnv(envPath, refName) {
     if (!isNotFound(error)) {
       problems.push(`读取 ${envPath} 失败：${String(error)}`);
     }
+    return "";
   }
   const pattern = new RegExp(`^\\s*(?:export\\s+)?${refName}\\s*=\\s*(?<value>.*)$`, "u");
   let hit;
   // 按 /\r?\n/ 拆而不是 "\n"：上面那条正则的 `.*` 不匹配 \r、`$` 又要求串尾，
   // 而按 "\n" 拆出来的 CRLF 行每行都带尾随 \r，于是每一行都匹配不上——整个 .env
   // 层对所有 key 静默失配，用户只看到隔了一层的「取不到凭据」。
-  const lines = (text ?? "").split(/\r?\n/u);
+  const lines = text.split(/\r?\n/u);
   for (const [offset, line] of lines.entries()) {
     const match = pattern.exec(line);
     if (match === null) {
@@ -390,7 +387,7 @@ function fromUserDotEnv(envPath, refName) {
       );
     }
   }
-  return hit;
+  return hit ?? "";
 }
 
 function main() {
@@ -411,16 +408,16 @@ function main() {
   const envPath = path.join(home, ".env");
   let found = fromCredentialsDoc(credPath, refName);
   let source = credPath;
-  if (found === undefined) {
+  if (found === undefined || found === "") {
     found = fromInheritedEnv(process.env[refName]);
     source = "进程环境";
   }
-  if (found === undefined) {
+  if (found === undefined || found === "") {
     found = fromUserDotEnv(envPath, refName);
     source = envPath;
   }
 
-  if (found === undefined) {
+  if (found === undefined || found === "") {
     // 硬失败：OCR 契约里非零退出/空输出都不回退，所以原因必须写全（含查过的目录与
     // 各层的坏消息），否则用户只能看到「llm 请求 401」这种隔了一层的症状。
     const notes = problems.length === 0 ? "" : `；${problems.join("；")}`;

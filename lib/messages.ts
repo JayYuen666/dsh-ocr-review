@@ -649,7 +649,7 @@ export const MESSAGES: MessagesCatalog<OcrReviewMessages> = {
     rulesCheckToolDescription:
       "调试 open-code-review 的规则解析：对给定文件路径打印最终命中的规则层（--rule/项目/全局/内置）、glob 模式与规则正文。不调用 LLM、不建会话；用于排查「我的规则为什么没生效」。",
     llmToolDescription:
-      "只读查询 open-code-review 的 LLM 配置面：action=providers 列内置 provider；action=models 列当前 ChatGPT 账号可用的模型（需要先完成 ocr auth 登录）。不发起评审、不测试连通性。",
+      "只读查询 open-code-review 的 LLM 配置面：action=providers 返回内置 provider 的结构化 JSON 目录（name/displayName/protocol/baseUrl/models）；action=models 列当前 ChatGPT 账号可用的模型（需要先完成 ocr auth 登录）。不发起评审、不测试连通性。",
     paramRepo: "Git 仓库绝对路径（可选：缺省=当前会话工作区）",
     paramScope: "审查范围（缺省 workspace）",
     paramCommit: "scope=commit 时必填：提交哈希",
@@ -718,7 +718,7 @@ export const MESSAGES: MessagesCatalog<OcrReviewMessages> = {
     paramSessionIncludeThinking:
       "仅 comments：是否带出 OCR 的内部 thinking 文本（缺省关闭；它通常是最大的字段）",
     paramRulesPath: "待查询的文件路径（仓库相对或绝对；仅用于规则匹配）",
-    paramLlmAction: "providers：内置 provider 列表 / models：ChatGPT 账号模型列表",
+    paramLlmAction: "providers：内置 provider 目录（JSON）/ models：ChatGPT 账号模型列表",
     unitGroup: "组",
     unitFile: "文件",
     tuningConcurrency: "并发{unit}数（OCR --concurrency；缺省不传=OCR 原生 8）",
@@ -750,7 +750,7 @@ export const MESSAGES: MessagesCatalog<OcrReviewMessages> = {
     rulesCheckHint:
       "输出里的 Source 是命中的层（--rule/项目/全局/内置），Pattern 是命中的 glob；规则按声明顺序先到先得。",
     llmHint:
-      "providers 是内置清单，models 是 ChatGPT 账号专属列表；评审实际用哪个 provider/model 仍以 OCR 配置为准。",
+      "providers 的 output 是 JSON 数组（每项含 name/displayName/protocol/baseUrl/models）；models 是 ChatGPT 账号专属文本清单；评审实际用哪个 provider/model 仍以 OCR 配置为准。",
     routingText: `
 - 用户要求「审查代码/Review/检查我的改动/审这个 commit/区间」时，用 ocr 工具做代码审查：
   - ocr_review：OCR 用自己配置的 LLM 独立审查工作区/commit/分支变更（effort 控制深度，可给 background 上下文）。
@@ -1147,9 +1147,10 @@ export const MESSAGES: MessagesCatalog<OcrReviewMessages> = {
       "(--rule/project/global/built-in), the glob pattern and the rule body. No LLM call and no session; " +
       "use it when a custom rule is not firing.",
     llmToolDescription:
-      "Read-only queries over open-code-review's LLM configuration: action=providers lists built-in " +
-      "providers; action=models lists the current ChatGPT account's models (requires an ocr auth sign-in " +
-      "first). It never runs a review or a connectivity test.",
+      "Read-only queries over open-code-review's LLM configuration: action=providers returns the built-in " +
+      "provider catalogue as structured JSON (name/displayName/protocol/baseUrl/models); action=models lists " +
+      "the current ChatGPT account's models (requires an ocr auth sign-in first). It never runs a review or " +
+      "a connectivity test.",
     paramRepo:
       "Absolute path to the Git repository (optional: default = current session workspace)",
     paramScope: "Review scope (default workspace)",
@@ -1229,7 +1230,8 @@ export const MESSAGES: MessagesCatalog<OcrReviewMessages> = {
     paramSessionIncludeThinking:
       "comments only: include OCR's internal thinking text (off by default; it is usually the largest field)",
     paramRulesPath: "File path to look up (repo-relative or absolute; used only for rule matching)",
-    paramLlmAction: "providers: built-in provider list / models: ChatGPT account model list",
+    paramLlmAction:
+      "providers: built-in provider catalogue (JSON) / models: ChatGPT account model list",
     unitGroup: "group",
     unitFile: "file",
     tuningConcurrency: "Concurrent {unit} count (OCR --concurrency; unset = OCR native 8)",
@@ -1265,7 +1267,7 @@ export const MESSAGES: MessagesCatalog<OcrReviewMessages> = {
     rulesCheckHint:
       "Source names the winning layer (--rule/project/global/built-in) and Pattern the glob; rules are first-match in declaration order.",
     llmHint:
-      "providers is the built-in catalogue; models is the ChatGPT account-specific list; the effective review provider/model still comes from OCR's own config.",
+      "providers output is a JSON array (each entry has name/displayName/protocol/baseUrl/models); models is the ChatGPT account-specific text list; the effective review provider/model still comes from OCR's own config.",
     routingText: `
 - When the user asks to "review the code / Review / check my changes / review this commit or range", use the ocr tools:
   - ocr_review: OCR reviews workspace/commit/branch changes with its own configured LLM (effort controls depth, background carries context).

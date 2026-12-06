@@ -62,6 +62,8 @@ export interface SessionManifestView {
   parentRunId: string;
   operation: string;
   terminalState: string;
+  /** `run_manifest.execution.ocr_version`（OCR 1.14.9 起用于标识产出该会话的 CLI 版本）。 */
+  ocrVersion: string;
   input: SessionManifestInputView;
   elapsedMs: number;
   runFailure: SessionRunFailureView | null;
@@ -111,7 +113,7 @@ export interface SessionListView {
 export interface SessionShowView {
   summary: SessionSummaryView;
   items: SessionItemView[];
-  /** 1.14.6 的 session_end.llm_retry_report；只从会话 JSONL 末行读取，list 不扫文件。 */
+  /** 1.14.9 的 session_end.llm_retry_report；只从会话 JSONL 末行读取，list 不扫文件。 */
   retryReport: SessionRetryReportView | null;
 }
 
@@ -242,12 +244,14 @@ function manifestView(raw: unknown): SessionManifestView | null {
   if (manifest === undefined) {
     return null;
   }
+  const execution = record(manifest["execution"]);
   return {
     schemaVersion: asText(manifest["schema_version"]),
     runId: asText(manifest["run_id"]),
     parentRunId: asText(manifest["parent_run_id"]),
     operation: asText(manifest["operation"]),
     terminalState: asText(manifest["terminal_state"]),
+    ocrVersion: execution === undefined ? "" : asText(execution["ocr_version"]),
     input: manifestInputView(manifest["input"]),
     elapsedMs: count(manifest["elapsed_ms"]),
     runFailure: runFailureView(manifest["run_failure"]),
@@ -348,7 +352,7 @@ function showView(raw: Record<string, unknown>): SessionShowView | null {
 
 /**
  * 给 show 投影挂上 `session_end.llm_retry_report`。报告住在会话 JSONL 的最后一行，
- * 1.14.6 的 `session show --json` 不返回它；只有显式 show 时才读文件，list 不扫盘。
+ * 1.14.9 的 `session show --json` 不返回它；只有显式 show 时才读文件，list 不扫盘。
  * 缺失、末行不是 `session_end` 或没有非空 `schema_version` 时保持 null，
  * 不把「没读到」写成一次零重试。
  */

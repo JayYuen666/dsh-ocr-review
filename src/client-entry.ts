@@ -350,27 +350,31 @@ export interface CardSnapshot extends Pick<ConfigPageForm["state"], "status" | "
   value: Record<string, unknown>;
 }
 
+function cardViewOf(snap: ConfigFormSnapshot<Record<string, unknown>>): CardSnapshot {
+  return {
+    status: snap.status,
+    writable: snap.writable,
+    // 官方 value 在首个快照受理前是 undefined，这里落到空对象供渲染。
+    value: snap.value ?? {},
+  };
+}
+
 export function cardStore(scope: EntryForm): {
   getSnapshot: () => CardSnapshot;
   subscribe: (listener: () => void) => () => void;
 } {
-  let cachedSnap: ConfigFormSnapshot<Record<string, unknown>> | null = null;
-  let cachedView: CardSnapshot | null = null;
-  // 只用来让 TS 的类型收窄过去：官方 getSnapshot() 总会返回一个快照，第一次调用就走上面的赋值分支。
-  const EMPTY_SNAPSHOT: CardSnapshot = { status: "loading", writable: false, value: {} };
+  // 官方 getSnapshot() 总返回一个快照；先建缓存再暴露 getSnapshot，避免一个永远不会发生的
+  //「首次调用还没缓存」分支（它在覆盖率上只能是 no-evidence，也会让读者以为这里可能没有快照）。
+  let cachedSnap = scope.getSnapshot();
+  let cachedView = cardViewOf(cachedSnap);
   return {
     getSnapshot() {
       const snap = scope.getSnapshot();
       if (snap !== cachedSnap) {
         cachedSnap = snap;
-        cachedView = {
-          status: snap.status,
-          writable: snap.writable,
-          // 官方 value 在首个快照受理前是 undefined，这里落到空对象供渲染。
-          value: snap.value ?? {},
-        };
+        cachedView = cardViewOf(snap);
       }
-      return cachedView ?? EMPTY_SNAPSHOT;
+      return cachedView;
     },
     subscribe(listener) {
       return scope.subscribe(listener);
@@ -710,6 +714,7 @@ function useCliStatus(
       try {
         settle(await load());
       } catch {
+        // gates-allow: 读取失败显示「未实测」，组件卸载后的结果由 alive 闸丢弃
         settle(null);
       }
     };
@@ -1433,7 +1438,7 @@ export interface JsonReply {
 export type CardPost = (action: RemoteAction, body?: OcrSelectRequest) => Promise<JsonReply>;
 
 /** 把读取器接成动作函数认的那个 `post` 形状：拒绝回执原样交回，传输失败才抛。 */
-function readerPost(reader: OcrReader | undefined, t: Translate): CardPost {
+export function readerPost(reader: OcrReader | undefined, t: Translate): CardPost {
   return async (action, body) => {
     if (reader === undefined) {
       throw new Error(t("remoteUnavailable"));
@@ -1458,7 +1463,9 @@ function readerPost(reader: OcrReader | undefined, t: Translate): CardPost {
         return { json: () => Promise.resolve(reply) };
       }
       default: {
-        throw new Error(`unknown remote action: ${String(action)}`);
+        // 封闭联合之外的运行期值只可能来自宿主 wire 漂移；不静默当成 probe。
+        const unreachable: never = action;
+        throw new Error(`unknown remote action: ${String(unreachable)}`);
       }
     }
   };
@@ -1525,6 +1532,7 @@ export async function runApplySelection(deps: ApplySelectionDeps): Promise<void>
     }
   } catch (error: unknown) {
     const failedText = `${t("requestFailed")}${errorSummary(error)}`;
+    // gates-allow: 失败已写进卡片动作区，原文不另抛；finally 负责清 busy
     deps.setActionMsg({ ok: false, text: failedText });
   } finally {
     deps.setBusy(null);
@@ -1556,6 +1564,7 @@ async function runMigrateKeys(deps: CardActionDeps): Promise<void> {
     void deps.refresh();
   } catch (error: unknown) {
     const failedText = `${t("requestFailed")}${errorSummary(error)}`;
+    // gates-allow: 失败已写进卡片动作区，原文不另抛；finally 负责清 busy
     deps.setActionMsg({ ok: false, text: failedText });
   } finally {
     deps.setBusy(null);
@@ -1578,6 +1587,7 @@ async function runTestConnection(deps: CardActionDeps): Promise<void> {
     });
   } catch (error: unknown) {
     const failedText = `${t("requestFailed")}${errorSummary(error)}`;
+    // gates-allow: 失败已写进卡片动作区，原文不另抛；finally 负责清 busy
     deps.setActionMsg({ ok: false, text: failedText });
   } finally {
     deps.setBusy(null);
@@ -1622,6 +1632,7 @@ export async function runProbe(deps: ProbeActionDeps): Promise<void> {
     // 同屏自相矛盾——两处必须落到同一时刻的事实上。
     void deps.refresh();
   } catch (error: unknown) {
+    // gates-allow: 失败已写进探测结果区，原文不另抛；finally 负责清 busy
     deps.setProbeMsg({ ok: false, text: `${t("requestFailed")}${errorSummary(error)}` });
   } finally {
     deps.setBusy(null);
@@ -1680,27 +1691,30 @@ export async function saveSettingsDraft(deps: SaveDraftDeps): Promise<void> {
   for (const field of keys) {
     submitted[field] = touched[field];
   }
-  const ops = keys.map(async (field: string): Promise<boolean> => {
-    const draft = touched[field];
-    return deps.set(field, draft === undefined ? null : draft);
-  });
-  // allSettled 而不是 all：`set` 逐个字段写，任一拒绝时其余可能仍在飞行。用 all 会在
-  // 第一个拒绝处进 catch 并立刻释放 busy——用户此时能再点保存，对已完成那些字段重复
-  // 写入，而且没人知道「哪些已经写到磁盘」。等全部 settle 再统一判，并按结果只留失败字段
-  // 在 touched 上，重试只会重写真正没写进去的那些。
-  const settled = await Promise.allSettled(ops);
+  const ops = keys.map(
+    async (
+      field: string,
+    ): Promise<{ field: string; ok: boolean } | { field: string; failure: unknown }> => {
+      const draft = touched[field];
+      try {
+        return { field, ok: await deps.set(field, draft === undefined ? null : draft) };
+      } catch (error) {
+        return { field, failure: error };
+      }
+    },
+  );
+  // 所有字段都写到落点再统一判：任一失败不提前释放 busy，用户不会对已完成字段重复写入；
+  // 失败字段留在 touched 上，重试只重写真正没写进去的那些。
+  const settled = await Promise.all(ops);
   deps.setSettingsBusy(false);
   const refused: string[] = [];
   const failures: unknown[] = [];
-  for (const [index, field] of keys.entries()) {
-    const outcome = settled[index];
-    if (outcome !== undefined) {
-      if (outcome.status === "rejected") {
-        failures.push(outcome.reason);
-        refused.push(field);
-      } else if (!outcome.value) {
-        refused.push(field);
-      }
+  for (const outcome of settled) {
+    if ("failure" in outcome) {
+      failures.push(outcome.failure);
+      refused.push(outcome.field);
+    } else if (!outcome.ok) {
+      refused.push(outcome.field);
     }
   }
   if (refused.length > 0) {
@@ -1816,6 +1830,7 @@ export async function runChatGptSwitch(unit: {
     // 写盘成功即重读 providers：当前配置行与 provider/model 预选都来自这份载荷。
     unit.onSaved();
   } catch (error) {
+    // gates-allow: 失败已显示在单元消息里；finally 负责清 busy
     unit.setMsg(String(error));
   } finally {
     unit.setBusy(false);
@@ -1858,6 +1873,7 @@ export async function runMcpSave(unit: {
     unit.setMsg([unit.t("mcpSaved"), ...warnings].join("\n"));
     unit.reload();
   } catch (error) {
+    // gates-allow: 失败已显示在单元消息里；finally 负责清 busy
     unit.setMsg(String(error));
   } finally {
     unit.setBusy(false);
@@ -1905,6 +1921,7 @@ function useMcpPanel(
         setMcpReady(true);
       }
     } catch (error) {
+      // gates-allow: 读取失败已显示在编辑器消息里并保持只读，不另抛
       setMcpMsg(`${t("mcpLoadFailed")}${String(error)}`);
       setMcpReady(false);
     }
@@ -2048,6 +2065,7 @@ function useAdminPanel(
         setAuthMsg(reply.ok ? null : t("requestFailed"));
       }
     } catch (error) {
+      // gates-allow: 认证失败已显示在卡片消息里；finally 负责清 busy
       setAuthMsg(String(error));
     } finally {
       setAuthBusy(false);

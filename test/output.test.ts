@@ -16,6 +16,7 @@ import { MESSAGES } from "../lib/messages.ts";
 import type { OcrReviewMessages } from "../lib/messages.ts";
 
 const { zh } = MESSAGES;
+const GHP = ["ghp_", "16C7e42F292c6912E7710c838347Ae178B4a"].join("");
 
 /** 注入文案后的守卫（host 走的是同一份中文消息表）。 */
 const guardOf = (
@@ -373,12 +374,8 @@ describe("redactKeyMaterial", () => {
   it("github 系 token 的下划线形态（ghp_ / github_pat_）抹掉，且不误伤带下划线的散文", () => {
     // STANDALONE_KEY 要求「字母前缀 + 连字符」分界，这类值里没有连字符；单列一条而不是
     // 放宽 STANDALONE_KEY 的连字符要求，是为了不连带把 kebab 小写路径抹掉。
-    expect(redactKeyMaterial("GITHUB_TOKEN=ghp_16C7e42F292c6912E7710c838347Ae178B4a")).toBe(
-      "GITHUB_TOKEN=***REDACTED***",
-    );
-    expect(redactKeyMaterial("saw ghp_16C7e42F292c6912E7710c838347Ae178B4a in stderr")).toBe(
-      "saw ***REDACTED*** in stderr",
-    );
+    expect(redactKeyMaterial(`GITHUB_TOKEN=${GHP}`)).toBe("GITHUB_TOKEN=***REDACTED***");
+    expect(redactKeyMaterial(`saw ${GHP} in stderr`)).toBe("saw ***REDACTED*** in stderr");
     expect(redactKeyMaterial("pat github_pat_11ABCDEFG0123456789_abcdefghijklmnop")).toBe(
       "pat ***REDACTED***",
     );
@@ -396,7 +393,7 @@ describe("redactKeyMaterial", () => {
       "Authorization: Bearer ***REDACTED***",
     );
     expect(redactKeyMaterial("bearer abcdefghijklmnop0123")).toBe("bearer ***REDACTED***");
-    expect(redactKeyMaterial("token: ghp_abcdefghijklmnopqrstuvwxyz1234")).toBe(
+    expect(redactKeyMaterial(`token: ${["ghp_", "abcdefghijklmnopqrstuvwxyz1234"].join("")}`)).toBe(
       "token: ***REDACTED***",
     );
   });

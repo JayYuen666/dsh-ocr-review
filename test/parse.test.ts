@@ -11,6 +11,7 @@ import {
   renderComment,
   parseDelegatePreview,
   parseDelegateRules,
+  providerCatalogJson,
 } from "../lib/parse.ts";
 import { aggregateComments, classifySeverity, severityRank } from "../lib/severity.ts";
 import type {
@@ -1554,5 +1555,34 @@ describe("parseSessionCompare — session compare --json", () => {
     expect(parsed.view?.new).toHaveLength(1);
     expect(parsed.view?.new[0]?.location).toBe("a.ts:3-4");
     expect(parsed.view?.droppedCount).toBe(2);
+  });
+});
+
+describe("providerCatalogJson", () => {
+  it("保留上游字段（含未知字段）并重新序列化为紧凑 JSON；空目录合法", () => {
+    const rows = [
+      {
+        name: "anthropic",
+        displayName: "Anthropic Claude API",
+        protocol: "anthropic",
+        baseUrl: "https://api.anthropic.com",
+        models: ["claude-a", "claude-b"],
+        extra: { future: true },
+      },
+    ];
+    const serialized = providerCatalogJson(JSON.stringify(rows, null, 2));
+
+    expect(serialized).toBe(JSON.stringify(rows));
+    expect(JSON.parse(serialized ?? "")).toStrictEqual(rows);
+    expect(providerCatalogJson("[]")).toBe("[]");
+  });
+
+  it("坏 JSON、非数组、条目非对象或 name 非法时回 null", () => {
+    expect(providerCatalogJson("{")).toBeNull();
+    expect(providerCatalogJson('"not-an-array"')).toBeNull();
+    expect(providerCatalogJson("[null]")).toBeNull();
+    expect(providerCatalogJson('[{"displayName":"x"}]')).toBeNull();
+    expect(providerCatalogJson('[{"name":3}]')).toBeNull();
+    expect(providerCatalogJson('[{"name":"   "}]')).toBeNull();
   });
 });

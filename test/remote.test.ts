@@ -37,6 +37,7 @@ function freshConfigPath(): string {
 
 /** 真·cordis 装载期解析：volatile 字段以引用形态交出（与 apply 收到的那份同形）。 */
 function configOf(configPath: string, over: Record<string, unknown> = {}): Config {
+  // type-escape: 复刻 cordis 装载期的 ~standard.validate：该口不在 schema 静态类型里，却是宿主真的按它合并默认值与 volatile 引用的那一处
   const schema = plugin.Config as unknown as {
     "~standard": { validate: (value: unknown) => { issues?: unknown; value: unknown } };
   };
@@ -97,6 +98,7 @@ interface Script {
 /** 壳层替身：按调用次序交出脚本结果，并记下 resolve 收到的命令。 */
 function hostOf(scripts: Script[]): { host: HostCtx; commands: string[] } {
   const commands: string[] = [];
+  // type-escape: 官方 HostCtx 含 Context/Fiber 等宿主类型，替身只补齐本文件用到的 settings/shell 两位，进被测入口只能在这一处收口
   const host = {
     // 沙箱策略的拒绝文案按 locale 现取（`localeMessages` 读 describe() 的行），
     // 而 `HostCtx` 本来就要求 settings——替身补齐这一面，免得让「探针路径」在测试里
@@ -346,6 +348,7 @@ describe("设置卡的 Remote（宿主的读取接口与客户端的消费侧）
 
     it("select：语言读不出时按不写 language 处理", async () => {
       const { deps, configPath } = depsOf();
+      // type-escape: 要造语言读不出这一档：把 config.language 换成回 undefined 的替身，而 deps.config 的类型写的是可用读取面，负例只能经 unknown 改写这一位
       (deps.config as unknown as { language: { get: () => undefined } }).language = {
         get: () => {
           void 0;

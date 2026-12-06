@@ -14,7 +14,7 @@ env:
   PNPM_VERSION: 12.25.1
 jobs:
   # 检查与发布拆成两个 job，只有 publish 持有 id-token: write。
-  # 理由：install 与 pnpm run check 会执行依赖里的生命周期脚本（prepare / prepack 等），
+  # 理由：install 与 pnpm run check:ci 会执行依赖里的生命周期脚本（prepare / prepack 等），
   # 而那些脚本能直接读到 ACTIONS_ID_TOKEN_REQUEST_URL / ACTIONS_ID_TOKEN_REQUEST_TOKEN，
   # 用它们向 GitHub 换一枚 OIDC token——npm 的 trusted publisher 交换不校验发起方是哪个
   # 步骤，于是「一次被投毒的依赖更新」就足以在发布之前拿到发布能力。把这两步挪进一个不持
@@ -45,7 +45,10 @@ jobs:
           # 不加这一行，发布链每次都要全量 install，在 45 分钟上限下压缩的是 check 的可用时间。
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm run check
+      # 干净检出没有 .gates/assembly.json：装配冒烟只能在本机 record --live 取证，所以发布前跑
+      # CI 形状；覆盖率判据不依赖宿主，紧跟一条 --only coverage 单独把关。
+      - run: pnpm run check:ci
+      - run: node scripts/gates.mjs run --only coverage
   publish:
     needs: check
     runs-on: ubuntu-latest

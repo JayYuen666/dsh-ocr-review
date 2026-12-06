@@ -656,6 +656,7 @@ describe("apply 的官方 locale 接线", () => {
 
     expect(payload).not.toBeNull();
 
+    // type-escape: 夹具把宿主注入的 props 只记成 Record<string, unknown>（刻意的弱类型记录），断言前要按本用例真正关心的一键取用，故经 unknown 收成本地最小形状
     const injected = payload as unknown as { t: Translate; hooks: unknown; set: unknown };
 
     expect(injected.t).toBe(tEn);
@@ -1454,6 +1455,7 @@ async function applyOnce(json: unknown): Promise<ProbeRun> {
     effectiveModel: "m",
     post: async (action: string): Promise<Response> => {
       run.actions.push(action);
+      // type-escape: 本条只判 post 动作被点过，替身只需 json() 一位；完整 Response（status/headers/body）与判据无关，却被被测代码按官方 Response 消费，故在此收口
       return { json: async () => json } as unknown as Response;
     },
     refresh: async (): Promise<null> => {
@@ -1524,6 +1526,7 @@ async function probeOnce(json: unknown, fails = false): Promise<ProbeRun> {
       if (fails) {
         throw new TypeError(REFUSAL);
       }
+      // type-escape: 失败分支同样只需一个能 await json() 的 Response 替身，其余成员不参与判据，故经 unknown 收成官方类型而不是伪造整份 Response
       return { json: async () => json } as unknown as Response;
     },
     refresh: async (): Promise<null> => {

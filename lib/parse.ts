@@ -1111,6 +1111,34 @@ export interface RuleGroup {
   rule: string;
 }
 
+/**
+ * `ocr llm providers --json`：把 OCR 1.14.9 的结构化 provider 目录重新序列化成
+ * 一段可直接交给模型的 JSON；形状不合约时回 null，由调用方退回原文本。
+ *
+ * 只做形状闸，不改写上游字段：`name` 必须是非空字符串，每项必须是对象。OCR 未来
+ * 新增的字段原样保留，插件不维护第二份 provider 目录 schema。空数组是合法目录
+ * （上游确实没有内置项），不能因为「看起来像空输出」就退回表格文本。
+ */
+export function providerCatalogJson(text: string): string | null {
+  let doc: unknown;
+  try {
+    doc = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  if (!Array.isArray(doc)) {
+    return null;
+  }
+  if (
+    doc.some(
+      (row) => !isRecord(row) || typeof row["name"] !== "string" || row["name"].trim() === "",
+    )
+  ) {
+    return null;
+  }
+  return JSON.stringify(doc);
+}
+
 /** 解析 `ocr delegate rule --format json` 输出。 */
 export function parseDelegateRules(text: string): { ok: boolean; groups: RuleGroup[] } {
   let doc: unknown;

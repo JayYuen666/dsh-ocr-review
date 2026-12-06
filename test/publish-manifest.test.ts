@@ -219,6 +219,7 @@ const ALWAYS_SHIPPED = [
  * @returns manifest 本体与 `files` 展开后的集合（含发布器无条件附带的件）
  */
 async function readSurface(): Promise<{ manifest: Manifest; shipped: Set<string> }> {
+  // type-escape: package.json 由 Node 读进来是 any，发布契约的形状由本用例的 Manifest 声明负责；直接 as 会触发 no-unsafe，故经 unknown 收口
   const manifest = JSON.parse(
     await readFile(path.join(pkgDir, "package.json"), "utf8"),
   ) as unknown as Manifest;

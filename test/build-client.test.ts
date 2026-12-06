@@ -32,7 +32,9 @@ import { z } from "zod";
 import { buildClient } from "../build-client.mjs";
 
 /** 本包包名与包根（profile 的 link: 目标必须正好是它，否则比的是另一份残留副本）。 */
+// oxfmt-ignore
 const PKG_NAME = (
+  // type-escape: package.json 经 JSON.parse 读进来是 any，包名只取 name 一位，本文件没有它的类型来源，故经 unknown 收成这张最小形状，避免 no-unsafe 一路传染
   JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as unknown as {
     name: string;
   }

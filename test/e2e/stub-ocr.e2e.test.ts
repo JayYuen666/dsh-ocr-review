@@ -107,6 +107,7 @@ describe("stub ocr 真进程全链", () => {
     const { command } = buildReviewCommand({ repo: project }, output, zh);
     assert.ok(command.includes("review --audience agent --format json"), command);
 
+    // type-escape: 夹具 ctx 的 shell 是按本用例调用形状手写的替身（只实现 resolve/execute 两位），官方 ShellService 面宽得多，故收成本地最小接口再断言下发命令
     const shell = ctx.shell as unknown as {
       resolve: (request: { command: string; workdir: string; timeoutMs: number }) => unknown;
       execute: (spec: unknown) => Promise<{ result: () => Promise<{ exitCode: number }> }>;

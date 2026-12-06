@@ -1152,6 +1152,7 @@ describe("防注入：所有插值的槽位都必须经 shq 或白名单", () =>
       try {
         accepted.push(reviewCmd({ repo: "/r", maxTokens: value }, "/o").command);
       } catch {
+        // gates-allow: 非法 flag 的抛错就是本用例的被测证据，捕获后计入 rejected
         rejected += 1;
       }
     }
@@ -1676,21 +1677,15 @@ describe("1.13.3 新增参数：preview / noFilter / scan 开关 / max-git-procs
   });
 
   it("rule/background-file 只能指向 repo 根内普通文件；越界、目录与超大都拒绝", () => {
-    // 这三条只读文件系统、与平台无关；不能跟着下面的 symlink 用例一起在 Windows 上跳过，
-    // 否则 argv-guard 的「非普通文件」与「超限」两条拒绝分支在 Windows 矩阵里零覆盖。
+    // 这三条只读文件系统、与平台无关；符号链接那一段另有 test/platform/posix/ 用例，
+    // 所以 argv-guard 的「非普通文件」与「超限」两条拒绝分支在任何平台矩阵里都有覆盖。
     expect(() => reviewCmd({ repo: root, rule: outsideFile }, "/o")).toThrow(/repo 根目录内/u);
     expect(() => reviewCmd({ repo: root, rule: "big.md" }, "/o")).toThrow(/文件过大/u);
     expect(() => reviewCmd({ repo: root, rule: "." }, "/o")).toThrow(/普通文件/u);
   });
 
-  it("rule/background-file 拒绝符号链接逃逸", { skip: runsOnWindows }, async () => {
-    // symlink 在 Windows 上要 SeCreateSymbolicLinkPrivilege（管理员/开发者模式），
-    // 非提权环境会 EPERM——跳过的是符号链接那一段的前提，不是用例意图。
-    const link = path.join(root, "escape.json");
-    await symlink(outsideFile, link);
-
-    expect(() => reviewCmd({ repo: root, rule: "escape.json" }, "/o")).toThrow(/repo 根目录内/u);
-  });
+  // 符号链接逃逸用例已移入 test/platform/posix/cli-symlink-escape.test.ts：
+  // symlink 在 win32 上要求 SeCreateSymbolicLinkPrivilege，平台门控在配置层。
 
   it("session compare：两个位置参数走 --，缺一/夹带 id 都拒绝", () => {
     const { command } = sessionCmd({
@@ -1798,8 +1793,8 @@ describe("1.13.3 新增参数：preview / noFilter / scan 开关 / max-git-procs
     expect(() => rulesCheckCmd({ repo: root, path: 3 })).toThrow(/path 必须是字符串/u);
   });
 
-  it("llm 只读命令：providers / models", () => {
-    expect(buildLlmCommand("providers")).toBe(`${OCR} llm providers --color never`);
+  it("llm 只读命令：providers 走 JSON，models 保持文本", () => {
+    expect(buildLlmCommand("providers")).toBe(`${OCR} llm providers --json --color never`);
     expect(buildLlmCommand("models")).toBe(`${OCR} llm models --color never`);
   });
 

@@ -44,6 +44,7 @@ function asDict(catalog: unknown): Dict {
       }
     }
   }
+  // type-escape: interface 没有隐式索引签名，逐层校验过形状（zh/en 两表都是 string）之后才交出；直接 as Dict 会被 tsc 判为不重叠
   return value as unknown as Dict;
 }
 const DICTS: readonly [string, Dict][] = [

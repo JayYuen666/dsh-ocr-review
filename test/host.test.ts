@@ -214,7 +214,9 @@ function outputPathOf(command: string): string | undefined {
 }
 
 function withResolvers(): { promise: Promise<void>; resolve: () => void } {
+  // oxfmt-ignore
   return (
+    // type-escape: 本处只需要 { promise, resolve } 这一最小形状，且 resolve 要以零参函数身份被传递；直接取原生返回类型会把整个 PromiseWithResolvers 签名带进断言面
     Promise as unknown as {
       withResolvers: () => { promise: Promise<void>; resolve: () => void };
     }
@@ -286,7 +288,9 @@ interface RegistryDefaults {
  * 是"抄来的值印证抄来的行为"：宿主改了默认，测试仍绿而真宿主已经变了。
  */
 function registryDefaults(row: Partial<RegistryDefaults> = {}): RegistryDefaults {
+  // oxfmt-ignore
   const parsed = (
+    // type-escape: Schemastery 的 schema 对象在静态类型上不暴露 ~standard 这一标准校验口（cordis 装载期实际调的正是它），要复刻默认值合并只能在此收成该最小接口
     LocalJobRegistry.Config as unknown as {
       "~standard": {
         validate: (value: unknown) => { issues?: unknown; value: RegistryDefaults };
@@ -345,6 +349,7 @@ function makeOwnedJobRegistry(
  * @returns 只坏掉 `kill` 的注册表面
  */
 function registryWithThrowingKill(real: LocalJobRegistry): LocalJobRegistry {
+  // type-escape: LocalJobRegistry 是 class，store/layers/hub 等私有成员不在结构类型面上，手写替身不可能满足它；这里只需要它的公开方法面供被测代码按实例消费
   return {
     start: (...args: Parameters<LocalJobRegistry["start"]>) => real.start(...args),
     list: () => real.list(),
@@ -368,6 +373,7 @@ function registryWithThrowingKill(real: LocalJobRegistry): LocalJobRegistry {
  * @returns 只坏掉 `list` 的注册表面
  */
 function registryWithThrowingList(real: LocalJobRegistry): LocalJobRegistry {
+  // type-escape: 同上：替身只坏掉 list、其余转给真件，class 的私有面注定凑不齐，故收成公开方法面
   return {
     start: (...args: Parameters<LocalJobRegistry["start"]>) => real.start(...args),
     list: () => {
@@ -395,6 +401,7 @@ function registryRecordingWaits(real: LocalJobRegistry): {
   waits: (number | undefined)[];
 } {
   const waits: (number | undefined)[] = [];
+  // type-escape: 同上：这枚只抄 wait 入参的替身同样满足不了 class 的私有成员，只能按公开方法面收口
   const registry = {
     start: (...args: Parameters<LocalJobRegistry["start"]>) => real.start(...args),
     list: () => real.list(),
@@ -435,7 +442,9 @@ function onlyJob(job: { id: JobId } | undefined): JobId {
 
 /** 给事件循环一次宏任务：官方落定链（收尾排水 → settle）全在微任务上。 */
 async function settledTick(): Promise<void> {
+  // oxfmt-ignore
   const gate = (
+    // type-escape: 与 withResolvers 同因：只要最小形状（零参 resolve）来做宏任务闸门，原生签名会把多余的泛型面带进断言
     Promise as unknown as { withResolvers: () => { promise: Promise<void>; resolve: () => void } }
   ).withResolvers();
   setImmediate(gate.resolve);
@@ -494,9 +503,9 @@ async function collectUnhandledRejections(body: () => Promise<void> | void): Pro
  * 桶满（实测 10）时新 start 被拒。
  */
 async function voidPending(): Promise<never> {
-  const box = (
-    Promise as unknown as { withResolvers: () => { promise: Promise<never> } }
-  ).withResolvers();
+  const box =
+    // type-escape: 本处刻意永不 resolve，只借 promise 当闸门；要的是 Promise<never> 这一最小形状，取原生泛型返回会把 resolve 一起带进类型面
+    (Promise as unknown as { withResolvers: () => { promise: Promise<never> } }).withResolvers();
   return box.promise;
 }
 
@@ -962,6 +971,7 @@ interface SchemaNode {
 
 /** 导出 Config schema 的 dict（唯一来源：字段名与元数据都从宿主实际读的那份来）。 */
 function configDict(): Record<string, SchemaNode> {
+  // type-escape: Config 是 Schemastery 实例，dict 是运行期挂上去的字段表而公开类型不含它；断言要逐字段读 meta/default，只能在此收成 SchemaNode
   return (plugin.Config as unknown as SchemaNode).dict ?? {};
 }
 
@@ -1032,6 +1042,7 @@ function liveConfig(host: Partial<FakeHost> | null | undefined): Record<string, 
  *  行 config 交进来 → 按 Config 校验 + 填 schema 默认 → volatile 引用。用它而不是在
  *  测试里自己合并，才能证明「显式缺省的字段落回底座」这件事仍然只在 schema 一处成立。 */
 function resolveRowConfig(row: Record<string, unknown>): Record<string, { get: () => unknown }> {
+  // type-escape: 复刻 fiber resolveConfig 的 ~standard.validate 调用：该口不在 schema 的静态类型里，但宿主装载期真的按它合并默认值，故最小接口收口
   const schema = plugin.Config as unknown as {
     "~standard": { validate: (value: unknown) => { issues?: unknown; value: unknown } };
   };
@@ -1101,7 +1112,9 @@ const pathProbe: OcrAvailabilityProbe = () => ({
 });
 
 function applyPlugin(host: FakeHost, probe: OcrAvailabilityProbe = presentProbe): void {
+  // oxfmt-ignore
   (
+    // type-escape: applyWithProbe 的形参是真实宿主类型（Context/Fiber），而用例手里是 FakeHost 替身；要把三参签名整体收成 unknown 形参，这是本文件唯一的按位置绕开宿主类型的入口
     applyWithProbe as unknown as (
       ctx: unknown,
       config: unknown,
@@ -1547,12 +1560,14 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
       delete missingGet["get"];
 
       expect(() => {
+        // type-escape: 删掉 get 之后的对象已不是 FakeHost（该成员必填），而装载期守卫要认的正是运行时缺 get 这一档——不逃逸就造不出这个负例
         applyPlugin(missingGet as unknown as FakeHost);
       }).toThrow(/缺少所需的/u);
 
       const brokenShell = { ...baseHost, shell: { resolve: baseHost.shell.resolve } };
 
       expect(() => {
+        // type-escape: shell 只剩 resolve 的残缺对象在类型上不成立（execute 必填），它正是守卫要当场拒掉的形状
         applyPlugin(brokenShell as unknown as FakeHost);
       }).toThrow(/缺少所需的/u);
 
@@ -1561,6 +1576,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
       const noDescribe = { ...baseHost, settings: { configure: baseHost.settings.configure } };
 
       expect(() => {
+        // type-escape: settings 只留 configure ⇒ describe 缺席，类型上已不是 FakeHost；这条负例验的就是守卫当场点名缺 describe
         applyPlugin(noDescribe as unknown as FakeHost);
       }).toThrow(/缺少所需的/u);
 
@@ -1568,6 +1584,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
       const noConfigure = { ...baseHost, settings: { describe: baseHost.settings.describe } };
 
       expect(() => {
+        // type-escape: settings 只留 describe ⇒ configure 缺席，同样只能经 unknown 交给守卫验证拒绝
         applyPlugin(noConfigure as unknown as FakeHost);
       }).toThrow(/缺少所需的/u);
 
@@ -1576,12 +1593,15 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
       delete missingInject["inject"];
 
       expect(() => {
+        // type-escape: 删掉 inject 的宿主在类型上不成立（FakeHost 必填），这一档验的就是装载期点名缺 inject
         applyPlugin(missingInject as unknown as FakeHost);
       }).toThrow(/缺少所需的/u);
       expect(() => {
+        // type-escape: 空对象冒充宿主：类型层不允许，运行期守卫必须回可读的缺少所需而不是在属性访问上崩
         applyPlugin({} as unknown as FakeHost);
       }).toThrow(/缺少所需的/u);
       expect(() => {
+        // type-escape: null 冒充宿主同样只能经 unknown 传入，判据是守卫给出可读错而非 TypeError
         applyPlugin(null as unknown as FakeHost);
       }).toThrow(/缺少所需的/u);
     });
@@ -1662,6 +1682,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
     });
 
     it("volatileForm(Config) 的字段集恰为八项可编辑字段", () => {
+      // type-escape: volatileFormOf 吃的是 schema 的运行期形状（dict/meta），Schemastery 公开类型不暴露 dict，故与 configDict 同法收成 SchemaNode
       const form = volatileFormOf(plugin.Config as unknown as SchemaNode);
 
       expect(form).not.toBeNull();
@@ -4396,15 +4417,35 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
       expect(long.output).toContain("[截断]");
     });
 
-    it("llm：providers/models 走只读命令；非法 action 拒绝", async () => {
-      host.shell.scripts.push({ stdoutText: "Built-in providers:\n" });
+    it("llm：providers 走 --json 并解析目录；坏 JSON 回退；models 保持文本", async () => {
+      const rows = [
+        {
+          name: "anthropic",
+          displayName: "Anthropic Claude API",
+          protocol: "anthropic",
+          baseUrl: "https://api.anthropic.com",
+          models: ["claude-a"],
+        },
+      ];
+      host.shell.scripts.push({ stdoutText: JSON.stringify(rows) });
       const providers = (await toolOf(host, "ocr_llm").execute(
         { action: "providers" },
         makeExec(),
       )) as { output: string };
 
-      expect(providers.output).toContain("Built-in providers");
-      expect(String(host.shell.resolveCalls[0]?.command)).toContain("llm providers --color never");
+      expect(JSON.parse(providers.output)).toStrictEqual(rows);
+      expect(String(host.shell.resolveCalls[0]?.command)).toContain(
+        "llm providers --json --color never",
+      );
+
+      // 旧 CLI 或警告混进 stdout 时，形状闸回 null，诊断工具退回原文本而不硬失败。
+      host.shell.scripts.push({ stdoutText: "Built-in providers:\n" });
+      const fallback = (await toolOf(host, "ocr_llm").execute(
+        { action: "providers" },
+        makeExec(),
+      )) as { output: string };
+
+      expect(fallback.output).toContain("Built-in providers");
 
       host.shell.scripts.push({ stdoutText: "gpt-6\n" });
       await toolOf(host, "ocr_llm").execute({ action: "models" }, makeExec());
@@ -4432,24 +4473,28 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
     type GatewayArg = Parameters<typeof createGateway>[0];
 
     it("health 如实报告两个服务的装配状态", () => {
+      // type-escape: createGateway 的形参是官方 HostCtx（含 Context/Fiber 等宿主侧类型），FakeHost 只是按被调用面手写的结构替身，要让替身进被测门面只能在这一处收口；本条替换的是两服务都装配的基线。
       expect(createGateway(makeHost() as unknown as GatewayArg).health()).toStrictEqual({
         settings: true,
         credentials: true,
       });
       expect(
         createGateway(
+          // type-escape: createGateway 的形参是官方 HostCtx（含 Context/Fiber 等宿主侧类型），FakeHost 只是按被调用面手写的结构替身，要让替身进被测门面只能在这一处收口；本条替换的是settings 与 credentials 双双缺席这一档。
           makeHost({ settingsService: false, credentialsService: false }) as unknown as GatewayArg,
         ).health(),
       ).toStrictEqual({ settings: false, credentials: false });
     });
 
     it("descriptors() 原样透传 settings.describe()（不做任何 YAML 再解析）", () => {
+      // type-escape: createGateway 的形参是官方 HostCtx（含 Context/Fiber 等宿主侧类型），FakeHost 只是按被调用面手写的结构替身，要让替身进被测门面只能在这一处收口；本条替换的是基线（descriptors 原样透传）。
       const gateway = createGateway(makeHost() as unknown as GatewayArg);
 
       expect(gateway.descriptors().map((descriptor) => descriptor.ns)).toContain("llm-pi-ai");
     });
 
     it("descriptors() 在 settings 服务缺席时抛可读错，不返回空表", () => {
+      // type-escape: createGateway 的形参是官方 HostCtx（含 Context/Fiber 等宿主侧类型），FakeHost 只是按被调用面手写的结构替身，要让替身进被测门面只能在这一处收口；本条替换的是settings 服务缺席这一档。
       const gateway = createGateway(makeHost({ settingsService: false }) as unknown as GatewayArg);
 
       expect(() => gateway.descriptors()).toThrow(/设置服务/u);
@@ -4457,6 +4502,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
 
     it("configurableProviders 透传 llm 目录；服务缺席与抛错都降级为空表", () => {
       expect(
+        // type-escape: createGateway 的形参是官方 HostCtx（含 Context/Fiber 等宿主侧类型），FakeHost 只是按被调用面手写的结构替身，要让替身进被测门面只能在这一处收口；本条替换的是基线（configurableProviders 透传）。
         createGateway(makeHost() as unknown as GatewayArg).configurableProviders?.(),
       ).toStrictEqual([
         {
@@ -4467,11 +4513,13 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
       ]);
       expect(
         createGateway(
+          // type-escape: createGateway 的形参是官方 HostCtx（含 Context/Fiber 等宿主侧类型），FakeHost 只是按被调用面手写的结构替身，要让替身进被测门面只能在这一处收口；本条替换的是llm 服务缺席这一档。
           makeHost({ llmService: false }) as unknown as GatewayArg,
         ).configurableProviders?.(),
       ).toStrictEqual([]);
       expect(
         createGateway(
+          // type-escape: createGateway 的形参是官方 HostCtx（含 Context/Fiber 等宿主侧类型），FakeHost 只是按被调用面手写的结构替身，要让替身进被测门面只能在这一处收口；本条替换的是llm 目录读取抛错这一档。
           makeHost({ llmReject: true }) as unknown as GatewayArg,
         ).configurableProviders?.(),
       ).toStrictEqual([]);
@@ -4479,6 +4527,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
 
     it("credentialConfigured 走 describe、credentialSource 走 resolve，只回存在性/层 id", async () => {
       const host = makeHost();
+      // type-escape: createGateway 的形参是官方 HostCtx（含 Context/Fiber 等宿主侧类型），FakeHost 只是按被调用面手写的结构替身，要让替身进被测门面只能在这一处收口；本条替换的是基线（凭据问答）。
       const gateway = createGateway(host as unknown as GatewayArg);
 
       await expect(gateway.credentialConfigured("AMD_API_KEY")).resolves.toBe(true);
@@ -4491,6 +4540,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
 
     it("服务缺席时两个凭据问题一律降级（false / undefined，不抛）", async () => {
       const gateway = createGateway(
+        // type-escape: createGateway 的形参是官方 HostCtx（含 Context/Fiber 等宿主侧类型），FakeHost 只是按被调用面手写的结构替身，要让替身进被测门面只能在这一处收口；本条替换的是credentials 服务缺席这一档。
         makeHost({ credentialsService: false }) as unknown as GatewayArg,
       );
 
@@ -4500,6 +4550,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
 
     it("不合 ref 语法的名不去烦凭据服务（官方 isCredentialRefName 的语义）", async () => {
       const host = makeHost();
+      // type-escape: createGateway 的形参是官方 HostCtx（含 Context/Fiber 等宿主侧类型），FakeHost 只是按被调用面手写的结构替身，要让替身进被测门面只能在这一处收口；本条替换的是基线（非法 ref 名不打扰凭据服务）。
       const gateway = createGateway(host as unknown as GatewayArg);
 
       await expect(gateway.credentialConfigured("9BAD-KEY")).resolves.toBe(false);
@@ -4509,18 +4560,21 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
     });
 
     it("resolve 命中但值为空串 ⇒ 按未配置处理（凭据层「空值即不存在」的同款规则）", async () => {
+      // type-escape: createGateway 的形参是官方 HostCtx（含 Context/Fiber 等宿主侧类型），FakeHost 只是按被调用面手写的结构替身，要让替身进被测门面只能在这一处收口；本条替换的是resolve 命中但值为空串这一档。
       const gateway = createGateway(makeHost({ emptyValue: true }) as unknown as GatewayArg);
 
       await expect(gateway.credentialSource("AMD_API_KEY")).resolves.toBeUndefined();
     });
 
     it("凭据服务 describe 抛错 ⇒ 与「未配置」同一降级面，不外抛成 500", async () => {
+      // type-escape: createGateway 的形参是官方 HostCtx（含 Context/Fiber 等宿主侧类型），FakeHost 只是按被调用面手写的结构替身，要让替身进被测门面只能在这一处收口；本条替换的是credentials.describe 抛错这一档。
       const gateway = createGateway(makeHost({ credentialsReject: true }) as unknown as GatewayArg);
 
       await expect(gateway.credentialConfigured("AMD_API_KEY")).resolves.toBe(false);
     });
 
     it("凭据服务 resolve 抛错 ⇒ 按未配置处理（应用据此拒绝，热路径不炸）", async () => {
+      // type-escape: createGateway 的形参是官方 HostCtx（含 Context/Fiber 等宿主侧类型），FakeHost 只是按被调用面手写的结构替身，要让替身进被测门面只能在这一处收口；本条替换的是credentials.resolve 抛错这一档。
       const gateway = createGateway(makeHost({ credentialsReject: true }) as unknown as GatewayArg);
 
       await expect(gateway.credentialSource("AMD_API_KEY")).resolves.toBeUndefined();
@@ -4917,6 +4971,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
     });
 
     it("三个新字段都不标 volatile ⇒ 不进设置卡表单", () => {
+      // type-escape: volatileFormOf 读的是 schema 运行期的 dict/meta，公开类型不暴露 dict，故与 configDict 同法收成 SchemaNode
       const form = volatileFormOf(plugin.Config as unknown as SchemaNode);
 
       expect(form?.toSorted()).toStrictEqual(EDITABLE);
@@ -5005,6 +5060,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
 
       expect(plugin.apply).toHaveLength(2);
 
+      // type-escape: 默认导出的 apply 形参是真实 Context/Config，用例手里是 FakeHost 与已解析的行 config 替身；要按宿主只给两个参数这一事实调用它，只能在此收口
       (plugin as unknown as { apply: (ctx: unknown, config: unknown) => void }).apply(
         host,
         liveConfig(host),
