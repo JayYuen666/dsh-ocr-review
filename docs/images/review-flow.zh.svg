@@ -1,66 +1,731 @@
-<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1180" height="720" viewBox="0 0 1180 720" preserveAspectRatio="xMidYMid meet" role="img" aria-labelledby="title desc" aria-describedby="desc" font-family="Inter,ui-sans-serif,-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Hiragino Sans GB','Microsoft YaHei','Noto Sans CJK SC','Noto Sans SC',sans-serif">
-  <title id="title">DSH 插件 · 评审流程 — 从范围选择到覆盖度台账</title>
-  <desc id="desc">每次运行解析一次范围、驱动一次 CLI，并交回一份覆盖度台账。</desc>
-  <defs>
-    <linearGradient id="dsh-bg" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0" stop-color="#0c1018"/><stop offset="1" stop-color="#090c13"/></linearGradient>
-    <linearGradient id="dsh-accent" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="0" stop-color="#7aaaff"/><stop offset="1" stop-color="#9370f0"/></linearGradient>
-    <linearGradient id="dsh-node" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0" stop-color="#7aaaff"/><stop offset="1" stop-color="#4868b2"/></linearGradient>
-    <linearGradient id="dsh-badge-fill" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="0" stop-color="#7aaaff" stop-opacity=".16"/><stop offset="1" stop-color="#9370f0" stop-opacity=".10"/></linearGradient>
-    <linearGradient id="dsh-tile-fill" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0" stop-color="#7aaaff" stop-opacity=".20"/><stop offset="1" stop-color="#4868b2" stop-opacity=".24"/></linearGradient>
-    <linearGradient id="dsh-edge" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="0" stop-color="#7aaaff" stop-opacity=".55"/><stop offset=".5" stop-color="#9370f0" stop-opacity=".55"/><stop offset="1" stop-color="#7aaaff" stop-opacity=".55"/></linearGradient>
-    <radialGradient id="dsh-glow-blue" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#7aaaff" stop-opacity=".22"/><stop offset="1" stop-color="#7aaaff" stop-opacity="0"/></radialGradient>
-    <radialGradient id="dsh-glow-purple" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#9370f0" stop-opacity=".14"/><stop offset="1" stop-color="#9370f0" stop-opacity="0"/></radialGradient>
-    <pattern id="dsh-grid" width="34" height="34" patternUnits="userSpaceOnUse"><path d="M34 0H0V34" fill="none" stroke="#ffffff" stroke-opacity=".05" stroke-width="1"/></pattern>
-    <marker id="dsh-arrow" markerUnits="userSpaceOnUse" markerWidth="9" markerHeight="8" viewBox="0 0 9 8" refX="8" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#7aaaff" fill-opacity=".85" stroke="none"/></marker>
-    <symbol id="dsh-ic-git-compare" viewBox="0 0 24 24"><circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M13 6h3a2 2 0 0 1 2 2v7"/><path d="M11 18H8a2 2 0 0 1-2-2V9"/></symbol>
-    <symbol id="dsh-ic-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></symbol>
-    <symbol id="dsh-ic-key" viewBox="0 0 24 24"><path d="m15.5 7.5 3 3L22 7l-3-3"/><circle cx="8" cy="16" r="5"/><path d="m11.5 12.5 4-4"/></symbol>
-    <symbol id="dsh-ic-play" viewBox="0 0 24 24"><path d="m6 3 14 9-14 9z"/></symbol>
-    <symbol id="dsh-ic-file-text" viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M16 13H8M16 17H8M10 9H8"/></symbol>
-    <symbol id="dsh-ic-gauge" viewBox="0 0 24 24"><path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></symbol>
-    <symbol id="dsh-ic-rocket" viewBox="0 0 24 24"><path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z"/><path d="m12 15-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z"/><path d="M9 12H4s.55-3.03 2-4c1.62-1.08 5 0 5 0"/><path d="M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5"/></symbol>
-    <g id="dsh-step-base"><rect width="500" height="80" rx="18" class="dsh-panel"/><circle cx="34" cy="40" r="14" fill="url(#dsh-node)" opacity=".92"/><rect x="58" y="21" width="38" height="38" rx="11" class="dsh-tile"/></g>
-    <g id="dsh-mode-base"><rect width="500" height="120" rx="14" class="dsh-soft"/><rect x="14" y="12" width="34" height="34" rx="10" class="dsh-tile"/><g class="dsh-dot"><circle cx="46" cy="60" r="2.2"/><circle cx="46" cy="80" r="2.2"/><circle cx="46" cy="100" r="2.2"/></g></g>
-  </defs>
+<svg xmlns='http://www.w3.org/2000/svg'
+     xmlns:xlink='http://www.w3.org/1999/xlink'
+     width='1344'
+     height='816'
+     viewBox='0 0 1344 816'
+     preserveAspectRatio='xMidYMid meet'
+     role='img'
+     aria-labelledby='dsr2-title'
+     aria-describedby='dsr2-desc'
+     xml:lang='zh-CN'
+     class='dsr2-root'
+     overflow='hidden'
+     style='display:block;max-width:100%;height:auto'>
+
+  <title id='dsr2-title'>DSH 插件 · 评审流程 — 从范围选择到覆盖度台账</title>
+  <desc id='dsr2-desc'>每次运行解析一次范围、驱动一次 CLI，并交回一份覆盖度台账。</desc>
+
+  <!-- ================================================== -->
+  <!-- 01. 全局样式与主题配色                              -->
+  <!-- ================================================== -->
+
   <style>
-    .dsh-t1{fill:#f2f5fb}.dsh-t2{fill:#d6deec;fill-opacity:.82}.dsh-t3{fill:#94a0b6;fill-opacity:.85}
-    .dsh-panel{fill:#fff;fill-opacity:.045;stroke:#fff;stroke-opacity:.10;stroke-width:1}.dsh-soft{fill:#fff;fill-opacity:.03;stroke:#fff;stroke-opacity:.07;stroke-width:1}.dsh-acc-panel{fill:#fff;fill-opacity:.03;stroke:#7aaaff;stroke-opacity:.45;stroke-width:1.1}
-    .dsh-tile{fill:url(#dsh-tile-fill);stroke:#7aaaff;stroke-opacity:.28;stroke-width:1}.dsh-icon{fill:none;stroke:#7aaaff;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}.dsh-green{stroke:#4ed17e}.dsh-orange{stroke:#f7ad31}
-    .dsh-num{fill:#0b0d12;font-size:13.5px;font-weight:700;text-anchor:middle}.dsh-step-title{font-size:16.5px;font-weight:700}.dsh-step-text{font-size:13.2px}.dsh-card-title{font-size:15px;font-weight:700}.dsh-body{font-size:13px}.dsh-dot{fill:#7aaaff;fill-opacity:.8}
-    .dsh-mono{font-family:ui-monospace,'SF Mono',SFMono-Regular,Menlo,Monaco,Consolas,'Liberation Mono',monospace;fill:#7aaaff;font-size:13.2px}.dsh-flow{fill:none;stroke:#7aaaff;stroke-opacity:.75;stroke-width:1.6;marker-end:url(#dsh-arrow)}.dsh-leader{fill:none;stroke:#7aaaff;stroke-opacity:.45;stroke-width:1.4;stroke-dasharray:4 3;stroke-linecap:round}
+    /* 基础字体与浅色主题 */
+    .dsr2-root {
+      font-family: -apple-system, BlinkMacSystemFont,
+                   'Segoe UI', Arial, 'PingFang SC',
+                   'Hiragino Sans GB', 'Microsoft YaHei',
+                   'Noto Sans CJK SC', 'Noto Sans SC',
+                   'Source Han Sans SC', sans-serif;
+      font-size: 16px;
+      font-weight: 400;
+      fill: #14233d;
+      color-scheme: light dark;
+    }
+
+    .dsr2-canvas {
+      fill: #f4f7fc;
+    }
+
+    .dsr2-paper {
+      fill: #ffffff;
+      stroke: #d8e2ef;
+      stroke-width: 1;
+    }
+
+    .dsr2-shadow {
+      fill: #193664;
+      fill-opacity: .045;
+    }
+
+    .dsr2-rule {
+      fill: none;
+      stroke: #d8e2ef;
+      stroke-width: 1;
+    }
+
+    .dsr2-body {
+      fill: #344963;
+      font-size: 16px;
+    }
+
+    .dsr2-muted {
+      fill: #526681;
+    }
+
+    .dsr2-blue  { color: #3358ce; }
+    .dsr2-amber { color: #a94f0c; }
+    .dsr2-mint  { color: #047564; }
+
+    .dsr2-inverse {
+      fill: #ffffff;
+      color: #ffffff;
+    }
+
+    .dsr2-port {
+      fill: currentColor;
+      stroke: #ffffff;
+      stroke-width: 2;
+    }
+
+    .dsr2-codebox {
+      fill: #ffffff;
+      stroke: currentColor;
+      stroke-opacity: .25;
+      stroke-width: 1;
+    }
+
+    /* 深色主题：默认根据系统或宿主环境自动切换 */
+    @media screen and (prefers-color-scheme: dark) {
+      .dsr2-root {
+        fill: #f1f5ff;
+      }
+
+      .dsr2-canvas {
+        fill: #0b1220;
+      }
+
+      .dsr2-paper {
+        fill: #141f31;
+        stroke: #2c3c55;
+      }
+
+      .dsr2-shadow {
+        fill: #000000;
+        fill-opacity: .19;
+      }
+
+      .dsr2-rule {
+        stroke: #2d3e58;
+      }
+
+      .dsr2-body {
+        fill: #c8d6ea;
+      }
+
+      .dsr2-muted {
+        fill: #a6b8d1;
+      }
+
+      .dsr2-blue  { color: #91b5ff; }
+      .dsr2-amber { color: #ffc080; }
+      .dsr2-mint  { color: #62e2c0; }
+
+      .dsr2-inverse {
+        fill: #0b1628;
+        color: #0b1628;
+      }
+
+      .dsr2-port {
+        stroke: #141f31;
+      }
+
+      .dsr2-codebox {
+        fill: #0c2028;
+        stroke-opacity: .29;
+      }
+    }
+
+    /* 文字层级 */
+    .dsr2-eyebrow {
+      fill: currentColor;
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: .7px;
+    }
+
+    .dsr2-heading {
+      font-size: 38px;
+      font-weight: 700;
+      letter-spacing: .3px;
+    }
+
+    .dsr2-subtitle {
+      font-size: 17px;
+    }
+
+    .dsr2-section {
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: .3px;
+    }
+
+    .dsr2-title-text {
+      font-size: 20px;
+      font-weight: 700;
+    }
+
+    .dsr2-badge-text {
+      font-size: 17px;
+      font-weight: 650;
+    }
+
+    .dsr2-index {
+      font-size: 18px;
+      font-weight: 700;
+      text-anchor: middle;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .dsr2-code {
+      font-family: 'SFMono-Regular', 'SF Mono', Menlo,
+                   Monaco, Consolas, 'Liberation Mono',
+                   'DejaVu Sans Mono', monospace;
+      font-size: 14.5px;
+      font-weight: 500;
+      font-variant-ligatures: none;
+      fill: currentColor;
+    }
+
+    .dsr2-footer {
+      font-size: 16px;
+      font-weight: 400;
+    }
+
+    /* 通用图形与语义颜色 */
+    .dsr2-accent {
+      fill: currentColor;
+    }
+
+    .dsr2-icon {
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.9;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    .dsr2-chip {
+      fill: currentColor;
+      fill-opacity: .09;
+      stroke: currentColor;
+      stroke-opacity: .19;
+      stroke-width: 1;
+    }
+
+    .dsr2-wash {
+      fill: currentColor;
+      fill-opacity: .075;
+    }
+
+    .dsr2-active-node {
+      fill: currentColor;
+      stroke: currentColor;
+      stroke-opacity: .13;
+      stroke-width: 9;
+    }
+
+    .dsr2-wire {
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 2;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    .dsr2-bullet {
+      fill: currentColor;
+      fill-opacity: .86;
+    }
   </style>
-  <!-- 背景与标题 -->
-  <rect width="1180" height="720" fill="url(#dsh-bg)"/><circle cx="1014.8" cy="0" r="330" fill="url(#dsh-glow-blue)"/><circle cx="0" cy="720" r="300" fill="url(#dsh-glow-purple)"/><rect width="1180" height="720" fill="url(#dsh-grid)"/><rect width="1180" height="3" fill="url(#dsh-edge)" opacity=".9"/>
-  <text x="56" y="48" font-size="12.5" font-weight="700" fill="url(#dsh-accent)">DSH 插件 · 评审流程</text>
-  <text x="56" y="86" font-size="31" font-weight="700" class="dsh-t1">从范围选择到覆盖度台账</text>
-  <text x="56" y="118" font-size="15" class="dsh-t3">每次运行解析一次范围、驱动一次 CLI，并交回一份覆盖度台账。</text>
-  <rect x="924" y="45" width="132" height="30" rx="15" fill="url(#dsh-badge-fill)" stroke="#7aaaff" stroke-opacity=".4"/><circle cx="946" cy="60" r="3.5" fill="#7aaaff"/><text x="958" y="64.5" font-size="12.5" font-weight="600" fill="#7aaaff">单次 CLI 运行</text>
-  <rect x="1072" y="34" width="52" height="52" rx="16" class="dsh-tile"/><use href="#dsh-ic-git-compare" xlink:href="#dsh-ic-git-compare" x="1086" y="48" width="24" height="24" class="dsh-icon"/>
-  <!-- 主流程箭头与辅助关联线 -->
-  <path d="M306 227V241" class="dsh-flow"/><path d="M306 327V341" class="dsh-flow"/><path d="M306 427V441" class="dsh-flow"/><path d="M306 527V541" class="dsh-flow"/><path d="M558 384H582M558 584H582" class="dsh-leader"/>
-  <g transform="translate(56 144)"><use href="#dsh-step-base" xlink:href="#dsh-step-base"/><text x="34" y="45" class="dsh-num">1</text><use href="#dsh-ic-target" xlink:href="#dsh-ic-target" x="66.5" y="29.5" width="21" height="21" class="dsh-icon"/>
-    <text x="110" y="34" class="dsh-t1 dsh-step-title">选择范围</text><text x="110" y="56" class="dsh-t2 dsh-step-text">workspace（默认）· commit · branch，后两者互斥</text></g>
-  <g transform="translate(56 244)"><use href="#dsh-step-base" xlink:href="#dsh-step-base"/><text x="34" y="45" class="dsh-num">2</text><use href="#dsh-ic-key" xlink:href="#dsh-ic-key" x="66.5" y="29.5" width="21" height="21" class="dsh-icon"/>
-    <text x="110" y="34" class="dsh-t1 dsh-step-title">解析 provider 与模型</text><text x="110" y="56" class="dsh-t2 dsh-step-text">卡片选择写入 ocr 配置；逐次调用可用旗标覆盖</text></g>
-  <g transform="translate(56 344)"><use href="#dsh-step-base" xlink:href="#dsh-step-base"/><text x="34" y="45" class="dsh-num">3</text><use href="#dsh-ic-play" xlink:href="#dsh-ic-play" x="66.5" y="29.5" width="21" height="21" class="dsh-icon"/>
-    <text x="110" y="34" class="dsh-t1 dsh-step-title">运行 CLI</text><text x="110" y="56" class="dsh-t2 dsh-step-text">前台或后台（见右）；固定 --audience agent --format json</text></g>
-  <g transform="translate(56 444)"><use href="#dsh-step-base" xlink:href="#dsh-step-base"/><text x="34" y="45" class="dsh-num">4</text><use href="#dsh-ic-file-text" xlink:href="#dsh-ic-file-text" x="66.5" y="29.5" width="21" height="21" class="dsh-icon"/>
-    <text x="110" y="34" class="dsh-t1 dsh-step-title">收集意见</text><text x="110" y="56" class="dsh-t2 dsh-step-text">--analysis 只配 commit/branch；分析失败不改评审结果</text></g>
-  <g transform="translate(56 544)"><use href="#dsh-step-base" xlink:href="#dsh-step-base"/><text x="34" y="45" class="dsh-num">5</text><use href="#dsh-ic-gauge" xlink:href="#dsh-ic-gauge" x="66.5" y="29.5" width="21" height="21" class="dsh-icon dsh-green"/>
-    <text x="110" y="34" class="dsh-t1 dsh-step-title">报告覆盖度</text><text x="110" y="56" class="dsh-t2 dsh-step-text">本次运行真实覆盖了什么的唯一可见口径</text></g>
-  <!-- 右侧运行方式 -->
-  <g transform="translate(584 144)"><rect width="540" height="316" rx="18" class="dsh-panel"/><text x="20" y="31" font-size="12.5" font-weight="700" fill="#7aaaff">两种运行方式</text>
-    <g transform="translate(20 44)"><use href="#dsh-mode-base" xlink:href="#dsh-mode-base"/><use href="#dsh-ic-play" xlink:href="#dsh-ic-play" x="22.5" y="20.5" width="17" height="17" class="dsh-icon"/><text x="60" y="34" class="dsh-t1 dsh-card-title">前台（wait）</text>
-      <g class="dsh-t2 dsh-body"><text x="60" y="64">临时目录 + --output 落盘（绕开 400KB stdout 截断）</text><text x="60" y="84">墙钟：foregroundWaitMinutes 或宿主上限</text><text x="60" y="104">partial → 摘要 + incomplete 提示</text></g></g>
-    <g transform="translate(20 176)"><use href="#dsh-mode-base" xlink:href="#dsh-mode-base"/><use href="#dsh-ic-rocket" xlink:href="#dsh-ic-rocket" x="22.5" y="20.5" width="17" height="17" class="dsh-icon dsh-orange"/><text x="60" y="34" class="dsh-t1 dsh-card-title">后台（wait: false）</text>
-      <g class="dsh-t2 dsh-body"><text x="60" y="64">官方宿主作业，回执 {started, jobId, polling}</text><text x="60" y="84">不接工具调用中止信号</text><text x="60" y="104">五种结束：宿主退出 · 会话销毁 · 卸载 · kill · 窗口</text></g></g>
+
+  <!-- ================================================== -->
+  <!-- 02. 可复用矢量组件                                  -->
+  <!-- ================================================== -->
+
+  <defs>
+
+    <!-- 时间轴连接线：相邻步骤中心间距为 112 -->
+    <g id='dsr2-rail' class='dsr2-icon'>
+      <path d='M0 24V54M0 63V88'
+            stroke-width='1.5'
+            stroke-opacity='.32'/>
+      <path d='M-4 50 0 54 4 50'
+            stroke-width='1.8'
+            stroke-opacity='.75'/>
+    </g>
+
+    <!-- 统一的覆盖度仪表图标 -->
+    <g id='dsr2-gauge' class='dsr2-icon'>
+      <path d='M3.6 18a10 10 0 1 1 16.8 0'/>
+      <path d='M5.5 12H7M8 8.2l1 1M12 6.3V8'/>
+      <path d='M13 13l4.5-4.5'/>
+      <circle cx='12' cy='14' r='1.5'/>
+    </g>
+
+    <!-- 运行方式卡片底座 -->
+    <g id='dsr2-mode-base'>
+      <rect y='3' width='568' height='152' rx='18'
+            class='dsr2-shadow'/>
+      <rect width='568' height='152' rx='18'
+            class='dsr2-paper'/>
+      <rect x='20' y='14' width='36' height='36' rx='11'
+            class='dsr2-chip'/>
+      <g class='dsr2-bullet'>
+        <circle cx='38' cy='68' r='2.7'/>
+        <circle cx='38' cy='97' r='2.7'/>
+        <circle cx='38' cy='126' r='2.7'/>
+      </g>
+    </g>
+
+    <!-- 播放图标 -->
+    <g id='dsr2-play' class='dsr2-icon'>
+      <path d='M6 4.8a1.2 1.2 0 0 1 1.84-1.01l11.6 7.2a1.2 1.2 0 0 1 0 2.02l-11.6 7.2A1.2 1.2 0 0 1 6 19.2Z'/>
+    </g>
+
+    <!-- 报告文档图标 -->
+    <g id='dsr2-file' class='dsr2-icon'>
+      <path d='M14 2.5H6a2 2 0 0 0-2 2v15a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8.5Z'/>
+      <path d='M14 2.5v5a1 1 0 0 0 1 1h5'/>
+      <path d='M8 9h2M8 13h8M8 17h8'/>
+    </g>
+
+    <!-- 后台运行图标 -->
+    <g id='dsr2-rocket' class='dsr2-icon'>
+      <path d='M8 13c2-6 7-10 13-10 0 6-4 11-10 13Z'/>
+      <path d='M8 13l-4-1 3-4 4-.5M11 16l1 4 4-3 .5-4'/>
+      <circle cx='15.5' cy='8.5' r='1.6'/>
+      <path d='M7 16c-2 0-3.5 2-4 5 3-.5 5-2 5-4'/>
+    </g>
+
+  </defs>
+
+  <!-- ================================================== -->
+  <!-- 03. 画布背景                                        -->
+  <!-- ================================================== -->
+
+  <rect width='1344' height='816'
+        class='dsr2-canvas'
+        aria-hidden='true'/>
+
+  <!-- ================================================== -->
+  <!-- 04. 顶部标题区域                                    -->
+  <!-- ================================================== -->
+
+  <g transform='translate(48 0)'>
+
+    <!-- 分支标识 -->
+    <g transform='translate(0 25)'
+       class='dsr2-blue dsr2-icon'
+       aria-hidden='true'>
+      <circle cx='6' cy='5' r='3'/>
+      <circle cx='18' cy='19' r='3'/>
+      <path d='M6 8v8a3 3 0 0 0 3 3h3'/>
+      <path d='M18 16V8a3 3 0 0 0-3-3h-3'/>
+    </g>
+
+    <text x='34' y='43'
+          class='dsr2-blue dsr2-eyebrow'>DSH 插件 · 评审流程</text>
+
+    <text x='0' y='91'
+          class='dsr2-heading'>从范围选择到覆盖度台账</text>
+
+    <text x='0' y='128'
+          class='dsr2-muted dsr2-subtitle'>每次运行解析一次范围、驱动一次 CLI，并交回一份覆盖度台账。</text>
+
   </g>
-  <!-- 覆盖度台账 -->
-  <g transform="translate(584 480)"><rect width="540" height="144" rx="18" class="dsh-acc-panel"/>
-    <rect x="20" y="16" width="34" height="34" rx="10" class="dsh-tile"/><use href="#dsh-ic-gauge" xlink:href="#dsh-ic-gauge" x="28.5" y="24.5" width="17" height="17" class="dsh-icon"/><text x="66" y="38" class="dsh-t1 dsh-card-title">覆盖度台账</text>
-    <text x="20" y="72" class="dsh-mono">coverage {selected, completed, reused, failed, waived}</text>
-    <g class="dsh-dot"><circle cx="24" cy="94" r="2.2"/><circle cx="24" cy="116" r="2.2"/></g><g class="dsh-t2 dsh-body"><text x="38" y="98">+ budgetExceeded + toolCalls</text><text x="38" y="120">解析失败 → 原文回显 ≤ 500 单元，已脱敏</text></g>
+
+  <!-- 右侧流程示意图与单次运行标识 -->
+  <g transform='translate(728 24)'>
+
+    <!-- 输入分支汇聚 -->
+    <g class='dsr2-blue' aria-hidden='true'>
+      <g class='dsr2-wire' stroke-opacity='.3'>
+        <path d='M12 56H48M48 20H88M68 92H108'
+              stroke-dasharray='1 7'/>
+        <path d='M48 56H208'/>
+        <path d='M88 20H116C151 20 148 56 184 56'/>
+        <path d='M108 92H128C163 92 158 56 192 56'/>
+      </g>
+
+      <g fill='currentColor'>
+        <circle cx='48' cy='56' r='4.5' fill-opacity='.58'/>
+        <circle cx='88' cy='20' r='4.5' fill-opacity='.58'/>
+        <circle cx='108' cy='92' r='4.5' fill-opacity='.58'/>
+        <circle cx='184' cy='56' r='5'/>
+        <circle cx='184' cy='56' r='10' fill-opacity='.1'/>
+      </g>
+    </g>
+
+    <!-- 输出线路 -->
+    <g class='dsr2-mint' aria-hidden='true'>
+      <path d='M404 56H484'
+            class='dsr2-wire'
+            stroke-opacity='.45'/>
+      <path d='M443 51l5 5-5 5'
+            class='dsr2-icon'/>
+    </g>
+
+    <!-- 单次运行徽章 -->
+    <g transform='translate(208 26)' class='dsr2-blue'>
+      <rect y='3' width='196' height='60' rx='17'
+            class='dsr2-shadow'/>
+      <rect width='196' height='60' rx='17'
+            class='dsr2-paper'/>
+
+      <g aria-hidden='true'>
+        <rect x='12' y='12' width='36' height='36' rx='11'
+              fill='currentColor'/>
+        <g class='dsr2-inverse'>
+          <path d='M22 24l6 6-6 6M31 36h8'
+                class='dsr2-icon'/>
+        </g>
+      </g>
+
+      <text x='64' y='36'
+            class='dsr2-badge-text'>单次 CLI 运行</text>
+    </g>
+
+    <!-- 覆盖度报告示意图 -->
+    <g class='dsr2-mint' aria-hidden='true'>
+      <rect x='480' y='33' width='62' height='62' rx='13'
+            class='dsr2-chip'/>
+      <rect x='490' y='23' width='62' height='62' rx='13'
+            class='dsr2-paper'/>
+
+      <g fill='currentColor'>
+        <rect x='506' y='38' width='20' height='4' rx='2'/>
+        <rect x='506' y='49' width='30' height='3' rx='1.5'
+              fill-opacity='.55'/>
+        <rect x='506' y='58' width='26' height='3' rx='1.5'
+              fill-opacity='.55'/>
+        <rect x='506' y='67' width='18' height='3' rx='1.5'
+              fill-opacity='.55'/>
+      </g>
+    </g>
+
   </g>
-  <!-- 页脚说明 -->
-  <g transform="translate(56 644)"><rect width="1068" height="52" rx="14" class="dsh-soft"/><rect x="10" y="12" width="3" height="28" rx="1.5" fill="url(#dsh-accent)"/><text x="24" y="31" font-size="13.5" class="dsh-t2">插件只驱动外部 ocr CLI —— PATH 发现 + 版本核对，从不安装或升级它。</text></g>
+
+  <!-- ================================================== -->
+  <!-- 05. 左侧主流程：连续式时间轴                        -->
+  <!-- ================================================== -->
+
+  <g transform='translate(48 160)' class='dsr2-blue'>
+
+    <!-- 连续面板与重点步骤底色 -->
+    <g aria-hidden='true'>
+      <rect y='3' width='624' height='560' rx='20'
+            class='dsr2-shadow'/>
+      <rect width='624' height='560' rx='20'
+            class='dsr2-paper'/>
+
+      <!-- 运行节点的蓝色区域 -->
+      <rect x='1' y='224' width='622' height='112'
+            class='dsr2-wash'/>
+
+      <!-- 覆盖度节点的绿色区域 -->
+      <path d='M1 448H623V540A19 19 0 0 1 604 559H20A19 19 0 0 1 1 540Z'
+            class='dsr2-mint dsr2-wash'/>
+
+      <!-- 普通步骤分隔线 -->
+      <path d='M80 112H600' class='dsr2-rule'/>
+
+      <!-- 重点区域右侧识别条 -->
+      <rect x='619' y='252' width='5' height='56' rx='2.5'
+            fill='currentColor' fill-opacity='.72'/>
+      <rect x='619' y='476' width='5' height='56' rx='2.5'
+            class='dsr2-mint dsr2-accent'
+            fill-opacity='.72'/>
+    </g>
+
+    <!-- 纵向步骤连接 -->
+    <g aria-hidden='true'>
+      <use href='#dsr2-rail' xlink:href='#dsr2-rail'
+           x='44' y='56'/>
+      <use href='#dsr2-rail' xlink:href='#dsr2-rail'
+           x='44' y='168'/>
+      <use href='#dsr2-rail' xlink:href='#dsr2-rail'
+           x='44' y='280'/>
+      <use href='#dsr2-rail' xlink:href='#dsr2-rail'
+           x='44' y='392' class='dsr2-mint'/>
+    </g>
+
+    <!-- 步骤 1 -->
+    <g>
+      <circle cx='44' cy='56' r='19'
+              class='dsr2-chip'/>
+      <text x='44' y='62.5'
+            class='dsr2-index dsr2-accent'>1</text>
+
+      <g transform='translate(80 27)'
+         class='dsr2-icon'
+         aria-hidden='true'>
+        <circle cx='12' cy='12' r='9.5'/>
+        <circle cx='12' cy='12' r='5.5'/>
+        <circle cx='12' cy='12' r='1.5'/>
+      </g>
+
+      <text x='116' y='46'
+            class='dsr2-title-text'>选择范围</text>
+      <text x='80' y='80'
+            class='dsr2-body'>workspace（默认）· commit · branch，后两者互斥</text>
+    </g>
+
+    <!-- 步骤 2 -->
+    <g transform='translate(0 112)'>
+      <circle cx='44' cy='56' r='19'
+              class='dsr2-chip'/>
+      <text x='44' y='62.5'
+            class='dsr2-index dsr2-accent'>2</text>
+
+      <g transform='translate(80 27)'
+         class='dsr2-icon'
+         aria-hidden='true'>
+        <circle cx='7.5' cy='16.5' r='5'/>
+        <path d='M11 13 21 3M15 9l3 3M18 6l3 3'/>
+      </g>
+
+      <text x='116' y='46'
+            class='dsr2-title-text'>解析 provider 与模型</text>
+      <text x='80' y='80'
+            class='dsr2-body'>卡片选择写入 ocr 配置；逐次调用可用旗标覆盖</text>
+    </g>
+
+    <!-- 步骤 3：核心运行节点 -->
+    <g transform='translate(0 224)'>
+      <circle cx='44' cy='56' r='19'
+              class='dsr2-active-node'/>
+      <text x='44' y='62.5'
+            class='dsr2-index dsr2-inverse'>3</text>
+
+      <g transform='translate(80 27)'
+         class='dsr2-icon'
+         aria-hidden='true'>
+        <rect x='2' y='3' width='20' height='18' rx='4'/>
+        <path d='M6.5 8l4 4-4 4M13 16h4.5'/>
+      </g>
+
+      <text x='116' y='46'
+            class='dsr2-title-text dsr2-accent'>运行 CLI</text>
+      <text x='80' y='80'
+            class='dsr2-body'>前台或后台（见右）；固定 --audience agent --format json</text>
+    </g>
+
+    <!-- 步骤 4：保留自然字宽与完整正文空间 -->
+    <g transform='translate(0 336)'>
+      <circle cx='44' cy='56' r='19'
+              class='dsr2-chip'/>
+      <text x='44' y='62.5'
+            class='dsr2-index dsr2-accent'>4</text>
+
+      <use href='#dsr2-file' xlink:href='#dsr2-file'
+           x='80' y='27' aria-hidden='true'/>
+
+      <text x='116' y='46'
+            class='dsr2-title-text'>收集意见</text>
+      <text x='80' y='80'
+            class='dsr2-body'>--analysis 支持 workspace/commit/branch；分析失败不改评审结果</text>
+    </g>
+
+    <!-- 步骤 5：覆盖度结果节点 -->
+    <g transform='translate(0 448)' class='dsr2-mint'>
+      <circle cx='44' cy='56' r='19'
+              class='dsr2-active-node'/>
+      <text x='44' y='62.5'
+            class='dsr2-index dsr2-inverse'>5</text>
+
+      <use href='#dsr2-gauge' xlink:href='#dsr2-gauge'
+           x='80' y='27' aria-hidden='true'/>
+
+      <text x='116' y='46'
+            class='dsr2-title-text dsr2-accent'>报告覆盖度</text>
+      <text x='80' y='80'
+            class='dsr2-body'>本次运行真实覆盖了什么的唯一可见口径</text>
+    </g>
+
+  </g>
+
+  <!-- ================================================== -->
+  <!-- 06. 右侧运行方式                                    -->
+  <!-- ================================================== -->
+
+  <!-- 运行方式分区标题 -->
+  <g transform='translate(728 160)' class='dsr2-blue'>
+    <g class='dsr2-icon' aria-hidden='true'>
+      <circle cx='4' cy='12' r='2.5'/>
+      <circle cx='20' cy='5' r='2.5'/>
+      <circle cx='20' cy='19' r='2.5'/>
+      <path d='M6.5 12H9a4 4 0 0 0 4-4V7a2 2 0 0 1 2-2h2.5'/>
+      <path d='M9 12a4 4 0 0 1 4 4v1a2 2 0 0 0 2 2h2.5'/>
+    </g>
+
+    <text x='36' y='19'
+          class='dsr2-section'>两种运行方式</text>
+
+    <path d='M164 12H568'
+          class='dsr2-rule'
+          aria-hidden='true'/>
+  </g>
+
+  <!-- 前台运行卡片 -->
+  <g transform='translate(728 200)' class='dsr2-blue'>
+
+    <use href='#dsr2-mode-base' xlink:href='#dsr2-mode-base'
+         aria-hidden='true'/>
+
+    <use href='#dsr2-play' xlink:href='#dsr2-play'
+         x='26' y='20' aria-hidden='true'/>
+
+    <text x='70' y='39'
+          class='dsr2-title-text'>前台（wait）</text>
+
+    <g class='dsr2-body'>
+      <text x='70' y='74'>临时目录 + --output 落盘（绕开 400KB stdout 截断）</text>
+      <text x='70' y='103'>墙钟：foregroundWaitMinutes 或宿主上限</text>
+      <text x='70' y='132'>partial → 摘要 + incomplete 提示</text>
+    </g>
+
+  </g>
+
+  <!-- 后台运行卡片 -->
+  <g transform='translate(728 364)' class='dsr2-amber'>
+
+    <use href='#dsr2-mode-base' xlink:href='#dsr2-mode-base'
+         aria-hidden='true'/>
+
+    <use href='#dsr2-rocket' xlink:href='#dsr2-rocket'
+         x='26' y='20' aria-hidden='true'/>
+
+    <text x='70' y='39'
+          class='dsr2-title-text'>后台（wait: false）</text>
+
+    <g class='dsr2-body'>
+      <text x='70' y='74'>官方宿主作业，回执 {started, jobId, polling}</text>
+      <text x='70' y='103'>不接工具调用中止信号</text>
+      <text x='70' y='132'>五种结束：宿主退出 · 会话销毁 · 卸载 · kill · 窗口</text>
+    </g>
+
+  </g>
+
+  <!-- ================================================== -->
+  <!-- 07. 覆盖度台账                                      -->
+  <!-- ================================================== -->
+
+  <g transform='translate(728 536)' class='dsr2-mint'>
+
+    <!-- 台账面板 -->
+    <g aria-hidden='true'>
+      <rect y='3' width='568' height='184' rx='18'
+            class='dsr2-shadow'/>
+      <rect width='568' height='184' rx='18'
+            class='dsr2-paper'/>
+      <rect width='568' height='184' rx='18'
+            class='dsr2-wash'
+            stroke='currentColor'
+            stroke-opacity='.25'/>
+
+      <rect x='20' y='14' width='36' height='36' rx='11'
+            class='dsr2-chip'/>
+
+      <use href='#dsr2-gauge' xlink:href='#dsr2-gauge'
+           x='26' y='20'/>
+
+      <path d='M194 32H546'
+            fill='none'
+            stroke='currentColor'
+            stroke-opacity='.22'/>
+    </g>
+
+    <text x='70' y='39'
+          class='dsr2-title-text dsr2-accent'>覆盖度台账</text>
+
+    <!-- 独立等宽代码区域 -->
+    <rect x='20' y='62' width='528' height='44' rx='10'
+          class='dsr2-codebox'/>
+
+    <text x='36' y='89'
+          class='dsr2-code'>coverage {selected, completed, reused, failed, waived}</text>
+
+    <g class='dsr2-bullet' aria-hidden='true'>
+      <circle cx='38' cy='128' r='2.7'/>
+      <circle cx='38' cy='157' r='2.7'/>
+    </g>
+
+    <g class='dsr2-body'>
+      <text x='56' y='134'>+ budgetExceeded + toolCalls</text>
+      <text x='56' y='163'>解析失败 → 原文回显 ≤ 500 单元，已脱敏</text>
+    </g>
+
+  </g>
+
+  <!-- ================================================== -->
+  <!-- 08. 主流程关联线路                                  -->
+  <!-- ================================================== -->
+
+  <g aria-hidden='true'>
+
+    <!-- 运行节点连接到前台与后台 -->
+    <g class='dsr2-blue'>
+      <path d='M672 440H700V290Q700 276 714 276H728'
+            class='dsr2-wire'
+            stroke-opacity='.76'/>
+
+      <circle cx='672' cy='440' r='5.5'
+              class='dsr2-port'/>
+      <circle cx='728' cy='276' r='5.5'
+              class='dsr2-port'/>
+    </g>
+
+    <!-- 后台分支采用琥珀色 -->
+    <g class='dsr2-amber'>
+      <path d='M700 440H728'
+            class='dsr2-wire'
+            stroke-opacity='.8'/>
+      <circle cx='728' cy='440' r='5.5'
+              class='dsr2-port'/>
+    </g>
+
+    <!-- 分支交汇节点 -->
+    <circle cx='700' cy='440' r='4'
+            class='dsr2-blue dsr2-accent'/>
+
+    <!-- 覆盖度结果连接到台账字段 -->
+    <g class='dsr2-mint'>
+      <path d='M672 664H682C707 664 693 620 718 620H728'
+            class='dsr2-wire'
+            stroke-opacity='.82'/>
+      <circle cx='672' cy='664' r='5.5'
+              class='dsr2-port'/>
+      <circle cx='728' cy='620' r='5.5'
+              class='dsr2-port'/>
+    </g>
+
+  </g>
+
+  <!-- ================================================== -->
+  <!-- 09. 页脚说明                                        -->
+  <!-- ================================================== -->
+
+  <g transform='translate(48 744)'>
+
+    <path d='M0 .5H1248'
+          class='dsr2-rule'
+          aria-hidden='true'/>
+
+    <g transform='translate(0 19)'
+       class='dsr2-blue'
+       aria-hidden='true'>
+      <circle cx='12' cy='12' r='10'
+              class='dsr2-chip'/>
+      <path d='M12 11v6'
+            class='dsr2-icon'/>
+      <circle cx='12' cy='7.5' r='1.2'
+              fill='currentColor'/>
+    </g>
+
+    <text x='38' y='37'
+          class='dsr2-muted dsr2-footer'>插件只驱动外部 ocr CLI —— PATH 发现 + 版本核对，从不安装或升级它。</text>
+
+  </g>
+
 </svg>

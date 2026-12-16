@@ -6,7 +6,7 @@
 // custom_providers 时，配置看着完整，OCR 却在解析端点时直接报
 // "provider … is not configured in providers section"。
 //
-// 清单按 OCR 1.14.9 的 `ocr llm providers` 核对；名字比较按 OCR 的
+// 清单按 OCR 1.14.14 的 `ocr llm providers` 核对；名字比较按 OCR 的
 // LookupProvider 同款（trim + 小写）。升级 OCR 后新增的内置名要在这里补一格。
 // `test/e2e/real-cli.e2e.test.ts` 会拿真 CLI 的 `llm providers --json` 与这张表
 // 做集合比对，避免未来只靠注释提醒、漏掉新增 provider 时把内置名写进
@@ -36,6 +36,7 @@ export const OCR_PRESET_PROVIDERS: ReadonlySet<string> = new Set([
   "openai",
   "openai-responses",
   "openrouter",
+  "qwen-cloud",
   "siliconflow",
   "siliconflow-cn",
   "tencent-tokenhub",

@@ -351,7 +351,7 @@ export const UI_MESSAGES: MessagesCatalog<UiMessages> = {
       "透传 ocr scan 的 --concurrency；0 = 用 OCR 默认的 8。上游 provider 有限速时调低这一位（限速重试在 OCR 内部，本包不管）",
     configPathLabel: "OCR 配置文件 (ocrConfigPath)",
     configPathHint:
-      "外部 open-code-review CLI 自己的配置位置；留空 = ~/.opencodereview/config.json。自定义时必须是 <X>/.opencodereview/config.json 布局（OCR 只认该形状，插件经 HOME 重定向让它生效）",
+      "外部 open-code-review CLI 自己的配置位置；留空 = ~/.opencodereview/config.json。自定义须为某个目录下的 config.json（<dir>/config.json），插件把该目录作为 OCR_HOME 注入，全平台生效",
     mcpTitle: "MCP servers",
     mcpHint:
       "编辑外部 OCR 的 mcp_servers（JSON）。stdio server 会在评审时执行命令，只在这里由人配置；保存只改这一支，其他配置原样保留。",
@@ -494,7 +494,7 @@ export const UI_MESSAGES: MessagesCatalog<UiMessages> = {
       "Passed through as ocr scan's --concurrency; 0 = use the OCR default of 8. Lower it when the upstream provider rate-limits you (retries live inside OCR, not here)",
     configPathLabel: "OCR config file (ocrConfigPath)",
     configPathHint:
-      "Where the external open-code-review CLI keeps its own config; empty = ~/.opencodereview/config.json. A custom value must follow the <X>/.opencodereview/config.json layout (OCR only reads that shape; the plugin makes it effective via a HOME redirect)",
+      "Where the external open-code-review CLI keeps its own config; empty = ~/.opencodereview/config.json. A custom value must be config.json inside a directory (<dir>/config.json); the plugin injects that directory as OCR_HOME on every platform",
     mcpTitle: "MCP servers",
     mcpHint:
       "Edit the external OCR mcp_servers JSON. A stdio server runs commands during reviews, so this is human-managed here; saving touches only this key and preserves everything else.",

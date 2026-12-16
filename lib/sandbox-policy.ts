@@ -14,8 +14,9 @@
 //   `full`（默认）：一律 `danger-full-access`，保持 0.1.14 起的既有行为；
 //   `inherit` + 执行器不报模式（非沙箱执行器）或自报 `danger-full-access`：等效放开；
 //   `inherit` + `workspace-write`：收窄到该档，并放行 OCR 的两条工作区外落点
-//     ——`$HOME/.opencodereview`（config.json 与会话记录）与系统临时区（`--output` 临时文件、
-//       session export 目录）；两个根都先「建出 + 折成真实绝对路径」再交下去，因为 enforcing
+//     ——OCR 状态目录（OCR_HOME，默认 `$HOME/.opencodereview`，放 config.json 与会话记录）
+//       与系统临时区（`--output` 临时文件、session export 目录）；两个根都先「建出 + 折成
+//       真实绝对路径」再交下去，因为 enforcing
 //       host 每次调用都会拒收不存在/不是目录/是软链的条目（拒收是整条 spawn 失败，不是降级）；
 //   `inherit` + `read-only`：直接拒绝——OCR 连自己的会话记录都写不了，这一档下没有可用形态，
 //       报错让用户换档（说清楚换成什么），而不是静默退回放开；
@@ -32,13 +33,11 @@
 
 import { mkdir, realpath } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import path from "node:path";
 import type { SandboxExecutionPolicy } from "@deepseek-ai/dsh-sandbox";
 import { errorText } from "@jayyuen66/dsh-plugin-shared/tool";
 import { format } from "./messages.ts";
 import type { OcrReviewMessages } from "./messages.ts";
 import type { OcrSandboxMode } from "./ocr-config.ts";
-import { OCR_CONFIG_DIR } from "./ocr-config.ts";
 
 /** 部署级字段 `ocrSandbox` 的取值：`full` = 保持既有行为（默认），`inherit` = 随宿主收窄。 */
 export type { OcrSandboxMode } from "./ocr-config.ts";
@@ -57,8 +56,9 @@ export interface OcrSandboxRequest {
   readonly hostMode: string | undefined;
   /** 这次执行的 workdir：官方要求「即使不消费也携带」，也是 `workspace-write` 的可写根。 */
   readonly workspaceRoot: string;
-  /** OCR 的 HOME（`ocrConfigPath` 覆盖后的值，否则宿主 HOME）：状态目录是 `<stateHome>/.opencodereview`。 */
-  readonly stateHome: string;
+  /** OCR 的状态目录（OCR_HOME）：默认 `$HOME/.opencodereview`，自定义
+   *  `ocrConfigPath` 时为 config.json 所在目录。 */
+  readonly stateDir: string;
   /** 系统临时区：`--output` 临时文件与 session export 目录都建在它下面。 */
   readonly tempRoot: string;
   /**
@@ -82,11 +82,6 @@ const READ_ONLY = "read-only";
 
 function fullAccess(workspaceRoot: string): SandboxExecutionPolicy {
   return { mode: FULL_ACCESS, workspaceRoot };
-}
-
-/** `<stateHome>/.opencodereview`：config.json 与会话记录（`sessions/`）都在这一个目录下。 */
-function stateDirOf(stateHome: string): string {
-  return path.join(stateHome, OCR_CONFIG_DIR);
 }
 
 async function defaultPrepareRoot(dir: string): Promise<string> {
@@ -126,12 +121,12 @@ async function preparedRoots(
 export async function chooseOcrSandboxPolicy(
   request: OcrSandboxRequest,
 ): Promise<SandboxExecutionPolicy> {
-  const { hostMode, messages, mode, platform, stateHome, tempRoot, workspaceRoot } = request;
+  const { hostMode, messages, mode, platform, stateDir, tempRoot, workspaceRoot } = request;
   if (mode === "full" || hostMode === undefined || hostMode === FULL_ACCESS) {
     return fullAccess(workspaceRoot);
   }
   if (hostMode === READ_ONLY) {
-    throw new Error(format(messages.ocrSandboxReadOnly, { path: stateDirOf(stateHome) }));
+    throw new Error(format(messages.ocrSandboxReadOnly, { path: stateDir }));
   }
   if (hostMode !== WORKSPACE_WRITE) {
     throw new Error(format(messages.ocrSandboxUnknownMode, { mode: hostMode }));
@@ -139,19 +134,19 @@ export async function chooseOcrSandboxPolicy(
   // Windows 的受限进程不收额外可写目录（rc.2 起显式只作用于文件工具），OCR 的状态目录
   // 因此放不进 workspace-write；在这里拒绝，而不是让 ocr 跑到 finalize session 才丢结果。
   if (platform === "win32") {
-    throw new Error(format(messages.ocrSandboxWindowsUnsupported, { path: stateDirOf(stateHome) }));
+    throw new Error(format(messages.ocrSandboxWindowsUnsupported, { path: stateDir }));
   }
   const prepare = request.prepareRoot ?? defaultPrepareRoot;
-  const roots = await preparedRoots([stateDirOf(stateHome), tempRoot], prepare, messages);
+  const roots = await preparedRoots([stateDir, tempRoot], prepare, messages);
   return { mode: WORKSPACE_WRITE, workspaceRoot, additionalWritableRoots: roots };
 }
 
-/** host 侧三处 spawn 的接线口：把部署值（`sandbox`/`stateHome`）、执行器自报的 `hostMode`、
+/** host 侧三处 spawn 的接线口：把部署值（`sandbox`/`stateDir`）、执行器自报的 `hostMode`、
  *  每次不同的 `workspaceRoot` 交进来；判据只在上面那位函数里。放在这里而不是 host.ts，
  *  是因为 host.ts 贴着 max-lines 预算，而这三行的组合与判据是同一件事。 */
 export async function hostSandboxPolicy(
   host: { readonly shell: { readonly sandboxMode: string | undefined } },
-  run: { readonly sandbox: OcrSandboxMode; readonly stateHome: string },
+  run: { readonly sandbox: OcrSandboxMode; readonly stateDir: string },
   workspaceRoot: string,
   messages: OcrReviewMessages,
 ): Promise<SandboxExecutionPolicy> {
@@ -159,7 +154,7 @@ export async function hostSandboxPolicy(
     mode: run.sandbox,
     hostMode: host.shell.sandboxMode,
     workspaceRoot,
-    stateHome: run.stateHome,
+    stateDir: run.stateDir,
     tempRoot: tmpdir(),
     platform: process.platform,
     messages,

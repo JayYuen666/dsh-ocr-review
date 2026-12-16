@@ -56,6 +56,7 @@ const REPO_ABS = "/Users/me/repo";
 const runsOnWindows = process.platform === "win32";
 /** brew 那条装法命令的原文（多处断言共用）。 */
 const BREW_INSTALL = "brew install open-code-review";
+const ANALYSIS_FLAG = "--analysis";
 
 /** 随包那一份的入口是否在磁盘上，这个开关可以切换：lib/cli.ts 定位入口时经 existsSync 判断，
  *  缺了它就只有「在盘上」这一档分支——而那取决于这台机器的依赖树里有没有那枚包。 */
@@ -636,20 +637,48 @@ describe("buildReviewCommand", () => {
     expect(command).toContain("--background '需求：$API 与 `x`'");
   });
 
+  it("windows 上 exclude 反斜杠提前拒绝，POSIX 原样透传", () => {
+    pinPlatform("win32");
+    try {
+      expect(() => reviewCmd({ repo: "/r", exclude: [String.raw`src\gen\*`] }, "/o")).toThrow(
+        /反斜杠|路径分隔符/u,
+      );
+      expect(reviewCmd({ repo: "/r", exclude: ["src/gen/*"] }, "/o").command).toContain(
+        "--exclude 'src/gen/*'",
+      );
+    } finally {
+      restorePlatform();
+    }
+    pinPlatform("linux");
+    try {
+      expect(reviewCmd({ repo: "/r", exclude: [String.raw`src\gen\*`] }, "/o").command).toContain(
+        String.raw`--exclude 'src\gen\*'`,
+      );
+    } finally {
+      restorePlatform();
+    }
+  });
+
   it("maxTokensBudget 透传 --max-tokens-budget", () => {
     const { command } = reviewCmd({ repo: "/r", maxTokensBudget: 200_000 }, "/o");
 
     expect(command).toContain("--max-tokens-budget 200000");
   });
 
-  it("analysis 只透传到 commit/branch，且带自己的预算旗标", () => {
+  it("analysis 支持 workspace/commit/branch，且带自己的预算旗标", () => {
+    const workspace = reviewCmd({ repo: "/r", analysis: true }, "/o").command;
+
+    expect(workspace).toContain(ANALYSIS_FLAG);
+    expect(workspace).not.toContain("--commit");
+    expect(workspace).not.toContain("--from");
+
     const commit = reviewCmd(
       { repo: "/r", scope: "commit", commit: "abc", analysis: true },
       "/o",
     ).command;
 
     expect(commit).toContain("--commit 'abc'");
-    expect(commit).toContain("--analysis");
+    expect(commit).toContain(ANALYSIS_FLAG);
     expect(commit).not.toContain("--analysis-max-tokens-budget");
 
     const branch = reviewCmd(
@@ -668,9 +697,9 @@ describe("buildReviewCommand", () => {
     expect(budget).toContain("--analysis --analysis-max-tokens-budget 300000");
   });
 
-  it("analysis 的范围/组合闸：workspace、preview、resume、单独给预算都当场拒绝", () => {
-    expect(() => reviewCmd({ repo: "/r", analysis: true }, "/o")).toThrow(
-      /--analysis 只支持 commit 或 branch/u,
+  it("analysis 的组合闸：preview、resume、单独给预算都当场拒绝", () => {
+    expect(() => reviewCmd({ repo: "/r", analysis: true, preview: true }, "/o")).toThrow(
+      /--analysis 不能与 preview 或 resume/u,
     );
     expect(() =>
       reviewCmd({ repo: "/r", commit: "abc", analysis: true, preview: true }, "/o"),
@@ -686,7 +715,7 @@ describe("buildReviewCommand", () => {
     ).toThrow(/--analysis-max-tokens-budget/u);
     // 显式 false 与缺省一样不带旗标（布尔闸只认 true）。
     expect(reviewCmd({ repo: "/r", commit: "abc", analysis: false }, "/o").command).not.toContain(
-      "--analysis",
+      ANALYSIS_FLAG,
     );
   });
 

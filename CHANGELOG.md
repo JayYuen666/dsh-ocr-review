@@ -6,6 +6,27 @@
 之外的小节（如 `Docs`、`Verification`）。条目自 0.1.0 起；更早的
 1.0.0 / 0.6.x 是作用域迁移前的历史编号，npm 已永久记录，不在本文件重建。
 
+## 0.2.0
+
+### dsh `0.3.0-rc.2` 宿主适配
+
+本版把宿主支持窗口抬到 dsh `0.3.0-rc.2`，并把外部 OCR 契约同步到 `1.14.14`。
+
+### Added
+
+- **新宿主契约。** `engines.dsh`、`@deepseek-ai/dsh-*` peer 与 devDependencies 统一到 `0.3.0-rc.2`，cordis / schemastery 随宿主族到 `4.2.0` / `3.20.0`；`@jayyuen66/dsh-plugin-shared` 下限抬到 `^0.3.5`。
+- **shell 方言感知。** `ShellService` 投影新增可选 `program`，`wrapWithHostReaper` 按 `host.shell.program.dialect` 决定是否套 POSIX 回收守护，旧宿主或测试替身缺 `program` 时按平台回退；工具说明同步说明 pwsh 不套守护。
+- **`ocrConfigPath` 支持任意 `<dir>/config.json`。** OCR 1.14.5 起通过 `OCR_HOME` 指定状态目录；插件把 `config.json` 所在目录作为 `OCR_HOME` 注入所有 OCR 子进程（含版本探测、`llm test`、auth 与后台作业），传统 `<X>/.opencodereview/config.json` 布局保留 POSIX `HOME=<X>` 兼容前缀。沙箱放行根与提示文案改按实际状态目录计算；`basename` 不是 `config.json` 的路径仍被拒绝。
+- **OCR 1.14.14 契约。** `EXPECTED_OCR_CLI_VERSION` / `ocrCliVersion` 抬到 `1.14.14`；`OCR_PRESET_PROVIDERS` 补 `qwen-cloud`；`--analysis` 放开到 workspace 范围（移除仅 commit/range 的拒绝分支与文案），并同步 workspace 快照、`snapshot_size_limit` 与 `run_manifest.input.workspace_snapshot` 投影；工具说明与双语文案更新。
+- **Windows exclude 校验。** Windows 上含反斜杠的 `--exclude` glob 模式在构造命令前直接拒绝并给出可读错误；POSIX 行为不变，README 与参数说明同步。
+- **设置卡与文档资源。** 更新设置卡分区位次说明、工具行 React key、各 SVG 版本与部署边界内容；中文评审流程海报改为新版 `1344×816` 版式，`docs-assets` 测试兼容单/双引号属性与不低于 1180 的宽度并继续校验 viewBox 同源、可访问性外壳与内部引用。
+- **CI 打包探针。** 新增 `probe-install.mjs`（由根真源投影），CI 的 tarball 安装探针改经 `node probe-install.mjs --prod ...` 按 lockfile 做 `npm ci` 校验；`.gates/baseline.json` 同步 lockfile 哈希。
+
+### Tests
+
+- `typecheck`、`lint`、`fmt:check`、`build:client`、`build` 通过；全量 `vitest run --coverage` 通过且行/语句/函数/分支覆盖率均为 100%；`check:pre` / `check:post` 与真实宿主装配记录通过。
+- 以 `/Users/yuanjiang/.dsh/profiles/web` 真实 profile 启动 dsh `0.3.0-rc.2` 验证：设置命名空间 `ocr-review`、客户端模块图与 `ocrReview` 只读 Remote（`providers` / `probe` / `mcp` / `auth`）均正常，启动无插件激活告警。
+
 ## 0.1.26
 
 ### alpha.4 宿主适配

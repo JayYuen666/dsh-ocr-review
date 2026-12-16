@@ -147,9 +147,9 @@ function shqDyn(value: string): string {
 
 /** api_key_cmd 值构造：脚本路径与 env key 名（及可选的 dsh 数据目录）shq 转义后
  *  拼成 shell 命令。第三参数是 get-cred.mjs 数据目录定位的**第一档**（显式参数 >
- *  $DSH_HOME > homedir()/.dsh）：ocrConfigPath 重定向 ocr 子进程的 HOME 后，
- *  get-cred 的 homedir() 兜底会跟着跑偏，须在宿主侧把解析出的数据目录显式写进
- *  命令。undefined（未重定向）时省略，沿用 env/默认档。
+ *  $DSH_HOME > homedir()/.dsh）：ocrConfigPath 经 OCR_HOME（POSIX 同时保留 HOME
+ *  兼容前缀）重定向状态目录后，get-cred 的 homedir() 兜底会跟着跑偏，须在宿主侧
+ *  把解析出的数据目录显式写进命令。undefined（未重定向）时省略，沿用 env/默认档。
  *  env key 白名单是 CREDENTIAL_ENV_KEY（定义在 lib/provider-projection.ts，投影与写侧
  *  共用同一枚；刻意比宿主 CredentialRef 的语法紧：OCR 侧惯例大写，且这是写进
  *  config.json 的可信输入）。 */
@@ -586,9 +586,10 @@ export function renderSelectedConfig(input: SelectInput, messages: OcrReviewMess
 export interface OcrPaths {
   /** ocr CLI 配置文件；默认按 os.homedir() 派生，可被设置项 ocrConfigPath 覆盖。 */
   ocrConfigJson: string;
-  /** ocr 子进程的 HOME 重定向值：设置项命中 `<X>/.opencodereview/config.json` 布局
-   *  时为 X，否则 undefined（默认路径零重定向）。工具执行点据此给命令加 HOME 前缀
-   *  （lib/cli.ts withHomeEnv）；undefined/坏设置一律不加前缀。 */
+  /** ocr 子进程的 POSIX HOME 兼容重定向值：仅当设置项命中传统
+   *  `<X>/.opencodereview/config.json` 布局时为 X，否则 undefined。工具执行点据此给
+   *  POSIX 命令加 HOME 前缀（lib/cli.ts withHomeEnv）；任意 `<dir>/config.json` 只通过
+   *  OCR_HOME 注入（lib/ocr-config.ts ocrHomeEnv），不重定向 HOME。 */
   homeOverride: string | undefined;
   /** 插件所在的目录（get-cred 脚本的兜底位置）。 */
   pluginDir: string;

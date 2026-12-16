@@ -98,7 +98,7 @@
     <use href="#dsh-step-base" xlink:href="#dsh-step-base"/><text x="34" y="33" class="dsh-num">4</text>
     <use href="#dsh-file-text" xlink:href="#dsh-file-text" x="65" y="17" width="22" height="22" class="dsh-icon"/>
     <text x="108" y="34" font-size="16.5" class="dsh-t1">Collect findings</text>
-    <text x="20" y="64" font-size="13.2" class="dsh-t2">--analysis only with commit/branch; failures keep verdicts</text>
+    <text x="20" y="64" font-size="13.2" class="dsh-t2">--analysis with workspace/commit/branch; failures keep verdicts</text>
   </g>
   <g transform="translate(56 548)">
     <use href="#dsh-step-base" xlink:href="#dsh-step-base"/><text x="34" y="33" class="dsh-num">5</text>

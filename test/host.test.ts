@@ -202,6 +202,8 @@ interface FakeShell {
   /** 执行器自报的沙箱模式（官方 `ShellService.sandboxMode`）；缺省 undefined = 该执行器不沙箱
    *  （bash-local 就是这一档）。`inherit` 档的用例把它置成 'workspace-write' / 'read-only'。 */
   sandboxMode: string | undefined;
+  /** dsh 0.3.0-rc.2 的 `ShellExecutor.program`；缺省模拟旧宿主/不提供。 */
+  program?: { dialect: "bash" | "pwsh"; executable: string };
   resolve: (spec: ResolveCall) => unknown;
   /** 0.1.7 唯一的执行入口（旧 run/start 合并）：前台取 handle.result()，后台留句柄。 */
   execute: (spec: unknown) => Promise<FakeProc>;
@@ -2025,6 +2027,35 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
       });
     });
 
+    it("ocrSandbox=inherit + 任意目录 config.json：放行该目录并只注入 OCR_HOME", async () => {
+      await onPosix(async () => {
+        const root = mkdtempSync(path.join(tmpdir(), SANDBOX_HOME_PREFIX));
+        const stateDir = path.join(root, "custom-ocr-state");
+        mkdirSync(stateDir, { recursive: true });
+        try {
+          const sandboxHost = makeSandboxHost(
+            OCR_SANDBOX_INHERIT,
+            SANDBOX_WORKSPACE_WRITE,
+            path.join(stateDir, OCR_CONFIG_NAME),
+          );
+          sandboxHost.shell.scripts.push({ output: REVIEW_JSON });
+          await toolOf(sandboxHost, "ocr_review").execute({ repo: "/repo" }, makeExec());
+
+          const call = sandboxHost.shell.resolveCalls.at(-1);
+
+          expect(call?.sandboxPolicy).toStrictEqual({
+            mode: SANDBOX_WORKSPACE_WRITE,
+            workspaceRoot: call?.workdir,
+            additionalWritableRoots: [realpathSync.native(stateDir), realpathSync.native(tmpdir())],
+          });
+          expect(String(call?.command)).not.toContain("HOME=");
+          expect(call?.env).toMatchObject({ OCR_HOME: stateDir });
+        } finally {
+          rmSync(root, { recursive: true, force: true });
+        }
+      });
+    });
+
     it("ocrSandbox=inherit 的后台作业同样带放行根（策略在 startBackground 期解析）", async () => {
       await onPosix(async () => {
         const home = mkdtempSync(path.join(tmpdir(), SANDBOX_HOME_PREFIX));
@@ -2190,6 +2221,20 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
       expect(view.aggregation.bySeverity["critical"]).toBe(1);
     });
 
+    it("shell.program.dialect 覆盖平台默认：pwsh 不套守护，bash 套守护", async () => {
+      host.shell.program = { dialect: "pwsh", executable: "pwsh" };
+      host.shell.scripts.push({ output: REVIEW_JSON });
+      await toolOf(host, "ocr_review").execute({ repo: "/repo", wait: true }, makeExec());
+
+      expect(String(host.shell.resolveCalls.at(-1)?.command).startsWith("bash -c '")).toBe(false);
+
+      host.shell.program = { dialect: "bash", executable: "bash" };
+      host.shell.scripts.push({ output: REVIEW_JSON });
+      await toolOf(host, "ocr_review").execute({ repo: "/repo", wait: true }, makeExec());
+
+      expect(String(host.shell.resolveCalls.at(-1)?.command).startsWith("bash -c '")).toBe(true);
+    });
+
     it("execute 直返 canonical 对象（不再把结果 stringify 进 {text} 双重编码）", async () => {
       host.shell.scripts.push({ output: REVIEW_JSON });
       const result = await toolOf(host, "ocr_review").execute(
@@ -2271,7 +2316,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
       });
     });
 
-    it("ocrConfigPath 布局内自定义 ⇒ spawn 的命令带 HOME=<X> 前缀（重定向生效通道）", async () => {
+    it("ocrConfigPath 布局内自定义 ⇒ spawn 的命令带 HOME=<X>，env 带 OCR_HOME（重定向生效通道）", async () => {
       // 端到端钉：设置层（端点读写）与执行层（HOME 注入）吃的是同一个设置值——
       // 卡片把 provider 应用到 <X>/.opencodereview/config.json 后，评审进程就在 X
       // 的家目录里读它，两侧 world 自洽。
@@ -2286,13 +2331,31 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
       const homeAssignment = shq(customHome).replaceAll("'", String.raw`'\''`);
 
       expect(command).toContain(`HOME=${homeAssignment} `);
+      expect(host.shell.resolveCalls[0]?.env).toMatchObject({
+        OCR_HOME: path.join(customHome, OCR_DIR_NAME),
+      });
 
-      // 未设置时命令不含 HOME=：默认路径零重定向。
+      // 未设置时命令不含 HOME=、env 不带 OCR_HOME：默认路径零重定向。
       host.settingsValue["ocrConfigPath"] = undefined;
       host.shell.scripts.push({ output: REVIEW_JSON });
       await toolOf(host, "ocr_review").execute({ repo: "/repo", wait: true }, makeExec());
 
       expect(String(host.shell.resolveCalls[1]?.command)).not.toContain("HOME=");
+      expect(host.shell.resolveCalls[1]?.env).toBeUndefined();
+    });
+
+    it("任意目录 config.json ⇒ spawn 不带 HOME 前缀，env 注入该目录作为 OCR_HOME", async () => {
+      const customDir = path.join(HOME, "custom-ocr-state");
+      const custom = path.join(customDir, OCR_CONFIG_NAME);
+      mkdirSync(customDir, { recursive: true });
+      host.settingsValue["ocrConfigPath"] = custom;
+      host.shell.scripts.push({ output: REVIEW_JSON });
+      await toolOf(host, "ocr_review").execute({ repo: "/repo", wait: true }, makeExec());
+
+      const call = host.shell.resolveCalls.at(-1);
+
+      expect(String(call?.command)).not.toContain("HOME=");
+      expect(call?.env).toMatchObject({ OCR_HOME: customDir });
     });
 
     it("临时目录解析后即删", async () => {

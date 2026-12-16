@@ -306,9 +306,9 @@ export function OcrToolRow(props: OcrToolRowProps): ReactNode {
   const grid = createElement(
     ToolRowGrid,
     null,
-    ...rows.map((row, index) =>
+    ...rows.map((row) =>
       createElement(ToolRowItem, {
-        key: `${row.label}:${index}`,
+        key: row.label,
         label: row.label,
         value: row.value,
       }),

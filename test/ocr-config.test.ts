@@ -22,6 +22,8 @@ import {
   keyReachableAtOcrRuntime,
   migratePlaintextKeys,
   ocrHomeOverride,
+  ocrHomeEnv,
+  ocrStateDir,
   providersForCard,
   resolveOcrConfigPath,
 } from "../lib/ocr-config.ts";
@@ -44,7 +46,7 @@ import {
   updateConfigLocked,
   writeConfigAtomic,
 } from "../lib/config-store.ts";
-import type { AppliedConfig, CardPayload } from "../lib/ocr-config.ts";
+import type { AppliedConfig, CardPayload, OcrDeploymentInput } from "../lib/ocr-config.ts";
 import type { DshProvider, ProviderDefault } from "../lib/provider-projection.ts";
 import type { ProviderDescriptor, ProviderSource } from "../lib/provider-source.ts";
 import type { OcrPaths, SelectInput } from "../lib/config-store.ts";
@@ -135,6 +137,10 @@ const renderOf = (input: SelectInput): string => renderSelectedConfig(input, zh)
 const configPathOf = (configured: string | undefined): string =>
   resolveOcrConfigPath(configured, zh);
 const homeOf = (configured: string | undefined): string | undefined => ocrHomeOverride(configured);
+const deploymentOf = (configured: string | undefined): OcrDeploymentInput => ({
+  ocrConfigPath: { get: () => configured },
+  ocrSandbox: "full",
+});
 const cardOf = (gateway: GatewayFixture, paths: OcrPaths): Promise<CardPayload> =>
   providersForCard(gateway, paths, zh);
 const selectOf = (
@@ -1462,29 +1468,55 @@ describe("resolveOcrConfigPath（外部 ocr CLI 配置的位置）", () => {
     );
   });
 
-  it("<X>/.opencodereview/config.json 布局被接受（含 ~ 展开到该布局的形态）", () => {
-    const custom = "/data/ocr/.opencodereview/config.json";
+  it("传统 <X>/.opencodereview/config.json 与任意 <dir>/config.json 都接受（含 ~ 展开）", () => {
+    const legacy = "/data/ocr/.opencodereview/config.json";
+    const custom = "/srv/ocr-state/config.json";
 
-    expect(configPathOf(custom)).toBe(custom);
+    expect(configPathOf(legacy)).toBe(legacy);
     expect(configPathOf("~/.opencodereview/config.json")).toBe(
       path.join(HOME, OCR_CONFIG_DIR, OCR_CONFIG_FILE),
     );
+    expect(configPathOf(custom)).toBe(custom);
+    expect(configPathOf("~/ocr-home/config.json")).toBe(
+      path.join(HOME, "ocr-home", OCR_CONFIG_FILE),
+    );
   });
 
-  it("布局外的一切绝对路径拒绝（OCR 无文件级覆盖，写了也读不到，宁可直接报错）", () => {
-    // 此前这三条被原样接受——静默失配的源头。
-    expect(() => configPathOf("~")).toThrow(/布局/u);
-    expect(() => configPathOf("~/ocr/conf.json")).toThrow(/布局/u);
-    expect(() => configPathOf("/etc/ocr.json")).toThrow(/布局/u);
+  it("basename 不是 config.json 的绝对路径拒绝（OCR 只读 OCR_HOME/config.json）", () => {
+    expect(() => configPathOf("~")).toThrow(/config\.json/u);
+    expect(() => configPathOf("~/ocr/conf.json")).toThrow(/config\.json/u);
+    expect(() => configPathOf("/etc/ocr.json")).toThrow(/config\.json/u);
   });
 
-  it("ocrHomeOverride：布局内返回 X；未设置/布局外/相对路径一律 undefined（绝不抛错）", () => {
+  it("ocrHomeOverride：仅传统布局返回 X；任意目录/未设置/坏路径一律 undefined（绝不抛错）", () => {
     expect(homeOf(undefined)).toBeUndefined();
     expect(homeOf("")).toBeUndefined();
     expect(homeOf("/data/ocr/.opencodereview/config.json")).toBe("/data/ocr");
     expect(homeOf("~/.opencodereview/config.json")).toBe(HOME);
-    expect(homeOf("/etc/ocr.json")).toBeUndefined();
+    expect(homeOf("/srv/ocr-state/config.json")).toBeUndefined();
+    expect(homeOf("/srv/not-config.json")).toBeUndefined();
     expect(homeOf("relative/ocr.json")).toBeUndefined();
+  });
+
+  it("ocrHomeEnv：任意目录的 config.json 注入其目录，默认与非法值返回 undefined", () => {
+    expect(ocrHomeEnv(deploymentOf("/srv/ocr/.opencodereview/config.json"))).toBe(
+      "/srv/ocr/.opencodereview",
+    );
+    expect(ocrHomeEnv(deploymentOf("/srv/custom-ocr/config.json"))).toBe("/srv/custom-ocr");
+    expect(ocrHomeEnv(deploymentOf("~/custom-ocr/config.json"))).toBe(
+      path.join(HOME, "custom-ocr"),
+    );
+    expect(ocrHomeEnv(deploymentOf(undefined))).toBeUndefined();
+    expect(ocrHomeEnv(deploymentOf("/srv/outside.json"))).toBeUndefined();
+    expect(ocrHomeEnv(deploymentOf("relative/config.json"))).toBeUndefined();
+  });
+
+  it("ocrStateDir：默认 $HOME/.opencodereview，自定义时为 OCR_HOME 目录", () => {
+    expect(ocrStateDir(deploymentOf(undefined))).toBe(path.join(HOME, OCR_CONFIG_DIR));
+    expect(ocrStateDir(deploymentOf("/srv/legacy/.opencodereview/config.json"))).toBe(
+      "/srv/legacy/.opencodereview",
+    );
+    expect(ocrStateDir(deploymentOf("/srv/custom-ocr/config.json"))).toBe("/srv/custom-ocr");
   });
 
   it("相对路径拒绝（会把配置写到当时的工作区，用户找不到也修不了）", () => {

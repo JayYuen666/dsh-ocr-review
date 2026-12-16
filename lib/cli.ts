@@ -82,7 +82,7 @@ const BACKGROUND_FLAG = "--background";
  * test/readme-parity.test.ts 再断言两侧 README 写的也是它。三处只有一处是人写的、
  * 靠门禁钉住另两处，就不会出现「README 教用户装 A、代码按 B 校验」这种两边各自自洽的错误。
  */
-export const EXPECTED_OCR_CLI_VERSION = "1.14.9";
+export const EXPECTED_OCR_CLI_VERSION = "1.14.14";
 
 /** 报错用的值形态（永不调用可能被劫持的 toJSON/toString）。host.ts 的入参闸
  *  （effort、wait）复用同一种做法，所以导出。 */
@@ -158,7 +158,7 @@ export interface ReviewScopeArgs {
   resume?: unknown;
   /** 只列文件清单、不调 LLM；与 resume/wait=false 互斥（由 host 前置拒绝）。 */
   preview?: unknown;
-  /** OCR 1.14 的可选行为/影响分析（`--analysis`）；只支持 commit/range，不能与 preview/resume 同用。 */
+  /** OCR 1.14 的可选行为/影响分析（`--analysis`）；支持 workspace/commit/range，不能与 preview/resume 同用。 */
   analysis?: unknown;
   /** Analysis 自己的 input+output token 预算（`--analysis-max-tokens-budget`，0=不限）。 */
   analysisMaxTokensBudget?: unknown;
@@ -303,6 +303,22 @@ function repoFileOf(
   return resolveRepoFile(repo, value, name, maxBytes, messages);
 }
 
+/** Windows 上 OCR 的 glob 引擎把反斜杠当转义符（1.14.14 起上游也会在 stderr 告警），
+ *  所以插件在构命令前直接用明确错误拒绝，而不是把注定匹配不到的模式静默透传下去。
+ *  只校验 glob 模式（exclude），不用于 path（Windows 绝对路径本身含反斜杠）。 */
+function assertExcludeUsesSlashOnWindows(
+  excludes: readonly string[],
+  messages: OcrReviewMessages,
+): void {
+  if (process.platform !== "win32") {
+    return;
+  }
+  const pattern = excludes.find((item) => item.includes("\\"));
+  if (pattern !== undefined) {
+    throw new Error(format(messages.excludeBackslashOnWindows, { pattern }));
+  }
+}
+
 /** 预览与正常审查共用的选项：exclude、rule、max-git-procs。 */
 function selectionFlags(
   args: ReviewScopeArgs | ScanScopeArgs,
@@ -312,6 +328,7 @@ function selectionFlags(
   const parts: string[] = [];
   const excludes = commaList(args.exclude, "exclude", EXCLUDE_LIST_LIMIT, messages);
   if (excludes.length > 0) {
+    assertExcludeUsesSlashOnWindows(excludes, messages);
     parts.push("--exclude", shq(excludes.join(",")));
   }
   // rule 的解析根可以与命令的 workdir 不同：scan 规范化到 git 顶层后，模型给的
@@ -409,12 +426,11 @@ function analysisFlagOf(args: ReviewScopeArgs, messages: OcrReviewMessages): boo
   return analysis;
 }
 
-/** `--analysis` 的组合/范围闸：只允许 commit/range、不能与 preview/resume 同用。 */
+/** `--analysis` 的组合闸：workspace/commit/range 均可，不能与 preview/resume 同用。 */
 function assertAnalysisCombination(
   analysis: boolean,
   preview: boolean,
   resume: string,
-  committedScope: boolean,
   messages: OcrReviewMessages,
 ): void {
   if (!analysis) {
@@ -422,9 +438,6 @@ function assertAnalysisCombination(
   }
   if (preview || resume !== "") {
     throw new Error(messages.analysisRejectsPreviewResume);
-  }
-  if (!committedScope) {
-    throw new Error(messages.analysisNeedsCommittedScope);
   }
 }
 
@@ -489,13 +502,23 @@ function backgroundFlags(args: ReviewScopeArgs, messages: OcrReviewMessages): st
  * 伪装成看护在位却放任进程持续烧 token。
  * 只包 review/scan（分钟级任务）；delegate/session/llm-test 秒级命令不包。
  */
-export function wrapWithHostReaper(command: string, messages: OcrReviewMessages): string {
+export type ShellDialect = "bash" | "pwsh";
+
+/** 宿主未提供 `shell.program` 时的平台回退；dsh 0.3.0-rc.2 起以 `shell.program.dialect` 为准。 */
+export function defaultShellDialect(platform: NodeJS.Platform = process.platform): ShellDialect {
+  return platform === "win32" ? "pwsh" : "bash";
+}
+
+export function wrapWithHostReaper(
+  command: string,
+  messages: OcrReviewMessages,
+  dialect: ShellDialect = defaultShellDialect(),
+): string {
   // reaper 整条链是 POSIX shell：bash 的 trap/作业控制，加上 ps / pgrep / kill 的
-  // 进程组语义。Windows 上这三样都不成立（没有 `bash -c` 可言、kill 不认 -TERM
-  // 进程组），硬包只会得到 execNotFound 而**不是**任何降级——所以这里按平台闸直接
-  // 交回传入的命令：不套收割守护，但能跑。前台还有调用方自己的超时兜着，代价是宿主硬退出后 OCR
-  // 可能留一个孤儿（Windows 上 launchd 式的收养本身也不存在）。
-  if (process.platform === "win32") {
+  // 进程组语义。pwsh 下这些命令词与进程组语义不成立，硬包只会得到 execNotFound 而
+  // **不是**任何降级——所以按宿主报告的 shell 方言直接交回传入的命令：不套收割守护，
+  // 但能跑。前台还有调用方自己的超时兜着，代价是宿主硬退出后 OCR 可能留一个孤儿。
+  if (dialect !== "bash") {
     return command;
   }
   const inner = [
@@ -760,18 +783,13 @@ export function ocrCommand(
 }
 
 /**
- * HOME 重定向：ocrConfigPath 设置项生效的唯一通道。OCR 的 Go 侧全部家目录定位
- * （config、sessions、shell-rc 回退）都走 `os.UserHomeDir()`——Unix 上就是 `$HOME`
- * 环境变量（go doc os.UserHomeDir 原文 "On Unix, including macOS, it returns the
- * $HOME environment variable"），而 config 文件本身没有任何 env/flag 可改
- * （config_cmd.go 的 defaultConfigPath 是唯一定位，全仓 Getenv 无 config 类
- * 覆盖）。设置项命中 `<X>/.opencodereview/config.json` 布局时，本包把 X 传进来，
- * 在命令串前加 POSIX 赋值前缀 `HOME=<X>`——OCR 及其全部子孙（含 api_key_cmd 起的
- * get-cred）就在重定向后的家目录里读 config、写 sessions，world 自洽。
+ * HOME 重定向：自定义 ocrConfigPath 的 POSIX 兼容通道。OCR 1.14.5 起以 `OCR_HOME`
+ * 指定状态目录，host 侧把 `<X>/.opencodereview` 作为子进程 env 注入（全平台生效）；
+ * 这里保留 POSIX 的 `HOME=<X>` 赋值前缀，让依赖 `$HOME` 的子孙（含 api_key_cmd 起的
+ * get-cred）仍落在同一个家目录里。
  *
  * home 为 undefined（默认路径）时不加前缀，命令串一字不动。win32 没有 POSIX
- * 赋值前缀与 HOME 语义（且 resolveOcrConfigPath 对自定义值的布局校验两平台一致），
- * 与 wrapWithHostReaper 同款按平台放行。
+ * 赋值前缀与 HOME 语义，与 wrapWithHostReaper 同款按平台放行；OCR_HOME 通道不受影响。
  */
 export function withHomeEnv(command: string, home: string | undefined): string {
   if (home === undefined || process.platform === "win32") {
@@ -847,7 +865,7 @@ export function buildReviewCommand(
   const parts: string[] = [ocrCommand(), "review", "--audience", "agent", "--format", outputFormat];
   const resume = idValue(args.resume, "resume", messages);
   const scopeParts = scopeFlags(args, messages);
-  assertAnalysisCombination(analysis, preview, resume, scopeParts.length > 0, messages);
+  assertAnalysisCombination(analysis, preview, resume, messages);
   if (preview) {
     if (resume !== "") {
       throw new Error(messages.previewRejectsResume);
@@ -1051,7 +1069,7 @@ export function buildRulesCheckCommand(
 }
 
 /** `ocr llm providers|models`：只读诊断命令，不需要仓库目录。
- *  providers 走 OCR 1.14.9 的 `--json`（结构化目录：name/displayName/protocol/
+ *  providers 走 OCR 1.14.14 的 `--json`（结构化目录：name/displayName/protocol/
  *  baseUrl/models）；models 没有 JSON 形态，保持原文本清单。 */
 export function buildLlmCommand(action: "providers" | "models"): string {
   const sub = action === "providers" ? "providers" : "models";

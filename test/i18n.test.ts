@@ -143,7 +143,7 @@ describe("文案与实现的说法对齐", () => {
     expect(MESSAGES.en.mcpShapeInvalid).toContain("{name: entry}");
   });
 
-  it("会话目录提示披露 ocrConfigPath 的自定义会随 HOME 重定向", () => {
+  it("会话目录提示披露 ocrConfigPath 的自定义会随 OCR_HOME 重定向", () => {
     for (const text of [
       MESSAGES.zh.ocrStatusInvalid,
       MESSAGES.zh.sessionTruncated,
@@ -152,6 +152,7 @@ describe("文案与实现的说法对齐", () => {
     ]) {
       expect(text).toContain("~/.opencodereview/sessions/");
       expect(text).toMatch(/ocrConfigPath/u);
+      expect(text).toContain("OCR_HOME");
     }
   });
 });

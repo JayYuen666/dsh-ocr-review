@@ -265,7 +265,7 @@ export interface OcrReviewMessages {
   /** provider 的 api 协议无法映射到 OCR 的 protocol（投影透传的未知值）。 */
   readonly protocolUnsupported: string;
   readonly ocrConfigPathInvalid: string;
-  /** ocrConfigPath 不是 <X>/.opencodereview/config.json 布局（OCR 无文件级覆盖）。 */
+  /** ocrConfigPath 不是 `<dir>/config.json`（config.json 固定位于 OCR_HOME 目录下）。 */
   readonly configPathLayoutInvalid: string;
   readonly noApiKeyEnv: string;
   readonly keyNotResolvable: string;
@@ -287,6 +287,8 @@ export interface OcrReviewMessages {
   readonly commaInListItem: string;
   /** 逗号列表的字符串形式里，glob 花括号内出现逗号（split 后花括号被撕成无效模式）。 */
   readonly commaInStringBraces: string;
+  /** Windows 下 exclude glob 含反斜杠：OCR 的 glob 引擎会把反斜杠当转义符。 */
+  readonly excludeBackslashOnWindows: string;
   /** 状态探测跑通了、exit 0，但回执里读不出版本号（未发布构建的 `dev` 就落这里）。 */
   readonly probeNoVersion: string;
   /** 状态探测被墙钟收走：与 `execFailed` 分开，否则用户看到的是一个不存在的退出码。 */
@@ -324,7 +326,6 @@ export interface OcrReviewMessages {
   readonly paramPreview: string;
   readonly paramAnalysis: string;
   readonly paramAnalysisMaxTokensBudget: string;
-  readonly analysisNeedsCommittedScope: string;
   readonly analysisRejectsPreviewResume: string;
   readonly analysisBudgetNeedsAnalysis: string;
   readonly paramNoFilter: string;
@@ -517,7 +518,7 @@ export const MESSAGES: MessagesCatalog<OcrReviewMessages> = {
     ocrStatusInvalid:
       "OCR 输出 status 非法或缺失：{status}（期望 {expected}）；" +
       "exit 0 不代表评审完成，请查 stderr 与 OCR 会话目录" +
-      "（默认 ~/.opencodereview/sessions/，自定义 ocrConfigPath 时随 HOME 重定向）",
+      "（默认 ~/.opencodereview/sessions/，自定义 ocrConfigPath 时随 OCR_HOME 重定向）",
     statusNone: "（无）",
     ocrStatusFailed: "OCR 回执自报 status=failed（这一场评审没有成功完成）",
     ocrCommentsNotArray: "OCR 输出 comments 字段不是数组，无法确认评论完整性",
@@ -604,9 +605,9 @@ export const MESSAGES: MessagesCatalog<OcrReviewMessages> = {
       "openai-responses/anthropic-messages，或升级本插件",
     ocrConfigPathInvalid: "设置项 ocrConfigPath 必须是绝对路径或 ~ 开头的路径：{path}",
     configPathLayoutInvalid:
-      "设置项 ocrConfigPath 必须是 <X>/.opencodereview/config.json 布局：{path}。" +
-      "OCR 端没有配置文件级的路径覆盖（只按 <HOME>/.opencodereview/config.json 定位），" +
-      "本插件通过给 ocr 子进程注入 HOME=<X> 让它生效；任意形状的文件路径写下去 OCR 也不会读",
+      "设置项 ocrConfigPath 必须指向某个目录下的 config.json（<dir>/config.json）：{path}。" +
+      "OCR 通过 OCR_HOME 指定存放配置与会话的目录（config.json 固定在该目录下），" +
+      "本插件把 config.json 所在目录作为 OCR_HOME 注入 ocr 子进程；文件名不是 config.json 时 OCR 不会读",
     noApiKeyEnv:
       "provider {provider} 未声明 apiKeyEnv，无法动态读取 key（OCR 自定义 provider 不支持无 key 解析）",
     keyNotResolvable: "provider {provider} 的 API key 未配置：dsh 凭据服务未解析到 {ref}",
@@ -631,13 +632,16 @@ export const MESSAGES: MessagesCatalog<OcrReviewMessages> = {
       "{name} 的字符串形式里有 glob 花括号内含逗号：{item}。按逗号拆分后花括号会被撕成" +
       "多个无效模式，过滤条件失效、审查范围被无声扩大。请把花括号展开成多条模式" +
       "（{ts,tsx} 即两条）后再传入",
+    excludeBackslashOnWindows:
+      "Windows 上 exclude 模式必须用 / 作为路径分隔符，不能包含反斜杠：{pattern}" +
+      "（OCR 的 glob 引擎会把反斜杠当作转义符，模式无法命中路径）",
     probeNoVersion: "ocr version 跑通了（exit 0），但回执里读不出版本号：那通常是未发布构建。",
     probeTimedOut:
       "ocr version 超时（{seconds} 秒内没回来）：那条进程已被收走。稍后重试，" +
       "或直接在终端里跑 ocr version——本插件不会替它代跑安装或升级。",
     providerModelRequired: "provider 与 model 必填",
     reviewToolDescription:
-      "用 open-code-review（ocr）对 Git 变更做深度学习代码审查：OCR 调用其自身配置的 LLM（provider/model 在 ocr-review 设置卡选择）独立审查，返回按严重度/类别聚合的评论摘要。scope=workspace 审工作区变更（默认；staged+unstaged+untracked 都算，且不套 .gitignore——被忽略的跟踪文件同样计入）；scope=commit 审单个提交；scope=branch 用从/到分支对比（merge-base）。常用先 ocr_delegate_preview 看范围。effort 控制深度（low=1 轮/medium=2/high=3，越深越贵）。analysis=true 额外跑一趟行为/影响分析（仅 commit/branch，不能与 preview/resume 同用；wait=true 时报告随摘要的 analysis 字段返回，后台模式的结果在会话的 analysis/ 目录）；分析失败不改变 review 结果。background 提供需求/业务上下文能显著提升质量。preview=true 只做文件选择（零 LLM、不建会话）；noFilter 保留全部评论；rule/backgroundFile 只收 repo 根内文件。注意：maxComments 是设置卡里的全局设置项，不是 ocr_review 的调用参数；调用时不要传 maxComments。另外，timeoutMinutes 是本次调用透传给 OCR 的每任务 --timeout，不是设置卡里的前台等待上限；设置卡字段叫 foregroundWaitMinutes，两者不互通。首次审查前确保 ocr 已配置且 'ocr llm test' 通过。",
+      "用 open-code-review（ocr）对 Git 变更做深度学习代码审查：OCR 调用其自身配置的 LLM（provider/model 在 ocr-review 设置卡选择）独立审查，返回按严重度/类别聚合的评论摘要。scope=workspace 审工作区变更（默认；staged+unstaged+untracked 都算，且不套 .gitignore——被忽略的跟踪文件同样计入；启动时捕获一次共享快照，后续编辑不进入本次审查，快照捕获失败则评审不启动，快照模式下 OCR 的 MCP 工具不可用）；scope=commit 审单个提交；scope=branch 用从/到分支对比（merge-base）。常用先 ocr_delegate_preview 看范围。effort 控制深度（low=1 轮/medium=2/high=3，越深越贵）。analysis=true 额外跑一趟行为/影响分析（支持 workspace/commit/branch，不能与 preview/resume 同用；workspace 分析基于隔离快照；wait=true 时报告随摘要的 analysis 字段返回，后台模式的结果在会话的 analysis/ 目录）；分析失败不改变 review 结果。background 提供需求/业务上下文能显著提升质量。preview=true 只做文件选择（零 LLM、不建会话）；noFilter 保留全部评论；rule/backgroundFile 只收 repo 根内文件。注意：maxComments 是设置卡里的全局设置项，不是 ocr_review 的调用参数；调用时不要传 maxComments。另外，timeoutMinutes 是本次调用透传给 OCR 的每任务 --timeout，不是设置卡里的前台等待上限；设置卡字段叫 foregroundWaitMinutes，两者不互通。首次审查前确保 ocr 已配置且 'ocr llm test' 通过。",
     scanToolDescription:
       "用 open-code-review（ocr）做全文件扫描审查（无需 Git 变更/无 diff，适合审计陌生代码库或指定目录）。--path 逗号分隔的仓库相对目录/文件（缺省整个仓库，路径不存在会报错）。与 ocr_review 一样由 OCR 自身 LLM 独立审查，返回聚合评论摘要。preview=true 只列扫描范围；noPlan/noDedup/noSummary 降本；resume 续扫；rule 只收 repo 根内文件。注意：maxComments 是设置卡里的全局设置项，不是 ocr_scan 的调用参数；调用时不要传 maxComments。另外，timeoutMinutes 是本次调用透传给 OCR 的每任务 --timeout，不是设置卡里的前台等待上限；设置卡字段叫 foregroundWaitMinutes，两者不互通。",
     previewToolDescription:
@@ -650,7 +654,7 @@ export const MESSAGES: MessagesCatalog<OcrReviewMessages> = {
       "调试 open-code-review 的规则解析：对给定文件路径打印最终命中的规则层（--rule/项目/全局/内置）、glob 模式与规则正文。不调用 LLM、不建会话；用于排查「我的规则为什么没生效」。",
     llmToolDescription:
       "只读查询 open-code-review 的 LLM 配置面：action=providers 返回内置 provider 的结构化 JSON 目录（name/displayName/protocol/baseUrl/models）；action=models 列当前 ChatGPT 账号可用的模型（需要先完成 ocr auth 登录）。不发起评审、不测试连通性。",
-    paramRepo: "Git 仓库绝对路径（可选：缺省=当前会话工作区）",
+    paramRepo: "Git 仓库绝对路径（可选：缺省=当前会话工作区；ocr_rules_check 也接受非 Git 目录）",
     paramScope: "审查范围（缺省 workspace）",
     paramCommit: "scope=commit 时必填：提交哈希",
     paramFrom: "scope=branch 时必填：对比起点 ref（如 main）",
@@ -663,31 +667,31 @@ export const MESSAGES: MessagesCatalog<OcrReviewMessages> = {
       "需求/业务上下文（官方 skill 推荐：调用前先用 git log/diff/提交信息快速分析变更意图，提取 3-5 句业务背景传入，是提升评审质量最有效的参数；从其它 agent 调用时始终携带 PR 描述/需求）",
     paramBackgroundShort: "需求/业务上下文",
     paramBackgroundPreview: "业务上下文（会出现在输出中供审查参考）",
-    paramExclude: "gitignore 风格排除模式（可多值；上限 2000 条，超出会直接报错而不是静默丢弃）",
+    paramExclude:
+      "gitignore 风格排除模式（可多值；上限 2000 条，超出会直接报错而不是静默丢弃；" +
+      "Windows 上必须用 / 作路径分隔符，不能含反斜杠）",
     paramExcludeShort: "排除模式（上限 2000 条，超出会报错）",
     paramWait:
       "false（缺省）=后台启动、立即返回作业 id，用 ocr_session 轮询结果——一次 review 是分钟级长任务，" +
       "阻塞等待会占住整轮；true=前台阻塞到完成并直接返回聚合摘要。后台模式的兜底窗口由设置项 " +
       "ocrBackgroundMaxMs 给出（默认 0 = 不设窗口）；wait=true 的前台等待上限是设置项 foregroundWaitMinutes，" +
       "该值为 0/unset 时落到宿主 shell 执行器（bash-local/pwsh-local）的 maxTimeoutMs（默认 10 分钟），不是 OCR 的 --timeout。" +
-      "两种模式都带宿主回收守护：dsh 退出（含 kill -9）时 OCR 进程一并结束",
+      "bash 执行器下两种模式都带宿主回收守护（dsh 退出含 kill -9 时 OCR 进程一并结束）；pwsh 执行器不套 POSIX 守护",
     paramProvider: "本次运行临时指定已配置 provider",
     paramModel: "本次运行临时覆盖 model",
     paramResume: "从之前中断的会话 id 恢复（会话 id 在返回结果里）",
     paramScanPath:
       "仓库相对目录或文件（缺省整仓，可多值；上限 2000 条，超出会直接报错；路径不存在会报错而不是空扫描）",
     paramPreview:
-      "true=只列文件清单与排除原因，不调用 LLM、不建会话（秒级返回）；与 resume/wait=false 互斥",
+      "true=只列文件清单与排除原因，不调用 LLM、不建会话（秒级返回）；workspace 预览在启动时捕获快照，" +
+      "超过 8 MiB 的未跟踪文件以 reason=snapshot_size_limit 标为未纳入；与 resume/wait=false 互斥",
     paramAnalysis:
-      "true=在 review 之外并行跑一趟行为/影响分析（OCR 1.14 的 --analysis；只支持 commit 或 branch 范围，" +
-      "不能与 preview/resume 同用）。wait=true 时报告随摘要的 analysis 字段返回；后台模式的结果在会话的 " +
-      "analysis/ 目录，ocr_session(action=show) 会显示路径；分析失败或跳过不改变 review 的结果",
+      "true=在 review 之外并行跑一趟行为/影响分析（OCR 1.14 的 --analysis；支持 workspace/commit/branch，" +
+      "不能与 preview/resume 同用；workspace 分析基于隔离快照）。wait=true 时报告随摘要的 analysis 字段返回；" +
+      "后台模式的结果在会话的 analysis/ 目录，ocr_session(action=show) 会显示路径；分析失败或跳过不改变 review 的结果",
     paramAnalysisMaxTokensBudget:
       "Analysis 自己的 input+output token 预算（OCR --analysis-max-tokens-budget；0=不限，缺省不传=0）；" +
       "必须同时给 analysis=true",
-    analysisNeedsCommittedScope:
-      "--analysis 只支持 commit 或 branch 范围：workspace 审查没有可分析的历史区间，" +
-      "请改用 commit/from 重试，或去掉 analysis",
     analysisRejectsPreviewResume: "--analysis 不能与 preview 或 resume 同用",
     analysisBudgetNeedsAnalysis:
       "analysisMaxTokensBudget 必须与 analysis=true 一起给；单独给不会生效（OCR 会静默忽略）",
@@ -744,7 +748,7 @@ export const MESSAGES: MessagesCatalog<OcrReviewMessages> = {
       "按分组规则逐个审查对应文件，输出评论建议格式：{path, content, start_line, end_line, category, severity}。",
     sessionEmpty: "（暂无历史评审会话：先跑一次 ocr_review/ocr_scan 再查询）",
     sessionTruncated:
-      "…[截断] 完整内容见 OCR 会话目录（默认 ~/.opencodereview/sessions/，自定义 ocrConfigPath 时随 HOME 重定向）",
+      "…[截断] 完整内容见 OCR 会话目录（默认 ~/.opencodereview/sessions/，自定义 ocrConfigPath 时随 OCR_HOME 重定向）",
     sessionResumeHint:
       "要恢复中断的评审：ocr_review ... --resume <session_id>（区间 / commit / 工作区三种都支持，OCR 要求评审对象未变）；scan 会话用 ocr_scan ... --resume <session_id>。",
     rulesCheckHint:
@@ -755,7 +759,7 @@ export const MESSAGES: MessagesCatalog<OcrReviewMessages> = {
 - 用户要求「审查代码/Review/检查我的改动/审这个 commit/区间」时，用 ocr 工具做代码审查：
   - ocr_review：OCR 用自己配置的 LLM 独立审查工作区/commit/分支变更（effort 控制深度，可给 background 上下文）。
     它不按 PR 号拉远端：审 PR 先 checkout，或显式传 from/to；按 PR 号直接审用上游 open-code-review skill 的 PR 模式。
-    需要行为/影响分析时加 analysis=true（仅 commit/分支，不能与 preview/resume 同用；wait=true 时报告随摘要的
+    需要行为/影响分析时加 analysis=true（workspace/commit/分支都支持，不能与 preview/resume 同用；workspace 分析基于隔离快照；wait=true 时报告随摘要的
     analysis 字段返回，后台模式的结果在会话的 analysis/ 目录）；分析失败不改变 review 结果。
   - ocr_scan：对无 git 历史的目录或指定路径做全文件审查。
   - ocr_delegate_preview / ocr_delegate_rule：只取「文件清单 + 适配规则」的确定性脚手架（OCR 端零 LLM 消耗），
@@ -963,7 +967,7 @@ export const MESSAGES: MessagesCatalog<OcrReviewMessages> = {
     ocrStatusInvalid:
       "OCR output has an invalid or missing status: {status} (expected {expected}); " +
       "exit 0 does not mean the review completed — check stderr and the OCR session directory " +
-      "(default ~/.opencodereview/sessions/, relocated with HOME when ocrConfigPath is customized)",
+      "(default ~/.opencodereview/sessions/, relocated via OCR_HOME when ocrConfigPath is customized)",
     statusNone: "(none)",
     ocrStatusFailed: "the OCR receipt reports status=failed (this review run did not complete)",
     ocrCommentsNotArray:
@@ -1057,10 +1061,10 @@ export const MESSAGES: MessagesCatalog<OcrReviewMessages> = {
       "in the dsh configuration, or upgrade this plugin",
     ocrConfigPathInvalid: "the ocrConfigPath setting must be absolute or start with ~: {path}",
     configPathLayoutInvalid:
-      "the ocrConfigPath setting must follow the <X>/.opencodereview/config.json layout: {path}. " +
-      "OCR has no file-level path override (it only looks at <HOME>/.opencodereview/config.json); " +
-      "this plugin makes it effective by injecting HOME=<X> into the ocr subprocess. A file path of any " +
-      "other shape would never be read by OCR",
+      "the ocrConfigPath setting must point to config.json inside a directory (<dir>/config.json): {path}. " +
+      "OCR locates its config and sessions through OCR_HOME (config.json is fixed inside that directory); " +
+      "this plugin injects the directory containing config.json as OCR_HOME into the ocr subprocess. " +
+      "OCR never reads a file whose name is not config.json",
     noApiKeyEnv:
       "provider {provider} declares no apiKeyEnv, so the key cannot be read dynamically (OCR custom providers do not support keyless resolution)",
     keyNotResolvable:
@@ -1091,6 +1095,10 @@ export const MESSAGES: MessagesCatalog<OcrReviewMessages> = {
       "commas tears the brace into several invalid patterns, silently changing the " +
       "review/filter scope. Expand the brace into separate patterns ({ts,tsx} means two) and " +
       "pass those",
+    excludeBackslashOnWindows:
+      "exclude patterns on Windows must use / as the path separator and must not contain " +
+      "backslashes: {pattern} (OCR's glob engine treats a backslash as an escape, so the pattern " +
+      "cannot match paths)",
     probeNoVersion:
       "ocr version ran fine (exit 0), yet no version could be read from its output: that usually means an unreleased build",
     probeTimedOut:
@@ -1102,10 +1110,11 @@ export const MESSAGES: MessagesCatalog<OcrReviewMessages> = {
       "(provider/model picked in the ocr-review settings card) as an independent reviewer and returns " +
       "comments aggregated by severity/category. scope=workspace reviews working-tree changes " +
       "(default; staged+unstaged+untracked all count, and .gitignore is not applied — ignored " +
-      "tracked files count too); scope=commit reviews one commit; scope=branch compares from/to branches " +
+      "tracked files count too; a shared snapshot is captured once at startup, later edits are not " +
+      "included, capture failure aborts the review, and OCR MCP tools are unavailable for snapshots); scope=commit reviews one commit; scope=branch compares from/to branches " +
       "(merge-base). Commonly start with ocr_delegate_preview to see the scope. effort controls depth " +
       "(low=1 pass / medium=2 / high=3, deeper costs more). " +
-      "analysis=true adds a separate behavior/impact analysis (commit/branch only, not with preview/resume); " +
+      "analysis=true adds a separate behavior/impact analysis (workspace/commit/branch supported, not with preview/resume; workspace analysis uses an isolated snapshot); " +
       "with wait=true its report is returned in the summary, and in background mode it lives under the session's " +
       "analysis/ directory; a failed analysis does not change the review result. " +
       "Passing requirements/business context via background markedly improves quality. preview=true selects " +
@@ -1152,7 +1161,7 @@ export const MESSAGES: MessagesCatalog<OcrReviewMessages> = {
       "the current ChatGPT account's models (requires an ocr auth sign-in first). It never runs a review or " +
       "a connectivity test.",
     paramRepo:
-      "Absolute path to the Git repository (optional: default = current session workspace)",
+      "Absolute path to the Git repository (optional: default = current session workspace; ocr_rules_check also accepts a non-Git directory)",
     paramScope: "Review scope (default workspace)",
     paramCommit: "Required with scope=commit: commit hash",
     paramFrom: "Required with scope=branch: comparison start ref (e.g. main)",
@@ -1178,25 +1187,25 @@ export const MESSAGES: MessagesCatalog<OcrReviewMessages> = {
       "finishes and return the aggregated summary directly. The background backstop window is the " +
       "ocrBackgroundMaxMs setting (default 0 = none); the foreground host wait cap is foregroundWaitMinutes, " +
       "and 0/unset falls through to the host shell executor's maxTimeoutMs (bash-local/pwsh-local, 10 minutes by default), not OCR's --timeout. " +
-      "Both modes carry the host reaper guard: when dsh exits (including kill -9) the OCR process is terminated too",
+      "Under the bash executor both modes carry the host reaper guard (when dsh exits, including kill -9, the OCR process is terminated too); the pwsh executor has no POSIX reaper",
     paramProvider: "Temporarily use a configured provider for this run",
     paramModel: "Temporarily override the model for this run",
     paramResume: "Resume from a previously interrupted session id (the id is in the result)",
     paramScanPath:
       "Repo-relative directories or files (default: whole repo, multiple allowed; cap 2000 - exceeding it is an error; a nonexistent path errors instead of scanning nothing)",
     paramPreview:
-      "true = list files and exclusion reasons only; no LLM call, no session, returns in seconds. Mutually exclusive with resume/wait=false",
+      "true = list files and exclusion reasons only; no LLM call, no session, returns in seconds. Workspace previews " +
+      "capture a snapshot at startup; untracked files above 8 MiB are marked with reason=snapshot_size_limit. " +
+      "Mutually exclusive with resume/wait=false",
     paramAnalysis:
-      "true = run a separate behavior/impact analysis alongside the review (OCR 1.14 --analysis; commit or " +
-      "branch scope only, not compatible with preview/resume). With wait=true the report is returned in the " +
-      "summary's analysis field; in background mode it lives under the session's analysis/ directory and " +
-      "ocr_session(action=show) prints its path. A failed or skipped analysis does not change the review result",
+      "true = run a separate behavior/impact analysis alongside the review (OCR 1.14 --analysis; workspace, " +
+      "commit and branch supported, not compatible with preview/resume; workspace analysis uses an isolated " +
+      "snapshot). With wait=true the report is returned in the summary's analysis field; in background mode it " +
+      "lives under the session's analysis/ directory and ocr_session(action=show) prints its path. A failed or " +
+      "skipped analysis does not change the review result",
     paramAnalysisMaxTokensBudget:
       "Analysis-only input+output token budget (OCR --analysis-max-tokens-budget; 0 = unlimited, unset = 0); " +
       "requires analysis=true",
-    analysisNeedsCommittedScope:
-      "--analysis supports commit or branch scope only: a workspace review has no committed range to analyze. " +
-      "Use commit/from, or drop analysis",
     analysisRejectsPreviewResume: "--analysis cannot be combined with preview or resume",
     analysisBudgetNeedsAnalysis:
       "analysisMaxTokensBudget requires analysis=true; on its own it is silently ignored by OCR",
@@ -1261,7 +1270,7 @@ export const MESSAGES: MessagesCatalog<OcrReviewMessages> = {
     sessionEmpty: "(no review sessions yet: run ocr_review/ocr_scan once before querying)",
     sessionTruncated:
       "…[truncated] full content in the OCR session directory (default ~/.opencodereview/sessions/, " +
-      "relocated with HOME when ocrConfigPath is customized)",
+      "relocated via OCR_HOME when ocrConfigPath is customized)",
     sessionResumeHint:
       "To resume an interrupted review: ocr_review ... --resume <session_id> (range, commit and workspace runs all support it, as long as the reviewed input is unchanged); scan sessions use ocr_scan ... --resume <session_id>.",
     rulesCheckHint:
@@ -1273,7 +1282,7 @@ export const MESSAGES: MessagesCatalog<OcrReviewMessages> = {
   - ocr_review: OCR reviews workspace/commit/branch changes with its own configured LLM (effort controls depth, background carries context).
     It does not fetch a PR by number: check the PR out first, or pass from/to explicitly; to review a PR number directly,
     use the upstream open-code-review skill's PR mode.
-    Add analysis=true for a separate behavior/impact analysis (commit/branch only, not with preview/resume; the report is
+    Add analysis=true for a separate behavior/impact analysis (workspace/commit/branch supported, not with preview/resume; workspace analysis uses an isolated snapshot; the report is
     returned in the summary's analysis field and a failed analysis does not change the review result).
   - ocr_scan: whole-file review of directories without git history, or of given paths.
   - ocr_delegate_preview / ocr_delegate_rule: deterministic scaffolding that only returns "file list + fitting rules"

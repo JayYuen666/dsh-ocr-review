@@ -100,10 +100,15 @@ describe("home 前缀与回收守护的平台放行", () => {
     });
   });
 
-  it("wrapWithHostReaper：win32 桩原样放行（POSIX 守护只在 POSIX 上包）", () => {
+  it("wrapWithHostReaper：默认按平台放行，显式方言覆盖平台判断", () => {
+    const command = "/usr/bin/ocr review";
     withPlatform("win32", () => {
-      const command = "/usr/bin/ocr review";
       assert.equal(wrapWithHostReaper(command, zh), command);
+      assert.match(wrapWithHostReaper(command, zh, "bash"), /^bash -c /u);
+    });
+    withPlatform("linux", () => {
+      assert.match(wrapWithHostReaper(command, zh), /^bash -c /u);
+      assert.equal(wrapWithHostReaper(command, zh, "pwsh"), command);
     });
   });
 });

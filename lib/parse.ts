@@ -1112,7 +1112,7 @@ export interface RuleGroup {
 }
 
 /**
- * `ocr llm providers --json`：把 OCR 1.14.9 的结构化 provider 目录重新序列化成
+ * `ocr llm providers --json`：把 OCR 1.14.14 的结构化 provider 目录重新序列化成
  * 一段可直接交给模型的 JSON；形状不合约时回 null，由调用方退回原文本。
  *
  * 只做形状闸，不改写上游字段：`name` 必须是非空字符串，每项必须是对象。OCR 未来

@@ -198,10 +198,10 @@
       <text x="16" y="20" font-size="14" fill="#a7c7ff"
             font-family="ui-monospace, Menlo, Consolas, 'DejaVu Sans Mono', monospace">ocrConfigPath</text>
       <text x="16" y="39">空 = ~/.opencodereview/config.json；</text>
-      <text x="16" y="56">自定义须为 &lt;X&gt;/.opencodereview/config.json</text>
+      <text x="16" y="56">自定义 = 任意目录下的 &lt;dir&gt;/config.json</text>
     </g>
 
-    <text x="20" y="274">POSIX 经 HOME 重定向生效；Windows 上形状通过，但 OCR 仍读默认路径。</text>
+    <text x="20" y="274">自定义路径经 OCR_HOME 环境变量生效（全平台）。</text>
   </g>
 
   <!-- 右栏下部：扫描深度 -->

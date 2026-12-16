@@ -45,7 +45,7 @@ const SUMMARY = {
     parent_run_id: "run-0",
     operation: "review",
     terminal_state: "completed_with_errors",
-    execution: { ocr_version: "1.14.9" },
+    execution: { ocr_version: "1.14.14" },
     input: {
       mode: "range",
       requested_from: ORIGIN_MAIN,
@@ -54,6 +54,7 @@ const SUMMARY = {
       resolved_head: "def456",
       exact_range: "abc123..def456",
       source_artifact_sha256: "sha256:feed",
+      workspace_snapshot: true,
     },
     elapsed_ms: 123,
     run_failure: { classification: "provider", reason: "boom" },
@@ -69,7 +70,7 @@ const SUMMARY = {
 };
 
 describe("parseSessionText — list", () => {
-  it("投影摘要：计数、duration、analysisDir 与 manifest 终态/覆盖度", () => {
+  it("投影摘要：计数、duration、analysisDir 与 manifest 终态/覆盖度/workspace 快照标记", () => {
     const parsed = parseSessionText(JSON.stringify([SUMMARY]), "list", {
       includeThinking: false,
       commentLimit: 100,
@@ -119,7 +120,7 @@ describe("parseSessionText — list", () => {
       parentRunId: "run-0",
       operation: "review",
       terminalState: "completed_with_errors",
-      ocrVersion: "1.14.9",
+      ocrVersion: "1.14.14",
       input: {
         mode: "range",
         requestedFrom: ORIGIN_MAIN,
@@ -128,6 +129,7 @@ describe("parseSessionText — list", () => {
         resolvedHead: "def456",
         exactRange: "abc123..def456",
         sourceArtifactSha256: "sha256:feed",
+        workspaceSnapshot: true,
       },
       elapsedMs: 123,
       runFailure: { classification: "provider", reason: "boom" },
@@ -185,6 +187,7 @@ describe("parseSessionText — list", () => {
       resolvedHead: "",
       exactRange: "",
       sourceArtifactSha256: "",
+      workspaceSnapshot: false,
     });
   });
 

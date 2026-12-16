@@ -106,7 +106,7 @@ const BUNDLE_PKG = OCR_BUNDLE_PACKAGE;
  *  与 `NS` 分开写：分区 id 是**页面位置**的名字，`NS` 是**配置与文案**的名字。 */
 const SECTION_ID = "ocr-review";
 
-/** 分区在导航里的位次：宿主已占 -10/0/10/15/20，本包三仓的分区排在 agent-presets 之后。 */
+/** 分区在导航里的位次：宿主已占 -10/0/10/20，本包三仓的分区排在 agent-presets 之后。 */
 const SECTION_ORDER = 32;
 
 /** 设置行的取值域：枚举/计数都交给 zod 声明，界面只消费解析后的类型。 */

@@ -46,8 +46,8 @@
     <text x="598" y="178" class="ocs-heading">Review parameters</text><text x="1104" y="178" text-anchor="end">3 controls</text>
     <text x="598" y="214" class="ocs-mono" font-size="13">maxComments</text><text x="598" y="234">default 12; 0 = all (includes unanchored lines, larger output)</text>
     <text x="598" y="268" class="ocs-mono" font-size="13">foregroundWaitMinutes</text><text x="598" y="286">0 = request host limit; wait=true only, not OCR's --timeout <tspan x="598" y="302">legacy timeoutMinutes is read only when this field is absent</tspan></text>
-    <text x="598" y="333" class="ocs-mono" font-size="13">ocrConfigPath</text><text x="598" y="351">blank = ~/.opencodereview/config.json; <tspan x="598" y="367">custom = &lt;X&gt;/.opencodereview/config.json</tspan></text>
-    <text x="598" y="399">POSIX uses an HOME redirect; Windows passes the shape but reads the default.</text>
+    <text x="598" y="333" class="ocs-mono" font-size="13">ocrConfigPath</text><text x="598" y="351">blank = ~/.opencodereview/config.json; <tspan x="598" y="367">custom = any &lt;dir&gt;/config.json</tspan></text>
+    <text x="598" y="399">Custom path works via the OCR_HOME env var on all platforms.</text>
     <rect x="578" y="426" width="546" height="198" rx="16" class="ocs-panel"/><path d="M598 473H1104M598 534H1104M598 595H1104" class="ocs-rule"/>
     <text x="598" y="458" class="ocs-heading">Scan depth</text><text x="1104" y="458" text-anchor="end">2 controls</text>
     <text x="598" y="490" class="ocs-mono" font-size="13">scanMaxTokens</text><text x="598" y="508">0 = template 58888; OCR caps prompts at 80% <tspan x="598" y="524">overflow fails per file; explicit argument wins</tspan></text>

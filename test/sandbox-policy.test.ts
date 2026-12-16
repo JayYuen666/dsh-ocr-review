@@ -2,7 +2,7 @@
 //
 // 这一层不经过 host：`chooseOcrSandboxPolicy` 是纯判定（唯一副作用是放行根的
 // mkdir+realpath，且由用例注入）。接线是否正确（把 `host.shell.sandboxMode` 与
-// `ocrStateHome` 递进来、三处 spawn 都走它）由 test/host.test.ts 的接线用例钉住。
+// `ocrStateDir` 递进来、三处 spawn 都走它）由 test/host.test.ts 的接线用例钉住。
 
 import { mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -13,7 +13,7 @@ import { chooseOcrSandboxPolicy } from "../lib/sandbox-policy.ts";
 import type { OcrSandboxRequest } from "../lib/sandbox-policy.ts";
 
 const WORKSPACE_ROOT = "/workspace/repo";
-const STATE_HOME = "/home/user";
+const STATE_DIR = "/home/user/.opencodereview";
 const TEMP_ROOT = "/tmp/scratch";
 const WORKSPACE_WRITE = "workspace-write";
 const FULL_ACCESS = "danger-full-access";
@@ -27,7 +27,7 @@ function request(overrides: Partial<OcrSandboxRequest> = {}): OcrSandboxRequest 
     mode: "inherit",
     hostMode: WORKSPACE_WRITE,
     workspaceRoot: WORKSPACE_ROOT,
-    stateHome: STATE_HOME,
+    stateDir: STATE_DIR,
     tempRoot: TEMP_ROOT,
     // 判定层不读 process.platform：POSIX 基准值让这套判决表在 Windows CI 上也按同一口径跑。
     platform: "linux",
@@ -39,11 +39,6 @@ function request(overrides: Partial<OcrSandboxRequest> = {}): OcrSandboxRequest 
 /** 注入式放行根解析：原样回传「已规范化」的标记串。 */
 async function echoRoot(dir: string): Promise<string> {
   return `${dir}${PREPARED_MARK}`;
-}
-
-/** `<stateHome>/.opencodereview`（判定层自己算出来的那个放行根）。 */
-function stateDirOf(stateHome: string): string {
-  return path.join(stateHome, ".opencodereview");
 }
 
 describe("chooseOcrSandboxPolicy：放开档", () => {
@@ -90,7 +85,7 @@ describe("chooseOcrSandboxPolicy：拒绝档", () => {
 
     expect(err).toBeInstanceOf(Error);
     expect((err as Error).message).toBe(
-      format(MESSAGES.zh.ocrSandboxReadOnly, { path: stateDirOf(STATE_HOME) }),
+      format(MESSAGES.zh.ocrSandboxReadOnly, { path: STATE_DIR }),
     );
   });
 
@@ -110,21 +105,20 @@ describe("chooseOcrSandboxPolicy：拒绝档", () => {
     );
 
     expect((err as Error).message).toBe(
-      format(MESSAGES.zh.ocrSandboxWindowsUnsupported, { path: stateDirOf(STATE_HOME) }),
+      format(MESSAGES.zh.ocrSandboxWindowsUnsupported, { path: STATE_DIR }),
     );
   });
 
   it("放行根解析失败时整体拒绝（不静默放宽成 full）", async () => {
     const err = await chooseOcrSandboxPolicy(
       request({
-        prepareRoot: (dir) =>
-          Promise.reject(new Error(dir === stateDirOf(STATE_HOME) ? "EACCES" : "?")),
+        prepareRoot: (dir) => Promise.reject(new Error(dir === STATE_DIR ? "EACCES" : "?")),
       }),
     ).catch((error: unknown) => error as Error);
 
     expect((err as Error).message).toBe(
       format(MESSAGES.zh.ocrSandboxRootUnavailable, {
-        path: stateDirOf(STATE_HOME),
+        path: STATE_DIR,
         reason: "EACCES",
       }),
     );
@@ -138,34 +132,28 @@ describe("chooseOcrSandboxPolicy：workspace-write 收窄", () => {
     expect(policy).toStrictEqual({
       mode: WORKSPACE_WRITE,
       workspaceRoot: WORKSPACE_ROOT,
-      additionalWritableRoots: [
-        `${stateDirOf(STATE_HOME)}${PREPARED_MARK}`,
-        `${TEMP_ROOT}${PREPARED_MARK}`,
-      ],
+      additionalWritableRoots: [`${STATE_DIR}${PREPARED_MARK}`, `${TEMP_ROOT}${PREPARED_MARK}`],
     });
   });
 
   it("两个根解析成同一目录时去重（宿主会按条校验，重复项没有意义）", async () => {
     const policy = await chooseOcrSandboxPolicy(
-      request({ stateHome: TEMP_ROOT, tempRoot: TEMP_ROOT, prepareRoot: echoRoot }),
+      request({ stateDir: TEMP_ROOT, tempRoot: TEMP_ROOT, prepareRoot: echoRoot }),
     );
 
-    expect(policy.additionalWritableRoots).toStrictEqual([
-      `${stateDirOf(TEMP_ROOT)}${PREPARED_MARK}`,
-      `${TEMP_ROOT}${PREPARED_MARK}`,
-    ]);
+    expect(policy.additionalWritableRoots).toStrictEqual([`${TEMP_ROOT}${PREPARED_MARK}`]);
   });
 
-  it("缺省解析器真的建目录并折成真实绝对路径（重定向 HOME 的部署才能跑）", async () => {
+  it("缺省解析器真的建目录并折成真实绝对路径（自定义状态目录的部署才能跑）", async () => {
     const home = await mkdtemp(path.join(tmpdir(), "ocr-sandbox-home-"));
     try {
-      const policy = await chooseOcrSandboxPolicy(request({ stateHome: home, tempRoot: home }));
+      const policy = await chooseOcrSandboxPolicy(request({ stateDir: home, tempRoot: home }));
       const roots = policy.additionalWritableRoots ?? [];
 
-      expect(roots).toHaveLength(2);
-      // 两条都必须是 realpath 后的绝对路径：`/var/folders/...` 在 macOS 上会被折成
+      expect(roots).toHaveLength(1);
+      // 放行根必须是 realpath 后的绝对路径：`/var/folders/...` 在 macOS 上会被折成
       // `/private/...`，所以与 mkdtemp 的原样值比对是不成立的；用 realpath 重算期望值。
-      expect(roots).toStrictEqual([await realpath(stateDirOf(home)), await realpath(home)]);
+      expect(roots).toStrictEqual([await realpath(home)]);
     } finally {
       await rm(home, { recursive: true, force: true });
     }

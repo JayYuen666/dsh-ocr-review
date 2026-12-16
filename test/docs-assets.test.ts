@@ -83,7 +83,7 @@ function idRefs(svg: string): string[] {
 
 function definedIds(source: string): Set<string> {
   const ids = new Set<string>();
-  for (const match of source.matchAll(/\bid="(?<id>[^"]+)"/gu)) {
+  for (const match of source.matchAll(/\bid\s*=\s*["'](?<id>[^"']+)["']/gu)) {
     const id = match.groups?.["id"];
     if (id !== undefined) {
       ids.add(id);
@@ -92,24 +92,31 @@ function definedIds(source: string): Set<string> {
   return ids;
 }
 
-const SIZE_MISMATCH = "size must be 1180 wide with a matching viewBox of at least 720";
+const SIZE_MISMATCH = "size must be at least 1180 wide with a matching viewBox";
 const SIZE_TOO_SHORT = "size must be at least 720 tall";
 
 function svgSizeProblems(source: string): string[] {
-  // 宽度固定 1180，高度随内容增长（设置卡 852 / 中文 888，其余 720）。硬钉 720
-  // 会把设置卡按 720 裁掉底部控件；只要求 viewBox 与实际 height 同源且不小于 720。
-  // 按属性名取值而不是按固定顺序匹配：换属性顺序不应让这条门禁误报。
+  // 宽度至少 1180（新版中文评审流程海报用 1344），高度随内容增长（设置卡 852 / 中文
+  // 888 / 中文评审流程 816，其余 720）。硬钉 720 会把设置卡按 720 裁掉底部控件；
+  // 只要求 width >= 1180、viewBox 与实际 width/height 同源且 height 不小于 720。
+  // 按属性名取值而不是按固定顺序匹配，并同时接受单/双引号属性；换属性顺序或引号
+  // 风格不应让这条门禁误报。
   const svgTag = /<svg\b[^>]*>/u.exec(source)?.[0] ?? "";
-  const width = /\bwidth="(?<width>\d+)"/u.exec(svgTag)?.groups?.["width"];
-  const height = /\bheight="(?<height>\d+)"/u.exec(svgTag)?.groups?.["height"];
-  const box = /viewBox="0 0 (?<width>\d+) (?<height>\d+)"/u.exec(svgTag)?.groups;
-  if (box === undefined) {
+  const width = /\bwidth\s*=\s*(?<quote>["'])(?<width>\d+)\k<quote>/u.exec(svgTag)?.groups?.[
+    "width"
+  ];
+  const height = /\bheight\s*=\s*(?<quote>["'])(?<height>\d+)\k<quote>/u.exec(svgTag)?.groups?.[
+    "height"
+  ];
+  const box = /\bviewBox\s*=\s*(?<quote>["'])0 0 (?<width>\d+) (?<height>\d+)\k<quote>/u.exec(
+    svgTag,
+  )?.groups;
+  if (box === undefined || width === undefined || height === undefined) {
     return [SIZE_MISMATCH];
   }
   if (
-    width !== "1180" ||
-    box["width"] !== "1180" ||
-    height === undefined ||
+    Number(width) < 1180 ||
+    box["width"] !== width ||
     box["height"] === undefined ||
     height !== box["height"]
   ) {
@@ -127,10 +134,10 @@ function svgShellProblems(source: string): string[] {
     problems.push("not an svg");
   }
   problems.push(...svgSizeProblems(source));
-  if (!source.includes('role="img"')) {
+  if (!/\brole\s*=\s*["']img["']/u.test(source)) {
     problems.push("missing role");
   }
-  if (!/aria-labelledby="[^"]+"/u.test(source)) {
+  if (!/\baria-labelledby\s*=\s*["'][^"']+["']/u.test(source)) {
     problems.push("missing aria-labelledby");
   }
   if (!/<title[^>]*>[^<]+<\/title>/u.test(source)) {
@@ -149,8 +156,7 @@ function svgShellProblems(source: string): string[] {
   return problems;
 }
 
-async function svgProblems(rel: string): Promise<string[]> {
-  const source = await readFile(path.join(pkgDir, rel), "utf8");
+function svgSourceProblems(source: string): string[] {
   const problems = svgShellProblems(source);
   if (/\son[a-z]+\s*=/u.test(source)) {
     problems.push(EVENT_ATTRIBUTES);
@@ -165,6 +171,11 @@ async function svgProblems(rel: string): Promise<string[]> {
     problems.push(EXTERNAL_REFERENCE);
   }
   return problems;
+}
+
+async function svgProblems(rel: string): Promise<string[]> {
+  const source = await readFile(path.join(pkgDir, rel), "utf8");
+  return svgSourceProblems(source);
 }
 
 async function detailProblems(entry: (typeof DETAILS)[number]): Promise<string[]> {
@@ -291,6 +302,15 @@ describe("svg poster contract", () => {
 
       expect(problems).toContain(mutation.expected);
     }
+  });
+
+  it("single-quoted attributes and wider posters are accepted", () => {
+    const wider = SAFE_SVG.replaceAll('"', "'")
+      .replace("width='1180'", "width='1344'")
+      .replace("height='720'", "height='816'")
+      .replace("viewBox='0 0 1180 720'", "viewBox='0 0 1344 816'");
+
+    expect(svgSourceProblems(wider)).toStrictEqual([]);
   });
 
   it("poster size and accessibility shell are structural", async () => {

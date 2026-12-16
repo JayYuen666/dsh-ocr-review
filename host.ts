@@ -157,13 +157,19 @@ import {
   buildVersionCommand,
   parseOcrVersion,
   resolveOcrAvailability,
+  defaultShellDialect,
   withHomeEnv,
   describeValue,
   resolveRoot,
   EXPECTED_OCR_CLI_VERSION,
   ocrCommandsFor,
 } from "./lib/cli.ts";
-import type { OcrBinaryStatus, OcrInstallChannel, OcrInstallPreference } from "./lib/cli.ts";
+import type {
+  OcrBinaryStatus,
+  OcrInstallChannel,
+  OcrInstallPreference,
+  ShellDialect,
+} from "./lib/cli.ts";
 import { clampEffort } from "./lib/argv-guard.ts";
 import {
   parsePreviewOutput,
@@ -189,6 +195,7 @@ import {
   ocrHomeOverride,
   readOcrConfigPath,
   ocrHome,
+  ocrHomeEnv,
   sandboxDeployment,
 } from "./lib/ocr-config.ts";
 import type { OcrSandboxMode } from "./lib/ocr-config.ts";
@@ -343,7 +350,10 @@ const MAX_COMMENTS_DEFAULT = 12;
  *  设施故障才 reject），后台直接留句柄不等运行结束；组合 teardown 时仍在运行的进程由宿主
  *  接管清理。`onExpiry` 缺省 'kill'，后台任务显式传 'none' 才取到无界。
  *  句柄的 done 在进程关闭时落定且从不 reject；kill() 幂等，已退出时返回 false。 */
-export type ShellService = Pick<ShellExecutor, "resolve" | "execute" | "sandboxMode">;
+export type ShellService = Pick<ShellExecutor, "resolve" | "execute" | "sandboxMode"> & {
+  /** dsh 0.3.0-rc.2 新增的 `ShellExecutor.program`（确定 shell 方言）；旧宿主与测试替身可缺省。 */
+  readonly program?: ShellExecutor["program"];
+};
 
 /**
  * 官方 JobRegistry（@deepseek-ai/dsh-jobs，abstract Service + protected ctx → 名义比较）
@@ -780,13 +790,13 @@ interface RunTuning {
   timeoutMs: number;
   /** 部署级 `ocrSandbox` 的落地值（见 lib/sandbox-policy.ts）。 */
   sandbox: OcrSandboxMode;
-  /** OCR 子进程的 HOME：状态目录放行根按它算（`ocrStateHome`）。 */
-  stateHome: string;
+  /** OCR 状态目录（OCR_HOME）：状态目录放行根按它算（`ocrStateDir`）。 */
+  stateDir: string;
   /** entry config `stdoutMaxBytes`：截断说明里报的必须是同一个数。 */
   stdoutMaxBytes: number;
-  /** 随本次执行下发的普通环境变量（官方 `ShellExecRequest.env`，在凭据净化之后合并）。
-   *  只有一个用途：`ocrNoAutoUpdate` 开着时给 ocr 子进程带 `OCR_NO_UPDATE=1`，
-   *  挡住 CLI 那层 npm 包装的自动 `npm i -g`。缺省 = 不注入，维持上游行为。
+  /** 随本次执行下发的普通环境变量（官方 `ShellExecRequest.env`，在凭据净化之后合并）：
+   *  自定义 `ocrConfigPath` 时的 `OCR_HOME`，以及 `ocrNoAutoUpdate` 开着时的
+   *  `OCR_NO_UPDATE=1`（挡住 CLI 那层 npm 包装的自动 `npm i -g`）。缺省 = 不注入。
    *  `| undefined` 是 `exactOptionalPropertyTypes` 要求的：`tuningOf` 会把「不注入」
    *  显式写成 undefined，光有 `?` 反而不收。 */
   env?: Record<string, string> | undefined;
@@ -911,7 +921,7 @@ interface BackgroundJob {
   env?: Record<string, string> | undefined;
   /** 与前台同一份沙箱判据的两枚值（见 RunTuning 的同名字段）。 */
   sandbox: OcrSandboxMode;
-  stateHome: string;
+  stateDir: string;
 }
 
 /**
@@ -1197,14 +1207,46 @@ export function ocrEnv(config: Config): Record<string, string> | undefined {
   return config.ocrNoAutoUpdate ? { ...NO_UPDATE_ENV } : undefined;
 }
 
+/** 每次 OCR 子进程执行要带的环境：自动更新开关 + 自定义 ocrConfigPath 对应的 OCR_HOME。 */
+function ocrProcessEnv(config: Config): Record<string, string> | undefined {
+  const env = ocrEnv(config);
+  const home = ocrHomeEnv(config);
+  if (home === undefined) {
+    return env;
+  }
+  return { ...env, OCR_HOME: home };
+}
+
+/** 版本探针恒定带 OCR_NO_UPDATE，其余与工具执行同源。 */
+function versionProbeEnv(config: Config): Record<string, string> {
+  const home = ocrHomeEnv(config);
+  return home === undefined ? { ...NO_UPDATE_ENV } : { ...NO_UPDATE_ENV, OCR_HOME: home };
+}
+
+/** 宿主执行器报告的 shell 方言；rc.2 之前或测试替身缺 program 时按平台回退。 */
+function shellDialectOf(host: HostCtx): ShellDialect {
+  const dialect = host.shell.program?.dialect;
+  return dialect === "bash" || dialect === "pwsh" ? dialect : defaultShellDialect();
+}
+
+/** review/scan 命令的完整包装：先注 HOME 兼容前缀，再按宿主方言套回收守护。 */
+function guardedCommand(
+  host: HostCtx,
+  command: string,
+  home: string | undefined,
+  messages: OcrReviewMessages,
+): string {
+  return wrapWithHostReaper(withHomeEnv(command, home), messages, shellDialectOf(host));
+}
+
 /** 一次前台执行的下发值：墙钟每次现读（`foregroundWaitMinutes` 是 volatile 设置项），stdout 上限
  *  与自动更新开关取装载期 config（非 volatile）。后台与 llm test 各有各的墙钟来源，但那一枚
- *  开关三条路径都经 `ocrEnv` 现取，所以不会在某一条 spawn 上漏。 */
+ *  开关与 OCR_HOME 都经 `ocrProcessEnv` 现取，所以不会在某一条 spawn 上漏。 */
 function tuningOf(config: Config): RunTuning {
   return {
     timeoutMs: readForegroundWaitMinutes(config),
     stdoutMaxBytes: config.stdoutMaxBytes,
-    env: ocrEnv(config),
+    env: ocrProcessEnv(config),
     ...sandboxDeployment(config),
   };
 }
@@ -1609,7 +1651,7 @@ function probeFailureReason(
  *    **全局安装**（`scripts/update.js` 见到更新版本就 spawnSync `npm i -g <pkg>@<latest>`，
  *    默认 18 分钟冷却一次）。状态读侧不该有写侧副作用，所以这条不受 `ocrNoAutoUpdate`
  *    那个部署开关影响，恒定带上。
- *  - HOME 与七个工具走同一个重定向口。launcher 那句「自动更新没成功，请手工执行」的
+ *  - HOME（POSIX 兼容前缀）与 OCR_HOME 同七个工具走同一个重定向源。launcher 那句「自动更新没成功，请手工执行」的
  *    提示写在 `$HOME/.opencodereview/` 下，不带重定向就会去读另一个世界的状态，
  *    卡片报的与评审实际吃到的就不是同一份。
  * @param host 宿主的服务
@@ -1630,7 +1672,7 @@ async function runVersionProbe(
       timeoutMs: VERSION_PROBE_TIMEOUT_MS,
       stdoutMaxBytes: config.stdoutMaxBytes,
       // 恒定注入，不吃 ocrNoAutoUpdate 那个开关：状态读侧不该有写侧副作用。
-      env: { ...NO_UPDATE_ENV },
+      env: versionProbeEnv(config),
       ...sandboxDeployment(config),
     },
   );
@@ -1719,7 +1761,7 @@ function cliStatusPayload(
 
 /** 运行 ocr llm test 校验当前配置（select 后自动验证 / 手动测试共用）。
  *  命令词与七个工具同一解析源（buildLlmTestCommand 走 ocrCommand()：卡片验的那一份与评审
- *  吃的那一份必须同一个二进制），HOME 随 ocrConfigPath 重定向。墙钟与输出上限都是 entry
+ *  吃的那一份必须同一个二进制），HOME/OCR_HOME 随 ocrConfigPath 重定向。墙钟与输出上限都是 entry
  *  config 字段（非 volatile，改值随重启生效）。 */
 async function runLlmTest(host: HostCtx, config: Config): Promise<{ ok: boolean; output: string }> {
   const { exitCode, output } = await runCollect(
@@ -1729,7 +1771,7 @@ async function runLlmTest(host: HostCtx, config: Config): Promise<{ ok: boolean;
     {
       timeoutMs: config.llmTestTimeoutMs,
       stdoutMaxBytes: config.stdoutMaxBytes,
-      env: ocrEnv(config),
+      env: ocrProcessEnv(config),
       ...sandboxDeployment(config),
     },
   );
@@ -2168,7 +2210,7 @@ async function authReply(deps: SelectEndpointDeps): Promise<OcrAuthReply> {
       {
         timeoutMs: deps.config.llmTestTimeoutMs,
         stdoutMaxBytes: deps.config.stdoutMaxBytes,
-        env: ocrEnv(deps.config),
+        env: ocrProcessEnv(deps.config),
         ...sandboxDeployment(deps.config),
       },
     );
@@ -2534,8 +2576,8 @@ function registerReviewTool(
       // 评审可能是长任务：临时目录写到磁盘 --output，避免宿主 stdout 截断丢评论。
       const tmp = wait ? mkdtempSync(path.join(tmpdir(), "ocr-review-")) : undefined;
       const outPath = tmp === undefined ? undefined : path.join(tmp, "out.json");
-      // ocrConfigPath 自定义时的 HOME 重定向（withHomeEnv 内部对 undefined/win32
-      // 原样放行）。先注环境再套回收守护：守护把整条命令 shq 进 bash -c，前缀必须在最内层。
+      // ocrConfigPath 自定义时的 HOME/OCR_HOME 重定向（withHomeEnv 内部对 undefined/win32 原样放行；
+      // OCR_HOME 另经子进程 env 注入，pwsh 同样生效）。先注环境再套回收守护：守护把整条命令 shq 进 bash -c，前缀必须在最内层。
       // 指针自愈先行：api_key_cmd 指向已不存在的安装目录时，ocr 会在解析 LLM 端点
       // 那一步就失败，七个工具一起挂，而报错与真因毫无关系（详见 healKeyScriptPointer）。
       await healKeyScriptPointer(host, config);
@@ -2548,7 +2590,7 @@ function registerReviewTool(
         );
         // 分钟级长任务：套宿主回收守护，dsh 任何方式退出（含 kill -9 后 launchd
         // 收养）OCR 进程都会被 TERM→1s→KILL，不留孤儿烧 token（lib/cli.ts）。
-        const guarded = wrapWithHostReaper(withHomeEnv(command, homeOverride), runMsgs);
+        const guarded = guardedCommand(host, command, homeOverride, runMsgs);
         if (outPath === undefined) {
           return await startBackground(
             host,
@@ -2560,7 +2602,7 @@ function registerReviewTool(
               owner: ownerOf(host, exec),
               stdoutMaxBytes: config.stdoutMaxBytes,
               backgroundMaxMs: config.ocrBackgroundMaxMs,
-              env: ocrEnv(config),
+              env: ocrProcessEnv(config),
               ...sandboxDeployment(config),
             },
             ledger,
@@ -2678,7 +2720,7 @@ function registerScanTool(
       const wait = waitOf(args["wait"], runMsgs);
       const tmp = wait ? mkdtempSync(path.join(tmpdir(), "ocr-scan-")) : undefined;
       const outPath = tmp === undefined ? undefined : path.join(tmp, "out.json");
-      // 同 ocr_review：先注 HOME 重定向再套守护（前缀必须在最内层）。
+      // 同 ocr_review：先注 HOME/OCR_HOME 重定向再套守护（前缀必须在最内层）。
       // 指针自愈先行：api_key_cmd 指向已不存在的安装目录时，ocr 会在解析 LLM 端点
       // 那一步就失败，七个工具一起挂，而报错与真因毫无关系（详见 healKeyScriptPointer）。
       await healKeyScriptPointer(host, config);
@@ -2686,7 +2728,7 @@ function registerScanTool(
       try {
         const { command, workdir } = buildScanCommand({ ...scanArgs, repo }, outPath, runMsgs);
         // 同 ocr_review：宿主回收守护（lib/cli.ts wrapWithHostReaper）。
-        const guarded = wrapWithHostReaper(withHomeEnv(command, homeOverride), runMsgs);
+        const guarded = guardedCommand(host, command, homeOverride, runMsgs);
         if (outPath === undefined) {
           return await startBackground(
             host,
@@ -2698,7 +2740,7 @@ function registerScanTool(
               owner: ownerOf(host, exec),
               stdoutMaxBytes: config.stdoutMaxBytes,
               backgroundMaxMs: config.ocrBackgroundMaxMs,
-              env: ocrEnv(config),
+              env: ocrProcessEnv(config),
               ...sandboxDeployment(config),
             },
             ledger,
@@ -2977,7 +3019,7 @@ function registerLlmTool(host: HostCtx, config: Config, probe: OcrAvailabilityPr
         exec.signal,
       );
       const { text } = stdout;
-      // 1.14.9 的 providers 已有结构化目录；形状通过校验时把 JSON 原样交给模型，
+      // 1.14.14 的 providers 已有结构化目录；形状通过校验时把 JSON 原样交给模型，
       // 失败则退回 CLI 文本（旧版/上游偶发警告不会让这个只读诊断直接失败）。
       const providerJson = rawAction === "providers" ? providerCatalogJson(text) : null;
       const body = providerJson ?? text;

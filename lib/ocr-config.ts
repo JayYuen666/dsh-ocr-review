@@ -45,7 +45,7 @@ import { format } from "./messages.ts";
 import type { OcrReviewMessages } from "./messages.ts";
 import { fieldOf, isRecord } from "@jayyuen66/dsh-plugin-shared/tool";
 // resolveDshHome：宿主数据目录的官方定位（$DSH_HOME > ~/.dsh，或显式 configured）。
-// 写 api_key_cmd 时把宿主侧解析出的数据目录作为 get-cred 的第一个显式参数——ocrConfigPath 重定向 HOME 后，
+// 写 api_key_cmd 时把宿主侧解析出的数据目录作为 get-cred 的第一个显式参数——ocrConfigPath 重定向状态目录后，
 // get-cred 自己的 homedir() 兜底会跟着跑偏，只有宿主侧此刻的解析值是准的。
 import { resolveDshHome } from "@deepseek-ai/dsh-home-paths";
 import {
@@ -87,26 +87,31 @@ function withoutKeyFlags(providers: DshProvider[]): DshProviderWithKey[] {
 }
 
 /**
- * 自定义路径必须呈 `<X>/.opencodereview/config.json` 布局时返回 X（= 重定向给
- * ocr 子进程的 HOME），否则 null。OCR 端定位 config 只有一条路
- * `<HOME>/.opencodereview/config.json`（config_cmd.go 的 defaultConfigPath，无 env/flag），本包
- * 让自定义值生效的唯一通道是 HOME 注入（lib/cli.ts withHomeEnv）——任意形状的
- * 文件路径写下去 OCR 也读不到，只会静默失配，必须在设置层就拒绝。
+ * OCR 1.14.5 起以 `OCR_HOME` 指定状态目录，`config.json` 固定在该目录下；因此任意
+ * `<dir>/config.json` 都是合法的文件级入口（目录本身作为 `OCR_HOME` 注入子进程），
+ * 但 basename 必须仍是 `config.json`，否则写下去 OCR 也不会读。
  */
-function layoutHomeOf(configPath: string): string | null {
-  const parent = path.dirname(configPath);
-  if (path.basename(configPath) !== OCR_CONFIG_FILE || path.basename(parent) !== OCR_CONFIG_DIR) {
+function configDirOf(configPath: string): string | null {
+  return path.basename(configPath) === OCR_CONFIG_FILE ? path.dirname(configPath) : null;
+}
+
+/**
+ * 既有 `<X>/.opencodereview/config.json` 布局的 POSIX HOME 兼容值：命中时返回 X，
+ * 否则 null。只用于 HOME 兼容前缀，不用于合法性判断（合法性由 configDirOf 判）。
+ */
+function legacyLayoutHomeOf(configPath: string): string | null {
+  const dir = configDirOf(configPath);
+  if (dir === null || path.basename(dir) !== OCR_CONFIG_DIR) {
     return null;
   }
-  return path.dirname(parent);
+  return path.dirname(dir);
 }
 
 /**
  * OCR 配置文件路径：设置项 ocrConfigPath 覆盖，未覆盖时按 os.homedir() 派生。
  * 家目录展开交给官方的 `expandHomePath`，但本地保留两条它没有的判断（见
  * `expandHomeForSeparator` 与下面的绝对性检查）：直写相对路径会把配置落到
- * 「当时的工作区」，用户找不到也修不了。自定义值还必须是
- * `<X>/.opencodereview/config.json` 布局（见 layoutHomeOf）。
+ * 「当时的工作区」，用户找不到也修不了。自定义值必须是 `<dir>/config.json`。
  */
 export function resolveOcrConfigPath(
   configured: string | undefined,
@@ -120,22 +125,31 @@ export function resolveOcrConfigPath(
   if (!path.isAbsolute(expanded)) {
     throw new Error(format(messages.ocrConfigPathInvalid, { path: trimmed }));
   }
-  if (layoutHomeOf(expanded) === null) {
+  if (configDirOf(expanded) === null) {
     throw new Error(format(messages.configPathLayoutInvalid, { path: trimmed }));
   }
   return expanded;
 }
 
+/** 自定义配置路径展开并校验后，返回其目录（即 OCR_HOME）；未设置、相对路径或
+ *  basename 不是 config.json 时返回 undefined。**绝不抛错**。 */
+function configuredConfigDir(configured: string | undefined): string | undefined {
+  const trimmed = typeof configured === "string" ? configured.trim() : "";
+  const expanded = trimmed === "" ? "" : expandHomeForSeparator(trimmed, path.sep);
+  const dir = trimmed !== "" && path.isAbsolute(expanded) ? configDirOf(expanded) : null;
+  return dir ?? undefined;
+}
+
 /**
- * ocr 子进程的 HOME 重定向值：设置项命中 `<X>/.opencodereview/config.json` 布局时
- * 返回 X，否则 undefined（默认路径零重定向）。**绝不抛错**——布局/绝对性不合法时
- * 返回 undefined，让工具执行不受坏设置拖累（错误由 resolveOcrConfigPath 在端点侧
- * 报出来，卡片显示原因，"工具与设置照常可用"这个既有行为不变）。
+ * ocr 子进程的 POSIX HOME 兼容重定向值：仅当设置项命中传统
+ * `<X>/.opencodereview/config.json` 布局时返回 X；任意目录的 `<dir>/config.json` 走
+ * OCR_HOME（不回退 HOME），默认路径同样不重定向。**绝不抛错**——坏设置返回 undefined，
+ * 让工具执行不受拖累（错误由 resolveOcrConfigPath 在端点侧报出来）。
  */
 export function ocrHomeOverride(configured: string | undefined): string | undefined {
   const trimmed = typeof configured === "string" ? configured.trim() : "";
   const expanded = trimmed === "" ? "" : expandHomeForSeparator(trimmed, path.sep);
-  const home = path.isAbsolute(expanded) ? layoutHomeOf(expanded) : null;
+  const home = path.isAbsolute(expanded) ? legacyLayoutHomeOf(expanded) : null;
   return home ?? undefined;
 }
 
@@ -163,27 +177,35 @@ export function readOcrSandbox(config: OcrDeploymentInput): OcrSandboxMode {
   return raw === "inherit" ? "inherit" : "full";
 }
 
-/** ocr 子进程的 HOME 重定向值（工具执行侧专用，**不抛错**）：见 ocrHomeOverride。 */
+/** ocr 子进程的 POSIX HOME 兼容重定向值（工具执行侧专用，**不抛错**）：见 ocrHomeOverride。 */
 export function ocrHome(config: OcrDeploymentInput): string | undefined {
   return ocrHomeOverride(readOcrConfigPath(config));
 }
 
-/** OCR 子进程实际使用的 HOME：沙箱放行根必须按**同一个值**算——按 homedir() 猜，重定向部署下
- *  放行的是一个 ocr 不会写的目录，而它真写的那个照样被拒。 */
-export function ocrStateHome(config: OcrDeploymentInput): string {
-  return ocrHome(config) ?? homedir();
+/** 注入给 ocr 子进程的 `OCR_HOME`（OCR 1.14.5+ 的状态目录契约）：自定义
+ *  `<dir>/config.json` 时为其目录 `<dir>`，默认路径/坏设置返回 undefined
+ *  （不覆盖 CLI 自家默认）。 */
+export function ocrHomeEnv(config: OcrDeploymentInput): string | undefined {
+  return configuredConfigDir(readOcrConfigPath(config));
+}
+
+/** OCR 子进程实际使用的状态目录（OCR_HOME）：自定义路径时为 config.json 所在目录，
+ *  默认时 `$HOME/.opencodereview`。沙箱放行根必须按**同一个值**算——按 homedir() 猜，
+ *  重定向部署下放行的是一个 ocr 不会写的目录，而它真写的那个照样被拒。 */
+export function ocrStateDir(config: OcrDeploymentInput): string {
+  return ocrHomeEnv(config) ?? path.join(homedir(), OCR_CONFIG_DIR);
 }
 
 /** `RunTuning` / `BackgroundJob` 上那两枚部署值的合成体：每个子进程都要带同一份，
  *  合并成一次读取（也省得 host.ts 里七处各写两行、撞 max-lines 预算）。 */
 export interface SandboxDeployment {
   readonly sandbox: OcrSandboxMode;
-  readonly stateHome: string;
+  readonly stateDir: string;
 }
 
-/** 读一次部署值：沙箱档位与 OCR 的 HOME（两枚都只随部署变，不随调用变）。 */
+/** 读一次部署值：沙箱档位与 OCR 的状态目录（两枚都只随部署变，不随调用变）。 */
 export function sandboxDeployment(config: OcrDeploymentInput): SandboxDeployment {
-  return { sandbox: readOcrSandbox(config), stateHome: ocrStateHome(config) };
+  return { sandbox: readOcrSandbox(config), stateDir: ocrStateDir(config) };
 }
 
 /** 设置页数据：providers（含 hasKey）、当前 OCR 配置、get-cred 脚本存在性、降级原因。 */

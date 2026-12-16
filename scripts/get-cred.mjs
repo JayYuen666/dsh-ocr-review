@@ -20,9 +20,9 @@
 //   —— 与宿主 util/home-paths 的 resolveDshHome 优先级一致（configured > env > 默认）。
 //   第三参数由 buildApiKeyCmd（lib/config-store.ts）在写 api_key_cmd 时带上：值是
 //   **宿主进程此刻** resolveDshHome() 的解析结果。必须显式传进来的原因：设置项
-//   ocrConfigPath 会给 ocr 子进程注入 HOME（<X>/.opencodereview/config.json 布局），
-//   本脚本的 homedir() 兜底就跟着去读 X/.dsh，结果是错的；部署若用非 env 的方式指定 dsh home，
-//   env 档同样不可靠。
+//   ocrConfigPath 会重定向 ocr 子进程的状态目录（`OCR_HOME`，传统 `<X>/.opencodereview/config.json`
+//   布局另加 POSIX `HOME=<X>` 兼容前缀），本脚本的 homedir() 兜底就跟着去读别的目录，
+//   结果是错的；部署若用非 env 的方式指定 dsh home，env 档同样不可靠。
 //
 // 取值的层序必须与宿主**同源**：官方 credentials-local 的 LocalCredentialProvider
 // 按「托管文件 > 继承环境 > .env」取值，本脚本只要排得不一样，同一 ref 在两处都有值

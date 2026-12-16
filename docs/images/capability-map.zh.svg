@@ -8,7 +8,7 @@
   <desc id="desc">
     dsh 宿主通过七个工具调用外部 ocr CLI：ocr_review、ocr_scan、delegate_preview、
     delegate_rule、ocr_session、rules_check 和 ocr_llm。设置卡和后台作业留在宿主。
-    插件从 PATH 发现 CLI，核对 1.14.9 版本后调用；不安装、不升级、不包装 CLI，也不捆绑 ocr 代码。
+    插件从 PATH 发现 CLI，核对 1.14.14 版本后调用；不安装、不升级、不包装 CLI，也不捆绑 ocr 代码。
   </desc>
 
   <defs>
@@ -149,7 +149,7 @@
     <text x="94" y="424"><tspan fill="#a7c7ff" font-weight="700">设置卡：</tspan>provider 选择 / 迁移 / 测试</text>
     <text x="94" y="447">MCP 与 ChatGPT 管理</text>
     <text x="94" y="470">后台作业登记在宿主作业注册表</text>
-    <text x="832" y="424">版本核对：1.14.9</text>
+    <text x="832" y="424">版本核对：1.14.14</text>
     <text x="832" y="447">自有配置：providers + mcp_servers</text>
     <text x="832" y="470">规则层、会话、导出</text>
   </g>
