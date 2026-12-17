@@ -4,7 +4,16 @@
 // commaList 交回数组）与 test/fixtures 的真实 OCR 回执，不从实现派生。
 import { describe, it } from "vitest";
 import assert from "node:assert/strict";
-import fc from "fast-check";
+import {
+  array as fcArray,
+  assert as fcAssert,
+  constant as fcConstant,
+  integer as fcInteger,
+  oneof as fcOneof,
+  property as fcProperty,
+  string as fcString,
+  stringMatching as fcStringMatching,
+} from "fast-check";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
@@ -17,23 +26,18 @@ import { MESSAGES } from "../../lib/messages.ts";
 const { zh } = MESSAGES;
 
 /** 路径段生成域（commaList 的合法输入）。 */
-const pathItemArb = fc.array(fc.stringMatching(/^[a-z0-9_.-]{1,10}$/u), { maxLength: 8 });
+const pathItemArb = fcArray(fcStringMatching(/^[a-z0-9_.-]{1,10}$/u), { maxLength: 8 });
 /** effort 的取值范围：白名单里的写法加上任意字符串（clampEffort 的输入全集）。 */
-const effortArb = fc.oneof(
-  fc.constant("LOW"),
-  fc.constant("Medium"),
-  fc.constant("HIGH "),
-  fc.string(),
-);
+const effortArb = fcOneof(fcConstant("LOW"), fcConstant("Medium"), fcConstant("HIGH "), fcString());
 const FIXTURE = readFileSync(
   path.join(import.meta.dirname, "../fixtures/ocr-review-complete.json"),
   "utf8",
 );
 
 describe("parseReviewOutput 的全函数性", () => {
-  it("任意文本不抛；解析成功时评论与丢弃计数守恒", () => {
-    fc.assert(
-      fc.property(fc.string({ maxLength: 300 }), (text) => {
+  it("任意文本不抛；解析成功时评论与丢弃计数守恒", async () => {
+    await fcAssert(
+      fcProperty(fcString({ maxLength: 300 }), (text) => {
         const parsed = parseReviewOutput(text, zh);
         if (!parsed.ok) {
           return;
@@ -61,17 +65,17 @@ describe("parseReviewOutput 的全函数性", () => {
 });
 
 describe("redactKeyMaterial 的保守性", () => {
-  it("幂等：redact(redact(x)) === redact(x)", () => {
-    fc.assert(
-      fc.property(fc.string({ maxLength: 200 }), (text) => {
+  it("幂等：redact(redact(x)) === redact(x)", async () => {
+    await fcAssert(
+      fcProperty(fcString({ maxLength: 200 }), (text) => {
         assert.equal(redactKeyMaterial(redactKeyMaterial(text)), redactKeyMaterial(text));
       }),
     );
   });
 
-  it("独立 key（随机段 ≥20 且含数字/大写）恒被抹；纯小写短串（词/路径形态）刻意不抹", () => {
-    fc.assert(
-      fc.property(fc.integer({ min: 20, max: 60 }), (length) => {
+  it("独立 key（随机段 ≥20 且含数字/大写）恒被抹；纯小写短串（词/路径形态）刻意不抹", async () => {
+    await fcAssert(
+      fcProperty(fcInteger({ min: 20, max: 60 }), (length) => {
         // STANDALONE_KEY 的随机段 ≥20；sk- 前缀走 KNOWN_KEY_PREFIX（连路径豁免都不给）。
         const mixed = "aB1".repeat(Math.ceil(length / 3)).slice(0, length);
         const sk = `sk-${mixed}`;
@@ -95,14 +99,14 @@ describe("parseOcrVersion 的形状契约", () => {
     assert.equal(parseOcrVersion("open-code-review v1.13.3 darwin/arm64\n"), "1.13.3");
   });
 
-  it("升级提示混入另一版本号时仍锚定产品名那一版（探针实测 1.13.3 胜出）；无锚文本回 null", () => {
+  it("升级提示混入另一版本号时仍锚定产品名那一版（探针实测 1.13.3 胜出）；无锚文本回 null", async () => {
     assert.equal(
       parseOcrVersion("有新版本 v9.9.9 可用，当前 open-code-review 1.13.3 darwin/arm64"),
       "1.13.3",
     );
     assert.equal(parseOcrVersion("没有任何版本号的普通输出"), null);
-    fc.assert(
-      fc.property(fc.string({ maxLength: 120 }), (text) => {
+    await fcAssert(
+      fcProperty(fcString({ maxLength: 120 }), (text) => {
         const parsed = parseOcrVersion(text);
         assert.ok(parsed === null || /^\d+\.\d+\.\d+$/u.test(parsed));
       }),
@@ -111,9 +115,9 @@ describe("parseOcrVersion 的形状契约", () => {
 });
 
 describe("commaList 与 clampEffort 的取值域", () => {
-  it("commaList 交回验证后的数组：项全 trim 非空；空输入回空数组", () => {
-    fc.assert(
-      fc.property(pathItemArb, (items) => {
+  it("commaList 交回验证后的数组：项全 trim 非空；空输入回空数组", async () => {
+    await fcAssert(
+      fcProperty(pathItemArb, (items) => {
         const validated = commaList(items, "paths", 32, zh);
         assert.ok(Array.isArray(validated));
         for (const part of validated) {
@@ -125,9 +129,9 @@ describe("commaList 与 clampEffort 的取值域", () => {
     assert.deepEqual(commaList([], "paths", 32, zh), []);
   });
 
-  it("clampEffort：白名单之外总是回 fallback；比较大小写不敏感并统一处理", () => {
-    fc.assert(
-      fc.property(effortArb, (value) => {
+  it("clampEffort：白名单之外总是回 fallback；比较大小写不敏感并统一处理", async () => {
+    await fcAssert(
+      fcProperty(effortArb, (value) => {
         const clamped = clampEffort(value, "medium");
         assert.ok(["low", "medium", "high"].includes(clamped), value);
       }),

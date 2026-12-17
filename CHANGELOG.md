@@ -6,6 +6,18 @@
 之外的小节（如 `Docs`、`Verification`）。条目自 0.1.0 起；更早的
 1.0.0 / 0.6.x 是作用域迁移前的历史编号，npm 已永久记录，不在本文件重建。
 
+## 0.2.1
+
+### rc.3 宿主线与工具链同步
+
+本版跟随 dsh `0.3.0-rc.3` 宿主线，并同步共享 oxfmt 基线、fast-check 5 与 `js-yaml` 5.6.0。
+
+#### Changed
+
+- **宿主线前移到 `0.3.0-rc.3`。** `engines.dsh`、`@deepseek-ai/dsh-*` peer 与精确 devDependencies 统一到 `0.3.0-rc.3`，`@deepseek-ai/cordis` 4.2.1、`@deepseek-ai/schemastery` 3.20.1；两份 README 的宿主窗口与依赖核对说明同步。
+- **`js-yaml` 精确钉版升到 `5.6.0`。** `scripts/get-cred.mjs` 的凭据文档读取随之验证，`THIRD_PARTY_NOTICES.md` 的版本同步。
+- **工具链与共享配置。** `oxfmt.config.ts` 改用 `@jayyuen66/dsh-plugin-shared/config/oxfmt`；`fast-check` 升到 `5.0.0`，属性测试改为具名导入、`property` 与异步 `await fc.assert`；锁文件与 `.gates/baseline.json` 随根 catalog 重算。
+
 ## 0.2.0
 
 ### dsh `0.3.0-rc.2` 宿主适配
