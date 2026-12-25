@@ -5,7 +5,9 @@ import { createOcrReader } from "../src/remote.ts";
 import { OCR_REMOTE_NAMESPACE } from "../lib/remote-shape.ts";
 
 describe("ocr 客户端读取器 saveMcp", () => {
-  it("revision 缺席只发 json；有基线时原样带上", async () => {
+  it("挂载后按 remote: 关联键读取，且 revision 缺席只发 json", async () => {
+    // 期望字符串独立写死，避免 namespace 常量、模板拼接和 shared 构造函数同时漂移。
+    assert.equal(`remote:${OCR_REMOTE_NAMESPACE}`, "remote:ocrReview");
     const sent: unknown[] = [];
     const namespace = {
       providers: async () => ({ ok: true, providers: [] }),
@@ -26,7 +28,7 @@ describe("ocr 客户端读取器 saveMcp", () => {
         if (name === "remote") {
           return { $mount: async (): Promise<void> => undefined };
         }
-        return name === `remote.${OCR_REMOTE_NAMESPACE}` ? namespace : undefined;
+        return name === `remote:${OCR_REMOTE_NAMESPACE}` ? namespace : undefined;
       },
     });
     await reader.saveMcp("{}");

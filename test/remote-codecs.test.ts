@@ -34,6 +34,28 @@ describe("ocr 客户端 strict codec", () => {
     assert.deepEqual(codecOf("chatGpt").parse({ model: "gpt-6" }), { model: "gpt-6" });
   });
 
+  it("auth 允许空请求、空白账号和可裁剪账号，非法值被拒绝", () => {
+    const parseAuth = codecOf("auth").parse;
+    assert.deepEqual(parseAuth({}), {});
+    assert.deepEqual(parseAuth({ account: "   " }), { account: "" });
+    assert.deepEqual(parseAuth({ account: " acct-1 " }), {
+      account: "acct-1",
+    });
+
+    for (const account of [1, true, null, {}, [], "a\nb", "a\tb", "a\u0000b", "a".repeat(1025)]) {
+      assert.throws(
+        () => parseAuth({ account }),
+        /account/u,
+        `account=${JSON.stringify(account)} 应被拒绝`,
+      );
+    }
+
+    const unicodeAccount = parseAuth({
+      account: "😀".repeat(512),
+    }) as { account: string };
+    assert.equal(unicodeAccount.account.length, 1024);
+  });
+
   it("缺字段 / 错类型都被拒绝，并给出字段路径", () => {
     assert.throws(() => codecOf("select").parse({ provider: "p" }), /model/u);
     assert.throws(() => codecOf("select").parse("not-an-object"), /object/u);

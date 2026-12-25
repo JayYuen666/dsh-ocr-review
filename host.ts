@@ -153,6 +153,7 @@ import {
   buildLlmCommand,
   buildLlmTestCommand,
   buildAuthStatusCommand,
+  buildOcrHelpCommand,
   CHATGPT_LOGIN_COMMAND,
   buildVersionCommand,
   parseOcrVersion,
@@ -170,7 +171,11 @@ import type {
   OcrInstallPreference,
   ShellDialect,
 } from "./lib/cli.ts";
+import { resolveOcrCapabilities } from "./lib/capabilities.ts";
+import { delegatePreviewParameters, delegateRuleParameters } from "./lib/delegate-schema.ts";
+import { ocrProbeHealth } from "./lib/probe-health.ts";
 import { clampEffort } from "./lib/argv-guard.ts";
+import { prepareAuthAccount } from "./lib/auth-request.ts";
 import {
   parsePreviewOutput,
   parseDelegatePreview,
@@ -202,6 +207,7 @@ import type { OcrSandboxMode } from "./lib/ocr-config.ts";
 import { OCR_REFUSE_STATUS, OCR_REMOTE_NAMESPACE } from "./lib/remote-shape.ts";
 import type {
   OcrAuthReply,
+  OcrAuthRequest,
   OcrChatGptReply,
   OcrChatGptRequest,
   OcrMcpReply,
@@ -1378,10 +1384,10 @@ function define(host: HostCtx, config: Config, spec: ToolSpec): void {
 /**
  * OCR 原生数值参数的 tool schema 片段（忠实透传语义，桥接层不设钳制）。
  * unit 区分 review（每组）/ scan（每文件）的措辞；maxToolsTemplate 也按命令分开，因为
- * 两侧的 --max-tools 语义本就不同：1.13.5 起 review 把 1-49 抬到 50、≥50 精确生效（模板默认
- * 100，传 50-99 会把上限压到该值）；scan 仍只在大于模板默认时生效、1-49 也不抬。
- * 语言随设置页偏好走；OCR 侧语义见 shared_flags.go 的 registerReviewFlags/registerScanFlags
- * 与 review_cmd.go 的 resolveReviewMaxTools。
+ * 两侧的模板默认值不同（review 100、scan 60）。OCR 1.15.1 起 --max-tools 在两边都是上限：
+ * 1-49 由 OCR 抬到 50、≥50 精确生效（review 的 50-99 与 scan 的 50-59 都会下调模板默认值）。
+ * 语言随设置页偏好走；OCR 侧语义见 shared_flags.go 的 addMaxToolsFlag / validateMaxTools
+ * 与 review_cmd.go 的 resolveMaxTools。
  */
 function tuningParams(
   messages: OcrReviewMessages,
@@ -1513,8 +1519,7 @@ export interface Config {
   scanConcurrency: Volatile<number>;
   /**
    * `ocr_scan` 的 `--max-tools` 缺省值（单文件工具调用轮数上限）。0 = 不传，用 OCR 模板
-   * 的 60。**语义与 review 不同：scan 只升不降**（`scan_cmd.go` 里
-   * `if opts.maxTools > scanTpl.MaxToolRequestTimes` 才赋值），所以小于 60 的值等于没设。
+   * 的 60。1–49 由 OCR 抬到 50（并写 stderr 告警），≥50 精确生效，50–59 会下调模板默认 60。
    * 部署级：它是「一次扫描允许跑多久」的部署决定，不是随时要翻的开关。
    */
   scanMaxTools: number;
@@ -2062,6 +2067,8 @@ async function probeReply(deps: ProbeEndpointDeps): Promise<OcrProbeReply> {
     const status = deps.availability();
     const consistent = probe.version === null ? null : probe.version === EXPECTED_OCR_CLI_VERSION;
     const showCommand = consistent === false || status.source === "none";
+    const installText = ocrInstallText(status, deps.config, messages);
+    const health = ocrProbeHealth({ status, probe, consistent, installText, messages });
     return {
       ok: probe.ok,
       version: probe.version,
@@ -2069,7 +2076,8 @@ async function probeReply(deps: ProbeEndpointDeps): Promise<OcrProbeReply> {
       consistent,
       output: probe.output,
       reason: probe.reason,
-      changeText: showCommand ? ocrInstallText(status, deps.config, messages) : "",
+      changeText: showCommand ? installText : "",
+      health,
     };
   } catch (error) {
     // shell 服务本身抛错（不是非零退出）也要回可读回执，理由同 migrate。
@@ -2201,11 +2209,62 @@ async function saveMcpReply(request: unknown, deps: SelectEndpointDeps): Promise
   }
 }
 
-async function authReply(deps: SelectEndpointDeps): Promise<OcrAuthReply> {
+interface AuthEndpointDeps extends SelectEndpointDeps {
+  readonly extras: EndpointExtras;
+}
+
+async function readAuthStatusHelp(deps: AuthEndpointDeps): Promise<string | null> {
   try {
     const { exitCode, output } = await runCollect(
       deps.host,
-      withHomeEnv(buildAuthStatusCommand(), ocrHome(deps.config)),
+      withHomeEnv(buildOcrHelpCommand("authStatus"), ocrHome(deps.config)),
+      process.env["HOME"] ?? "/",
+      {
+        timeoutMs: deps.config.llmTestTimeoutMs,
+        stdoutMaxBytes: deps.config.stdoutMaxBytes,
+        env: ocrProcessEnv(deps.config),
+        ...sandboxDeployment(deps.config),
+      },
+    );
+    if (exitCode !== 0) {
+      return null;
+    }
+    const help = stripAnsi(output);
+    return help.trim() === "" ? null : help;
+  } catch {
+    return null;
+  }
+}
+
+async function authReply(request: unknown, deps: AuthEndpointDeps): Promise<OcrAuthReply> {
+  const messages = deps.messages();
+  const prepared = prepareAuthAccount(request, messages);
+  if (!prepared.ok) {
+    return {
+      ok: false,
+      error: prepared.error,
+      status: OCR_REFUSE_STATUS.invalid,
+    };
+  }
+  const { account } = prepared;
+  try {
+    if (account !== "") {
+      const help = await readAuthStatusHelp(deps);
+      const capabilities = resolveOcrCapabilities({
+        version: deps.extras.versionSink.value,
+        authStatusHelp: help,
+      });
+      if (capabilities.authStatusAccount === false) {
+        return {
+          ok: false,
+          error: messages.authAccountUnsupported,
+          status: OCR_REFUSE_STATUS.invalid,
+        };
+      }
+    }
+    const { exitCode, output } = await runCollect(
+      deps.host,
+      withHomeEnv(buildAuthStatusCommand(account, messages), ocrHome(deps.config)),
       process.env["HOME"] ?? "/",
       {
         timeoutMs: deps.config.llmTestTimeoutMs,
@@ -2315,9 +2374,9 @@ export class OcrReviewRemoteService extends TypertRemoteService {
     return saveMcpReply(request, this.deps);
   }
 
-  /** 只读查询 ChatGPT 登录态；登录命令原样带回给卡片显示。 */
-  public async auth(): Promise<OcrAuthReply> {
-    return authReply(this.deps);
+  /** 只读查询 ChatGPT 登录态；可指定注册账号，登录命令原样带回给卡片显示。 */
+  public async auth(request?: OcrAuthRequest): Promise<OcrAuthReply> {
+    return authReply(request, this.deps);
   }
 
   /** 切到 ChatGPT provider 并写模型；key 由 OCR 的 auth 凭据库管，不写明文。 */
@@ -2781,26 +2840,7 @@ function registerDelegatePreviewTool(
   define(host, config, {
     name: "ocr_delegate_preview",
     description: msgs.previewToolDescription,
-    parameters: {
-      type: "object",
-      additionalProperties: false,
-      properties: {
-        repo: { type: "string", description: msgs.paramRepo },
-        scope: {
-          type: "string",
-          enum: ["workspace", "commit", "branch"],
-          description: msgs.paramScope,
-        },
-        commit: { type: "string", description: msgs.paramCommitShort },
-        from: { type: "string", description: msgs.paramFromShort },
-        to: { type: "string", description: msgs.paramToShort },
-        background: { type: "string", description: msgs.paramBackgroundPreview },
-        backgroundFile: { type: "string", description: msgs.paramBackgroundFile },
-        exclude: { type: "array", items: { type: "string" }, description: msgs.paramExcludeShort },
-        rule: { type: "string", description: msgs.paramRule },
-        maxGitProcs: { type: "integer", description: msgs.paramMaxGitProcs },
-      },
-    },
+    parameters: delegatePreviewParameters(msgs),
     concurrencySafe: true,
     schema: PREVIEW_OUTPUT_SCHEMA,
     run: async (args, exec) => {
@@ -2873,20 +2913,7 @@ function registerDelegateRuleTool(
   define(host, config, {
     name: "ocr_delegate_rule",
     description: msgs.ruleToolDescription,
-    parameters: {
-      type: "object",
-      additionalProperties: false,
-      properties: {
-        repo: { type: "string", description: msgs.paramRepo },
-        paths: {
-          type: "array",
-          items: { type: "string" },
-          description: msgs.paramPaths,
-        },
-        rule: { type: "string", description: msgs.paramRule },
-      },
-      required: ["paths"],
-    },
+    parameters: delegateRuleParameters(msgs),
     concurrencySafe: true,
     schema: RULES_OUTPUT_SCHEMA,
     run: async (args, exec) => {
@@ -2896,10 +2923,7 @@ function registerDelegateRuleTool(
       const cliStatus = probe();
       assertOcrPresent(cliStatus, runMsgs, ocrInstallText(cliStatus, config, runMsgs));
       const repo = ocrRepo(args, exec, runMsgs);
-      const { command, workdir } = buildDelegateRuleCommand(
-        { repo, paths: args["paths"], rule: args["rule"] },
-        runMsgs,
-      );
+      const { command, workdir } = buildDelegateRuleCommand({ ...args, repo }, runMsgs);
       const stdout = await runForeground(
         host,
         withHomeEnv(command, ocrHome(config)),

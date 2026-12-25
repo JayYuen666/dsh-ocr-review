@@ -38,6 +38,7 @@ import {
   shq,
 } from "./argv-guard.ts";
 import type { ReviewOutputFormat } from "./argv-guard.ts";
+import { AUTH_ACCOUNT_MAX_LENGTH, normalizeAuthAccount } from "./remote-shape.ts";
 
 /** Homebrew 安装路径（`Cellar` / `Homebrew` 任一段）。 */
 const HOMEBREW_PATH = /(?:^|[/\\])(?:Cellar|Homebrew)(?:[/\\]|$)/iu;
@@ -66,6 +67,8 @@ const SESSION_FILTER_LIST_LIMIT = 50;
 const RULE_FILE_MAX_BYTES = 256 * 1024;
 const BACKGROUND_FILE_MAX_BYTES = 1024 * 1024;
 const MAX_GIT_PROCS_FLAG = "--max-git-procs";
+export const BACKGROUND_FILE_FLAG = "--background-file";
+const PROVIDER_FLAG = "--provider";
 /** `review` / `scan` / `delegate preview` 共用：四类命令构造各自转发同一枚上限。 */
 const MAX_TOKENS_FLAG = "--max-tokens";
 
@@ -82,7 +85,7 @@ const BACKGROUND_FLAG = "--background";
  * test/readme-parity.test.ts 再断言两侧 README 写的也是它。三处只有一处是人写的、
  * 靠门禁钉住另两处，就不会出现「README 教用户装 A、代码按 B 校验」这种两边各自自洽的错误。
  */
-export const EXPECTED_OCR_CLI_VERSION = "1.14.14";
+export const EXPECTED_OCR_CLI_VERSION = "1.15.1";
 
 /** 报错用的值形态（永不调用可能被劫持的 toJSON/toString）。host.ts 的入参闸
  *  （effort、wait）复用同一种做法，所以导出。 */
@@ -337,7 +340,8 @@ function selectionFlags(
   if (rule !== null) {
     parts.push("--rule", shq(rule));
   }
-  pushIntFlag(parts, MAX_GIT_PROCS_FLAG, args.maxGitProcs, 1, messages);
+  // 上游 shared_flags.go 只注册 IntVar 且未设下界；0 是合法显式值，不能在插件侧提前拒绝。
+  pushIntFlag(parts, MAX_GIT_PROCS_FLAG, args.maxGitProcs, 0, messages);
   return parts;
 }
 
@@ -463,7 +467,7 @@ function pushTextFlag(
 function backgroundFlags(args: ReviewScopeArgs, messages: OcrReviewMessages): string[] {
   const parts: string[] = [];
   pushTextFlag(parts, BACKGROUND_FLAG, args.background, messages);
-  pushTextFlag(parts, "--provider", args.provider, messages);
+  pushTextFlag(parts, PROVIDER_FLAG, args.provider, messages);
   pushTextFlag(parts, "--model", args.model, messages);
   return parts;
 }
@@ -817,6 +821,17 @@ export function buildVersionCommand(): string {
   return `${ocrCommand()} version`;
 }
 
+const OCR_HELP_COMMANDS = {
+  authStatus: ["auth", "status"],
+  delegateRule: ["delegate", "rule"],
+  scan: ["scan"],
+} as const;
+
+/** 只读 `--help` 探测；命令片段均为静态白名单，不接受用户输入。 */
+export function buildOcrHelpCommand(name: keyof typeof OCR_HELP_COMMANDS): string {
+  return `${ocrCommand()} ${OCR_HELP_COMMANDS[name].join(" ")} --help`;
+}
+
 /**
  * 从 `ocr version` 的回执里取版本号。上游那句自述是 `open-code-review <Version> <os>/<arch>`
  * （`cmd/opencodereview/root.go` 的 versionString），而 `<Version>` 有两种**都在野外**的形态：
@@ -911,7 +926,7 @@ export function buildReviewCommand(
     messages,
   );
   if (backgroundFile !== null) {
-    parts.push("--background-file", shq(backgroundFile));
+    parts.push(BACKGROUND_FILE_FLAG, shq(backgroundFile));
   }
   if (resume !== "") {
     parts.push("--resume", shq(resume));
@@ -952,7 +967,7 @@ export function buildScanCommand(
   }
   if (!preview) {
     pushTextFlag(parts, "--batch", args.batch, messages);
-    pushTextFlag(parts, "--provider", args.provider, messages);
+    pushTextFlag(parts, PROVIDER_FLAG, args.provider, messages);
     pushTextFlag(parts, "--model", args.model, messages);
     pushIntFlag(parts, "--concurrency", args.concurrency, 1, messages);
     pushIntFlag(parts, "--timeout", args.timeoutMinutes, 0, messages);
@@ -1018,14 +1033,20 @@ export function buildDelegatePreviewCommand(
     messages,
   );
   if (backgroundFile !== null) {
-    parts.push("--background-file", shq(backgroundFile));
+    parts.push(BACKGROUND_FILE_FLAG, shq(backgroundFile));
   }
   return { command: parts.join(" "), workdir: repo };
 }
 
 /** 构造 `ocr delegate rule` 命令（路径为位置参数，逐条 shq 转义）。 */
+export interface DelegateRuleArgs extends DelegatePreviewArgs {
+  /** 工具 schema 的旧范围字段；构造命令时归一到 OCR 的 from/to/commit。 */
+  mode?: unknown;
+  paths?: unknown;
+}
+
 export function buildDelegateRuleCommand(
-  args: { repo: unknown; paths?: unknown; rule?: unknown },
+  args: DelegateRuleArgs,
   messages: OcrReviewMessages,
 ): BuiltCommand {
   const repo = assertAbsoluteRoot(args.repo, messages);
@@ -1037,12 +1058,31 @@ export function buildDelegateRuleCommand(
   if (paths.length === 0) {
     throw new Error(messages.pathsRequired);
   }
+  const scopeArgs: ReviewScopeArgs = {
+    ...args,
+    scope: args.scope ?? args.mode,
+  };
   // 位置参数以 -- 分隔，避免路径以 '-' 开头被当 flag（clap 同 zvec-grep 处理，
-  // cobra 实测支持 -- 分隔）。--rule 必须放在 -- 之前，否则会被当成位置参数。
-  const parts: string[] = [ocrCommand(), "delegate", "rule", "--format", "json"];
-  const rule = repoFileOf(args.rule, repo, "rule", RULE_FILE_MAX_BYTES, messages);
-  if (rule !== null) {
-    parts.push("--rule", shq(rule));
+  // cobra 实测支持 -- 分隔）。所有选项必须放在 -- 之前，否则会被当成位置参数。
+  const parts: string[] = [
+    ocrCommand(),
+    "delegate",
+    "rule",
+    "--format",
+    "json",
+    ...scopeFlags(scopeArgs, messages),
+    ...selectionFlags(scopeArgs, repo, messages),
+  ];
+  pushTextFlag(parts, BACKGROUND_FLAG, args.background, messages);
+  const backgroundFile = repoFileOf(
+    args.backgroundFile,
+    repo,
+    "backgroundFile",
+    BACKGROUND_FILE_MAX_BYTES,
+    messages,
+  );
+  if (backgroundFile !== null) {
+    parts.push(BACKGROUND_FILE_FLAG, shq(backgroundFile));
   }
   parts.push("--", ...paths);
   return { command: parts.join(" "), workdir: repo };
@@ -1077,9 +1117,36 @@ export function buildLlmCommand(action: "providers" | "models"): string {
   return `${ocrCommand()} llm ${sub}${json} --color never`;
 }
 
-/** `ocr auth status`：卡片只读查询 ChatGPT 登录态。 */
-export function buildAuthStatusCommand(): string {
-  return `${ocrCommand()} auth status --provider chatgpt --color never`;
+/** `ocr auth status`：卡片只读查询 ChatGPT 登录态；account 是全局持久旗标。 */
+export function buildAuthStatusCommand(account: unknown, messages: OcrReviewMessages): string {
+  const parts = [ocrCommand(), "auth", "status", "--provider", "chatgpt", "--color", "never"];
+  const accountResult = normalizeAuthAccount(account);
+  if (!accountResult.ok) {
+    if (accountResult.reason === "notString") {
+      throw new TypeError(
+        format(messages.mustBeString, {
+          name: "account",
+          received: describeValue(account),
+        }),
+      );
+    }
+    if (
+      accountResult.reason === "controlCharacter" &&
+      typeof account === "string" &&
+      account.includes("\u0000")
+    ) {
+      throw new Error(format(messages.noNulBytes, { name: "account" }));
+    }
+    throw new Error(
+      format(messages.authAccountInvalid, {
+        max: String(AUTH_ACCOUNT_MAX_LENGTH),
+      }),
+    );
+  }
+  if (accountResult.account !== "") {
+    parts.push("--account", shq(accountResult.account));
+  }
+  return parts.join(" ");
 }
 
 /** 登录动作保持人工执行（OAuth 要浏览器 + 本地回调），卡片只显示这条命令。 */

@@ -6,6 +6,28 @@
 之外的小节（如 `Docs`、`Verification`）。条目自 0.1.0 起；更早的
 1.0.0 / 0.6.x 是作用域迁移前的历史编号，npm 已永久记录，不在本文件重建。
 
+## 0.2.2
+
+### dsh `0.4.0-alpha.1` 宿主适配
+
+工作区已有的宿主依赖移动沿用 `0.4.0-alpha.1` 范围；本版不改版本号，也不改变该支持窗口。
+
+#### Added
+
+- **补齐 OCR 1.15.1 委托参数。** `ocr_delegate_rule` 与 `ocr_delegate_preview` 的 schema、参数校验、命令拼装、中英文说明、README/DETAIL 与测试覆盖 `--from`、`--to`、`-c/--commit`、`-b/--background`、`-B/--background-file`、`--exclude` 和 `--max-git-procs`。上游 `delegate_cmd.go` 只设置 `--max-git-procs` 默认值 16，没有插件侧最小值 1；本包因此接受显式 `0` 并原样透传。
+- **ChatGPT 账号查询。** 设置卡新增可选账号输入；`auth status` Remote 请求改为 `{ account }`，空账号或纯空白归一为 `{}`。非字符串、包含换行/NUL 等 C0 控制字符或超过 1024 个 JavaScript 字符的账号，会在客户端和宿主 Remote 层被拒绝。账号非空时先读取 `ocr auth status --help`，成功帮助中没有 `--account` 注册行时返回中文或英文版本提示且不执行状态命令；帮助缺失且版本恰为 1.15.1 时按已核实基线继续，其他版本保持未知且不阻断实际状态查询。
+- **运行时能力探测。** 新增零外部依赖的 `lib/capabilities.ts`，解析委托、认证、scan、配置键和模型输出，保留 `supported`、`unsupported`、`unknown` 三态及 1.15.1 基线。空白帮助视为没有有效探测文本；成功解析出的正反结果优先于基线。上游尚未发布的 `scan --branch`、`llm.max_retries` 与 Claude 5.6 模型标识没有被加入当前工具 schema 或预设清单；新增解析、基线合并和不支持分支测试。
+- **与官方 OCR 健康面的字段对齐。** 版本探测成功回执新增 `health` 对象，字段为 `status`、`executable`、`version`、`detail`，状态映射与上游当前 DSH 集成的 `ocr_health` 一致。本包不注册 `ocr_health` 工具或 `ocr-health` 命令。
+
+#### Changed
+
+- **Remote 客户端键收口。** 删除 `lib/remote-shape.ts` 中的模板字符串常量 `OCR_REMOTE_CLIENT_SERVICE_KEY`，由 `src/remote.ts` 调用 shared 导出的 `remoteServiceKey(OCR_REMOTE_NAMESPACE)` 构造；`remote:ocrReview` 期望在读取器边界测试中独立写死。`lib/remote-shape.ts` 继续作为无外部导入的共享类型叶子，只保留命名空间常量和请求/回执类型。该导出由 shared 0.3.8 首次提供；shared 0.3.8 已发布，伞根 catalog 现为 `^0.3.8`。
+- **peerDependencies 精确化。** `react-dom` 只被客户端测试的 `createRoot` 使用，从 peer 与 `peerDependenciesMeta` 移除，仍保留在 devDependencies。`@deepseek-ai/dsh-fs-patch` 没有被本仓运行期直接导入；当前 shared manifest 将它作为普通依赖，因此也从本包 peer 移除，devDependencies 保留用于类型和工具链对齐。`@deepseek-ai/dsh-output-retention` 仍由 shared 的运行期文本模块值导入，保留为非可选 peer；`dsh-jobs`、`dsh-tools`、`dsh-shell`、`dsh-settings` 等仅类型或由宿主注入服务的包不新增运行期 peer。
+- **官方 bundle 共存文档。** README 中英文、两份 DETAIL 和 locale 元信息说明：上游当前源码的 DSH 集成只暴露 `ocr_health` 与 `ocr-health` 斜杠命令，不暴露本包的 `ocrReview` 命名空间或七个评审工具；同时如实记录其声明的宿主窗口为 `0.2.2-rc.5 || 0.3.0-rc.4`，与当前 `^0.4.0-alpha.1` 装载线的真实同时激活尚未做 profile 实测，本版没有修改 `engines.dsh`。
+- **文档与测试同步。** 委托参数映射、账号字段、能力探测边界、Remote 键和依赖口径同步到中英文 README、DETAIL、locale 与测试夹具；删除“并发数最小为 1”等与上游源码不一致的描述。
+
+- **第三方依赖与 CI 工具链升级。** `js-yaml` 5.6.0→5.6.1、`fast-check` 5.0.0→5.0.1；`THIRD_PARTY_NOTICES.md` 同步 js-yaml 版本；根 catalog 工具链与 overrides 同步到 registry 最新；pnpm 版本升到 12.30.1，CI Node 矩阵覆盖 24.22.3 与 26.15.1，`engines.node` 对齐宿主支持范围 `^24.22.3 || >=26.13.1`（24.x 线为 24.22.3 及以上，或 26.13.1 及以上），workflow 的 `codeql-action` 锁版升到 v4.39.7。
+
 ## 0.2.1
 
 ### rc.3 宿主线与工具链同步

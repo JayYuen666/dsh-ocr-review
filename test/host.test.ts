@@ -1009,7 +1009,7 @@ const DEPLOYMENT = [
   "stdoutMaxBytes",
   // 工具级墙钟预算：宿主只读注册时那一份，所以必须是部署值而不是 volatile 设置项。
   "toolTimeoutMs",
-  // scan 的另三个旋钮：maxTools 在 OCR 侧只升不降（小于模板默认 60 完全无效），
+  // scan 的另三个旋钮：maxTools 自 OCR 1.15.1 起与 review 同为上限语义（1-49 抬到 50），
   // noPlan/noDedup 关掉的是整条流水线的一环——三枚都不是「随手调一下」的量。
   "scanMaxTools",
   "scanNoDedup",

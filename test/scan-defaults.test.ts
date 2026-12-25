@@ -82,6 +82,15 @@ describe("applyScanDefaults：只补缺的，且 0/false 不落键", () => {
     expect("noDedup" in filled).toBe(false);
   });
 
+  it.each([1, 49, 50, 59])(
+    "scanMaxTools=%i 原样补入，由 OCR 自己按 --max-tools 的上限语义处理",
+    (scanMaxTools) => {
+      const filled = applyScanDefaults({ repo: "/repo" }, configOf({ scanMaxTools }));
+
+      expect(filled["maxTools"]).toBe(scanMaxTools);
+    },
+  );
+
   it("布尔位打开 ⇒ 落 true；打开的那一位不影响另一位", () => {
     const onlyPlan = applyScanDefaults({ repo: "/repo" }, configOf({ scanNoPlan: true }));
 

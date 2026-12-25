@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1180" height="852" viewBox="0 0 1180 852" preserveAspectRatio="xMidYMid meet" overflow="hidden"
      class="dsh-ocs" role="img" aria-labelledby="dsh-ocs-title" aria-describedby="dsh-ocs-desc" xml:lang="en" lang="en">
   <title id="dsh-ocs-title">DSH PLUGIN · Settings card: ten controls and two admin blocks</title>
-  <desc id="dsh-ocs-desc">The settings card has three sections: Model with Provider, Model, effort, language and autoVerify; Review parameters with maxComments, foregroundWaitMinutes and ocrConfigPath; Scan depth with scanMaxTokens and scanConcurrency &#x2014; ten controls. Below the card sit MCP servers and ChatGPT admin blocks; keys are written only as api_key_cmd, never plaintext.</desc>
+  <desc id="dsh-ocs-desc">The settings card has three sections: Model with Provider, Model, effort, language and autoVerify; Review parameters with maxComments, foregroundWaitMinutes and ocrConfigPath; Scan depth with scanMaxTokens and scanConcurrency &#x2014; ten controls. Below the card sit MCP servers and ChatGPT admin blocks; the ChatGPT block accepts an optional account for auth status --account; keys are written only as api_key_cmd, never plaintext.</desc>
   <defs>
     <linearGradient id="dsh-ocs-bg" x2="100%" y2="100%"><stop stop-color="#0c1018"/><stop offset="100%" stop-color="#090c13"/></linearGradient>
     <linearGradient id="dsh-ocs-accent"><stop stop-color="#8db7ff"/><stop offset="100%" stop-color="#b69aff"/></linearGradient>
@@ -57,7 +57,7 @@
     <rect x="56" y="644" width="1068" height="180" rx="16" class="ocs-panel"/><path d="M76 686H1104M578 698V746" class="ocs-rule"/>
     <text x="76" y="674" class="ocs-heading">Two admin blocks below the card</text><text x="1104" y="674" text-anchor="end">they write OCR's own config</text>
     <text x="76" y="706" class="ocs-label" fill="#7aaaff">MCP SERVERS</text><text x="76" y="724">JSON ≤64 KiB · writes mcp_servers only <tspan x="76" y="741">stale revision rejects all; stdio human-only</tspan></text>
-    <text x="598" y="706" class="ocs-label" fill="#7aaaff">CHATGPT</text><text x="598" y="724">read-only auth status · writes model slug <tspan x="598" y="741">login stays in terminal; no key stored</tspan></text>
+    <text x="598" y="706" class="ocs-label" fill="#7aaaff">CHATGPT</text><text x="598" y="724">read-only auth status [--account] · writes model slug <tspan x="598" y="741">optional account; login stays in terminal; no key stored</tspan></text>
     <rect x="76" y="758" width="1028" height="48" rx="8" fill="#f7ad31" fill-opacity=".10" stroke="#f7ad31" stroke-opacity=".36"/>
     <text x="90" y="777" class="ocs-label" fill="#f7ad31">KEY BOUNDARY</text><text x="222" y="777">config stores api_key_cmd, never plaintext</text><text x="598" y="777">missing helper warns, no unauthenticated call</text>
     <text x="222" y="794">The card never stores keys; plaintext migration only happens when the CLI can resolve the key at runtime.</text>

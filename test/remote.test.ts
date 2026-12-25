@@ -25,6 +25,8 @@ import { OCR_DESCRIPTORS, createOcrReader } from "../src/remote.ts";
 
 /** 建过的临时家目录：文件级 `afterAll` 统一删除，避免每跑一轮就在 /tmp 留一批。 */
 const TEMP_HOMES: string[] = [];
+const AUTH_STATUS_HELP_PATTERN = /auth status --help/u;
+const LOGGED_IN_ACCOUNT_OUTPUT = "Logged in as acct-1";
 
 /** 每个用例一份临时 OCR 配置位置：`<X>/.opencodereview/config.json` 是唯一被接受的布局。 */
 function freshConfigPath(): string {
@@ -553,6 +555,147 @@ describe("设置卡的 Remote（宿主的读取接口与客户端的消费侧）
       }
     });
 
+    it("auth：指定账号时先探测 --account，支持则把账号透传给状态命令", async () => {
+      const help = [
+        "Global Flags:",
+        "      --account string    ChatGPT registration client ID",
+      ].join("\n");
+      const { deps, commands } = depsOf({
+        scripts: [
+          { exitCode: 0, stdout: help },
+          { exitCode: 0, stdout: LOGGED_IN_ACCOUNT_OUTPUT },
+        ],
+      });
+      const reply = await serviceOf(deps).auth({ account: "acct-1" });
+
+      assert.equal(reply.ok, true);
+      assert.equal(reply.output, LOGGED_IN_ACCOUNT_OUTPUT);
+      assert.match(commands[0] ?? "", AUTH_STATUS_HELP_PATTERN);
+      assert.match(commands[1] ?? "", /auth status --provider chatgpt.*--account 'acct-1'/u);
+    });
+
+    it("auth：旧 CLI 明确没有 --account 时返回版本提示，且不执行状态查询", async () => {
+      const { deps, commands, versionSink } = depsOf({
+        scripts: [{ exitCode: 0, stdout: "Usage: ocr auth status [flags]" }],
+      });
+      versionSink.value = EXPECTED_OCR_CLI_VERSION;
+      const reply = await serviceOf(deps).auth({ account: "acct-1" });
+
+      assert.deepEqual(reply, {
+        ok: false,
+        error: MESSAGES.zh.authAccountUnsupported,
+        status: 400,
+      });
+      assert.equal(commands.length, 1);
+      assert.match(commands[0] ?? "", /--help/u);
+    });
+
+    it("auth：账号帮助探测异常时不武断判定旧版本，并继续状态查询", async () => {
+      const { deps, commands } = depsOf({
+        scripts: [
+          { throws: new Error("no shell") },
+          { exitCode: 0, stdout: LOGGED_IN_ACCOUNT_OUTPUT },
+        ],
+      });
+      const reply = await serviceOf(deps).auth({ account: "acct-1" });
+
+      assert.equal(reply.ok, true);
+      assert.equal(commands.length, 2);
+      assert.match(commands[0] ?? "", AUTH_STATUS_HELP_PATTERN);
+      assert.match(commands[1] ?? "", /auth status/u);
+    });
+
+    it("auth：帮助命令非零退出时按无法确认能力处理，并继续执行状态查询", async () => {
+      const { deps, commands, versionSink } = depsOf({
+        scripts: [{ exitCode: 1 }, { exitCode: 0, stdout: LOGGED_IN_ACCOUNT_OUTPUT }],
+      });
+      versionSink.value = null;
+      const reply = await serviceOf(deps).auth({ account: "acct-1" });
+
+      assert.equal(reply.ok, true);
+      assert.equal(commands.length, 2);
+      assert.match(commands[0] ?? "", AUTH_STATUS_HELP_PATTERN);
+      assert.match(commands[1] ?? "", /auth status/u);
+    });
+
+    it("auth：1.15.1 帮助为空时按已知基线继续查询", async () => {
+      const { deps, commands, versionSink } = depsOf({
+        scripts: [
+          { exitCode: 0, stdout: "   \n" },
+          { exitCode: 0, stdout: LOGGED_IN_ACCOUNT_OUTPUT },
+        ],
+      });
+      versionSink.value = EXPECTED_OCR_CLI_VERSION;
+      const reply = await serviceOf(deps).auth({ account: "acct-1" });
+
+      assert.equal(reply.ok, true);
+      assert.equal(commands.length, 2);
+      assert.match(commands[0] ?? "", AUTH_STATUS_HELP_PATTERN);
+      assert.match(commands[1] ?? "", /--account 'acct-1'/u);
+    });
+
+    it("auth：HOME 缺失时仍以根目录作为工作目录回退", async () => {
+      const accountHelp = [
+        "Global Flags:",
+        "      --account string    ChatGPT registration client ID",
+      ].join("\n");
+      const savedHome = process.env["HOME"];
+      delete process.env["HOME"];
+      try {
+        const { deps } = depsOf({
+          scripts: [
+            { exitCode: 0, stdout: accountHelp },
+            { exitCode: 0, stdout: LOGGED_IN_ACCOUNT_OUTPUT },
+          ],
+        });
+        const reply = await serviceOf(deps).auth({ account: "acct-1" });
+
+        assert.equal(reply.ok, true);
+      } finally {
+        if (savedHome === undefined) {
+          delete process.env["HOME"];
+        } else {
+          process.env["HOME"] = savedHome;
+        }
+      }
+    });
+
+    it("auth：非法账号在起进程前拒绝，非字符串不会被当成空账号", async () => {
+      const invalidAccounts = [1, true, null, {}, [], "a\nb", "a\tb", "a\u0000b", "a".repeat(1025)];
+      await Promise.all(
+        invalidAccounts.map(async (account) => {
+          const { deps, commands } = depsOf();
+          const reply = await serviceOf(deps).auth({ account } as never);
+
+          assert.equal(reply.ok, false, `account=${JSON.stringify(account)}`);
+          assert.ok("status" in reply);
+          if ("status" in reply) {
+            assert.equal(reply.status, 400);
+            assert.match(reply.error, /account/u);
+          }
+          assert.equal(commands.length, 0);
+        }),
+      );
+
+      const nonObjectRequest = await serviceOf(depsOf().deps).auth(null as never);
+      assert.equal(nonObjectRequest.ok, false);
+      if ("status" in nonObjectRequest) {
+        assert.equal(nonObjectRequest.status, 400);
+      }
+    });
+
+    it("auth：纯空白账号按活动账号处理，且不读账号帮助", async () => {
+      const { deps, commands } = depsOf({
+        scripts: [{ exitCode: 0, stdout: LOGGED_IN_ACCOUNT_OUTPUT }],
+      });
+      const reply = await serviceOf(deps).auth({ account: " \n\t " });
+
+      assert.equal(reply.ok, true);
+      assert.equal(commands.length, 1);
+      assert.match(commands[0] ?? "", /auth status --provider chatgpt/u);
+      assert.doesNotMatch(commands[0] ?? "", /--account/u);
+    });
+
     it("chatGpt：写 provider/model 且不写 key；空模型/坏配置回 400", async () => {
       const { deps, configPath } = depsOf();
       const saved = await serviceOf(deps).chatGpt({ model: "gpt-6" });
@@ -687,7 +830,7 @@ describe("设置卡的 Remote（宿主的读取接口与客户端的消费侧）
           if (name === "remote") {
             return state.remote;
           }
-          return name === `remote.${OCR_REMOTE_NAMESPACE}` ? namespace : undefined;
+          return name === `remote:${OCR_REMOTE_NAMESPACE}` ? namespace : undefined;
         },
       });
       await assert.rejects(async () => reader.providers(), /remote 未提供/u);
@@ -739,8 +882,8 @@ describe("设置卡的 Remote（宿主的读取接口与客户端的消费侧）
           calls.push(["saveMcp", request]);
           return { ok: true, value: { ok: true, count: 0 } };
         },
-        auth: async () => {
-          calls.push(["auth"]);
+        auth: async (request: unknown) => {
+          calls.push(["auth", request]);
           return { ok: true, value: { ok: true, output: "", loginCommand: "ocr auth login" } };
         },
         chatGpt: async (request: unknown) => {
@@ -757,7 +900,7 @@ describe("设置卡的 Remote（宿主的读取接口与客户端的消费侧）
               },
             };
           }
-          return name === `remote.${OCR_REMOTE_NAMESPACE}` ? namespace : undefined;
+          return name === `remote:${OCR_REMOTE_NAMESPACE}` ? namespace : undefined;
         },
       };
       const reader = createOcrReader(ctx);
@@ -773,11 +916,19 @@ describe("设置卡的 Remote（宿主的读取接口与客户端的消费侧）
       assert.deepEqual(await reader.mcp(), { ok: true, json: "{}" });
       assert.deepEqual(await reader.saveMcp("{}"), { ok: true, count: 0 });
       await reader.auth();
+      await reader.auth({ account: " acct-1 " });
+      await reader.auth({ account: "   " });
+      const callsBeforeInvalidAuth = calls.length;
+      await assert.rejects(reader.auth({ account: "a\nb" }), /account/u);
+      assert.equal(calls.length, callsBeforeInvalidAuth);
       assert.deepEqual(await reader.chatGpt("gpt-6"), { ok: true, model: "gpt-6" });
       assert.equal(mounts, 1);
       assert.deepEqual(calls[1], ["select", { provider: "alpha", model: "alpha-1" }]);
       assert.deepEqual(calls[6], ["saveMcp", { json: "{}" }]);
-      assert.deepEqual(calls[8], ["chatGpt", { model: "gpt-6" }]);
+      assert.deepEqual(calls[7], ["auth", {}]);
+      assert.deepEqual(calls[8], ["auth", { account: "acct-1" }]);
+      assert.deepEqual(calls[9], ["auth", {}]);
+      assert.deepEqual(calls[10], ["chatGpt", { model: "gpt-6" }]);
     });
 
     it("挂载失败不缓存：下一次读取重新 $mount 并成功", async () => {
@@ -815,7 +966,7 @@ describe("设置卡的 Remote（宿主的读取接口与客户端的消费侧）
       const reader = createOcrReader({
         get: (name: string): unknown => {
           if (name !== "remote") {
-            return name === `remote.${OCR_REMOTE_NAMESPACE}` ? namespace : undefined;
+            return name === `remote:${OCR_REMOTE_NAMESPACE}` ? namespace : undefined;
           }
           return {
             $mount: async (): Promise<void> => {
@@ -847,7 +998,7 @@ describe("设置卡的 Remote（宿主的读取接口与客户端的消费侧）
               },
             };
           }
-          return name === `remote.${OCR_REMOTE_NAMESPACE}` ? late.namespace : undefined;
+          return name === `remote:${OCR_REMOTE_NAMESPACE}` ? late.namespace : undefined;
         },
       });
       await assert.rejects(async () => reader.providers(), /未提供/u);
@@ -940,6 +1091,12 @@ describe("设置卡的 Remote（宿主的读取接口与客户端的消费侧）
         output: "",
         reason: "",
         changeText: "",
+        health: {
+          status: "error",
+          executable: "",
+          version: "1.12.0",
+          detail: "",
+        },
       };
       assert.equal(isRemoteRefused(inconsistent), false);
     });

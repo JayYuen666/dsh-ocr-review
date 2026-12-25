@@ -45,8 +45,8 @@ function positiveOf(value: number): number | undefined {
 /** 把设置里的 scan 缺省值补进模型入参，返回新对象（不改入参）。
  *
  *  为什么不写成 tool schema 的 `default`：那会变成「模型没传时我们假装它传了」，
- *  而这里的语义是「这一档由部署决定」——两者在 `--max-tools` 的「只升不降」语义上
- *  会分不清（0 与「未给」在 OCR 侧同义，但在透传链上是两件事）。
+ *  而这里的语义是「这一档由部署决定」——0 表示「不传该 flag」，未给则由模型决定；
+ *  两者在透传链上是两件事。
  *
  *  @param args - 模型给的原始入参（只读）
  *  @param config - 本包的设置项

@@ -225,7 +225,7 @@
     <g font-size="15" fill="#d6deec" fill-opacity=".82">
       <text x="40" y="92">读取返回 mcp_servers JSON + revision（sha256）</text>
       <text x="40" y="134">保存：≤64 KiB、逐字段校验；revision 不一致整笔拒绝</text>
-      <text x="40" y="176">ChatGPT：只写 provider + model，删除 key 字段</text>
+      <text x="40" y="176">ChatGPT：可传 --account；写 provider + model，删 key</text>
     </g>
   </g>
 

@@ -20,6 +20,7 @@ import {
   resolveRepoFile,
 } from "../lib/argv-guard.ts";
 import {
+  BACKGROUND_FILE_FLAG,
   resolveRoot,
   wrapWithHostReaper,
   ocrCommand,
@@ -32,6 +33,8 @@ import {
   buildRulesCheckCommand,
   buildLlmCommand,
   buildLlmTestCommand,
+  buildAuthStatusCommand,
+  buildOcrHelpCommand,
   buildVersionCommand,
   parseOcrVersion,
   withHomeEnv,
@@ -43,6 +46,7 @@ import {
 import type {
   BuiltCommand,
   DelegatePreviewArgs,
+  DelegateRuleArgs,
   ReviewScopeArgs,
   ScanScopeArgs,
   SessionArgs,
@@ -112,10 +116,8 @@ const scanCmd = (
 ): BuiltCommand => buildScanCommand(args, out, messages);
 const previewCmd = (args: DelegatePreviewArgs, messages: OcrReviewMessages = zh): BuiltCommand =>
   buildDelegatePreviewCommand(args, messages);
-const ruleCmd = (
-  args: { repo: unknown; paths?: unknown; rule?: unknown },
-  messages: OcrReviewMessages = zh,
-): BuiltCommand => buildDelegateRuleCommand(args, messages);
+const ruleCmd = (args: DelegateRuleArgs, messages: OcrReviewMessages = zh): BuiltCommand =>
+  buildDelegateRuleCommand(args, messages);
 const sessionCmd = (args: SessionArgs, messages: OcrReviewMessages = zh): BuiltCommand =>
   buildSessionCommand(args, messages);
 const rulesCheckCmd = (
@@ -1671,7 +1673,7 @@ describe("1.13.3 新增参数：preview / noFilter / scan 开关 / max-git-procs
     expect(command).toContain("--max-git-procs 4");
     expect(command).toContain("--rule");
     expect(command).toContain("rule.json");
-    expect(command).toContain("--background-file");
+    expect(command).toContain(BACKGROUND_FILE_FLAG);
     expect(command).toContain("bg.md");
   });
 
@@ -1788,22 +1790,65 @@ describe("1.13.3 新增参数：preview / noFilter / scan 开关 / max-git-procs
     ).toThrow(/只适用于 action=comments/u);
   });
 
-  it("delegate preview/rule 也接受 backgroundFile/rule/maxGitProcs", () => {
+  it("delegate preview/rule 接受范围、后台、排除、规则和并发参数", () => {
     const preview = previewCmd({
       repo: root,
+      scope: "branch",
+      from: "main",
+      to: "feature/x",
+      background: "业务上下文",
       backgroundFile: "bg.md",
+      exclude: ["*.tmp", "build/**"],
       rule: "rule.json",
       maxGitProcs: 2,
     }).command;
 
-    expect(preview).toContain("--background-file");
+    expect(preview).toContain("--from 'main'");
+    expect(preview).toContain("--to 'feature/x'");
+    expect(preview).toContain("--background '业务上下文'");
+    expect(preview).toContain(BACKGROUND_FILE_FLAG);
+    expect(preview).toContain("--exclude '*.tmp,build/**'");
     expect(preview).toContain("--rule");
     expect(preview).toContain("--max-git-procs 2");
 
-    const rule = ruleCmd({ repo: root, paths: ["a.ts"], rule: "rule.json" }).command;
+    const rule = ruleCmd({
+      repo: root,
+      paths: ["a.ts"],
+      commit: "abc123",
+      backgroundFile: "bg.md",
+      exclude: ["*.tmp"],
+      rule: "rule.json",
+      maxGitProcs: 0,
+    }).command;
 
+    expect(rule).toContain("--commit 'abc123'");
+    expect(rule).toContain(BACKGROUND_FILE_FLAG);
+    expect(rule).toContain("--exclude '*.tmp'");
+    expect(rule).toContain("--max-git-procs 0");
     expect(rule).toContain("--rule");
     expect(rule.indexOf("--rule")).toBeLessThan(rule.indexOf(" -- "));
+    expect(rule.indexOf("--commit")).toBeLessThan(rule.indexOf(" -- "));
+  });
+
+  it("auth status 仅在账号非空时追加全局 --account", () => {
+    expect(buildAuthStatusCommand("", zh)).toBe(
+      `${OCR} auth status --provider chatgpt --color never`,
+    );
+    expect(buildAuthStatusCommand("acct-1", zh)).toBe(
+      `${OCR} auth status --provider chatgpt --color never --account 'acct-1'`,
+    );
+    expect(buildAuthStatusCommand(" a@b ", zh)).toContain("--account 'a@b'");
+    expect(() => buildAuthStatusCommand("a\u0000b", zh)).toThrow(/NUL/u);
+    expect(() => buildAuthStatusCommand("a\nb", zh)).toThrow(/account/u);
+    expect(() => buildAuthStatusCommand("a".repeat(1025), zh)).toThrow(/1024/u);
+    expect(() => buildAuthStatusCommand(123, zh)).toThrow(/account/u);
+    expect(buildAuthStatusCommand(" \n\t ", zh)).not.toContain("--account");
+  });
+
+  it("能力探测使用静态白名单子命令的 --help", () => {
+    expect(buildOcrHelpCommand("authStatus")).toBe(`${OCR} auth status --help`);
+    expect(buildOcrHelpCommand("delegateRule")).toBe(`${OCR} delegate rule --help`);
+    expect(buildOcrHelpCommand("scan")).toBe(`${OCR} scan --help`);
   });
 
   it("rules check：文件路径走 -- 之后；rule 同样受 repo 根路径闸", () => {

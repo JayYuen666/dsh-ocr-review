@@ -6,7 +6,7 @@
 // 程序不加载 node 类型（tsconfig.client.json 的 `types: []`），一旦从
 // lib/ocr-config.ts 借类型，整条 node:fs 依赖链就会被拖进来。
 
-/** 宿主服务键 = 客户端线上命名空间（两侧共用的唯一来源）。 */
+/** 宿主 Typert 注册名、HTTP 方法命名空间与客户端线上命名空间（两侧共用的唯一来源）。 */
 export const OCR_REMOTE_NAMESPACE = "ocrReview";
 
 /**
@@ -45,6 +45,48 @@ export interface OcrRemoteRefused {
 export interface OcrSelectRequest {
   readonly provider: string;
   readonly model: string;
+}
+
+/** 账号长度的保守上限；上游未声明账号格式或长度校验。 */
+export const AUTH_ACCOUNT_MAX_LENGTH = 1024;
+
+const AUTH_ACCOUNT_CONTROL_PATTERN = /\p{Cc}/u;
+
+export type AuthAccountValidationReason = "notString" | "controlCharacter" | "tooLong";
+
+export type AuthAccountValidation =
+  | { readonly ok: true; readonly account: string }
+  | { readonly ok: false; readonly reason: AuthAccountValidationReason };
+
+/**
+ * 校验并归一化 `--account`。纯空白账号归一为空串，表示查询活动账号；首尾空白与
+ * OCR 的命令行参数习惯一致。上游 `authCmd.PersistentFlags().StringVar` 和
+ * `Database.selected` 只做普通字符串/精确匹配，未提供字符集或长度 pattern，因此控制字符
+ * 与长度限制是插件侧的保守边界。长度按 JavaScript 字符串长度（UTF-16 码元）计算。
+ */
+export function normalizeAuthAccount(value: unknown): AuthAccountValidation {
+  if (value === undefined) {
+    return { ok: true, account: "" };
+  }
+  if (typeof value !== "string") {
+    return { ok: false, reason: "notString" };
+  }
+  const account = value.trim();
+  if (AUTH_ACCOUNT_CONTROL_PATTERN.test(account)) {
+    return { ok: false, reason: "controlCharacter" };
+  }
+  if (account.length > AUTH_ACCOUNT_MAX_LENGTH) {
+    return { ok: false, reason: "tooLong" };
+  }
+  return { ok: true, account };
+}
+
+/** 客户端 strict codec 的英文兜底信息；卡片正常交互时使用本地化文案。 */
+export const AUTH_ACCOUNT_INVALID_MESSAGE = `account must be a string of at most ${AUTH_ACCOUNT_MAX_LENGTH} characters and must not contain control characters`;
+
+/** `ocr auth status` 的可选查询参数；空账号表示使用 OCR 当前活动账号。 */
+export interface OcrAuthRequest {
+  readonly account?: string | undefined;
 }
 
 /** 应用成功后写进外部 ocr CLI 配置的那几项（不含 key）。 */
@@ -91,6 +133,14 @@ export interface OcrTestOk {
 
 export type OcrTestReply = OcrTestOk | OcrRemoteRefused;
 
+/** 与上游官方 bundle `ocr_health` 对齐的最小健康字段；本包不注册同名工具。 */
+export interface OcrHealth {
+  readonly status: "ok" | "unavailable" | "error";
+  readonly executable: string;
+  readonly version: string;
+  readonly detail: string;
+}
+
 /**
  * 版本探测的回执。`consistent` 是三态：`null` = 压根没读出版本（未发布构建、超时、
  * 没装），这时宣称「不一致」等于把没证据的事说成结论。
@@ -103,6 +153,7 @@ export interface OcrProbeOk {
   readonly output: string;
   readonly reason: string;
   readonly changeText: string;
+  readonly health: OcrHealth;
 }
 
 export type OcrProbeReply = OcrProbeOk | OcrRemoteRefused;

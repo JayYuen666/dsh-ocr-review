@@ -363,6 +363,7 @@ async function loadClientExports(): Promise<{
             : undefined,
         isRecord: (value: unknown) =>
           typeof value === "object" && value !== null && !Array.isArray(value),
+        remoteServiceKey: (namespace: string) => `remote:${namespace}`,
         splitHint: () => ({}),
         useInvalidFields: () => ({
           blocked: false,

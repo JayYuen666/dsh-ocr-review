@@ -114,7 +114,7 @@ export function resolveRepoFile(
   // 在 real 里不存在；真正的「最后一段被换成软链」窗口在两次系统调用之间，本函数之后 OCR
   // 子进程还会按 real 重新打开文件，换 lstat 只能把窗口挪个位置、关不掉（见 REPORT 里 #69）。
   const stat = statSync(real, { throwIfNoEntry: false });
-  if (stat === undefined || !stat.isFile()) {
+  if (stat?.isFile() !== true) {
     throw new Error(format(messages.repoFileNotFile, { name, path: text }));
   }
   const { size } = stat;

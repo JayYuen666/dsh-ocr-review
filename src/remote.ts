@@ -21,13 +21,24 @@ import type {
   RemoteResult,
   TypertCodec,
 } from "@deepseek-ai/dsh-typert-protocol";
-import { isRecord, parseOrThrow, remoteMounterOf } from "@jayyuen66/dsh-plugin-shared/client";
+import {
+  isRecord,
+  parseOrThrow,
+  remoteMounterOf,
+  remoteServiceKey,
+} from "@jayyuen66/dsh-plugin-shared/client";
 import type { RemoteHost, RemoteMounter } from "@jayyuen66/dsh-plugin-shared/client";
 import { z } from "zod";
 
-import { OCR_BUNDLE_PACKAGE, OCR_REMOTE_NAMESPACE } from "../lib/remote-shape.ts";
+import {
+  AUTH_ACCOUNT_INVALID_MESSAGE,
+  OCR_BUNDLE_PACKAGE,
+  OCR_REMOTE_NAMESPACE,
+  normalizeAuthAccount,
+} from "../lib/remote-shape.ts";
 import type {
   OcrAuthReply,
+  OcrAuthRequest,
   OcrChatGptReply,
   OcrChatGptRequest,
   OcrMcpReply,
@@ -42,9 +53,8 @@ import type {
 
 /** 客户端上下文里本模块用到的那一位：**显式读取**一个可选服务（见文件头为什么不用
  *  inject）。正主在 shared `./client`（含 isRemoteMounter，七份逐字副本收编）。 */
-/** 网关给命名空间注册的**服务键**：`remote.<namespace>`。它在 `$mount` 完成之后才存在，
- *  所以只能在挂载后按这个键去读，而不是提前 inject。 */
-const OCR_SERVICE_KEY = `remote.${OCR_REMOTE_NAMESPACE}`;
+/** `$mount` 完成后，网关在客户端上下文注册的 Cordis 关联服务键。 */
+const OCR_SERVICE_KEY = remoteServiceKey(OCR_REMOTE_NAMESPACE);
 
 /** 卡片所在 bundle 的包名（`$mount` 的 `package` 位与槽位键同源；唯一定义在
  *  lib/remote-shape.ts，client-entry.ts 的槽位键引的是同一个常量）。 */
@@ -75,6 +85,19 @@ const CHAT_GPT_SCHEMA = z.object(
   { error: CHAT_GPT_MESSAGE },
 );
 
+const AUTH_SCHEMA = z.object(
+  {
+    account: z
+      .string({ error: "auth account must be a string" })
+      .refine((value) => normalizeAuthAccount(value).ok, {
+        error: AUTH_ACCOUNT_INVALID_MESSAGE,
+      })
+      .transform((value) => value.trim())
+      .optional(),
+  },
+  { error: "auth request must be an object" },
+);
+
 /** 选择请求的客户端 parser：两位都是必填串。 */
 const SELECT_CODEC: TypertCodec<OcrSelectRequest> = {
   mode: "strict",
@@ -93,6 +116,17 @@ const MCP_SAVE_CODEC: TypertCodec<OcrMcpSaveRequest> = {
   create: () => ({
     parse(value: unknown): OcrMcpSaveRequest {
       return parseOrThrow(MCP_SAVE_SCHEMA, value, z.prettifyError);
+    },
+  }),
+};
+
+/** `auth status` 请求：account 可省略或为空；空串在宿主侧归一为活动账号。 */
+const AUTH_CODEC: TypertCodec<OcrAuthRequest> = {
+  mode: "strict",
+  typeSymbol: `${PACKAGE_NAME}#auth-request`,
+  create: () => ({
+    parse(value: unknown): OcrAuthRequest {
+      return parseOrThrow(AUTH_SCHEMA, value, z.prettifyError);
     },
   }),
 };
@@ -181,7 +215,7 @@ export const OCR_DESCRIPTORS: readonly InvocationDescriptor[] = [
     namespace: OCR_REMOTE_NAMESPACE,
     method: "auth",
     invocation: { kind: "direct" },
-    parameters: [],
+    parameters: [{ name: "request", wire: "request", source: "json", codec: AUTH_CODEC }],
     result: { mode: "src-json" },
   },
   {
@@ -204,7 +238,7 @@ interface OcrNamespace {
   probe: () => Promise<RemoteResult<OcrProbeReply>>;
   mcp: () => Promise<RemoteResult<OcrMcpReply>>;
   saveMcp: (request: OcrMcpSaveRequest) => Promise<RemoteResult<OcrMcpSaveReply>>;
-  auth: () => Promise<RemoteResult<OcrAuthReply>>;
+  auth: (request: OcrAuthRequest) => Promise<RemoteResult<OcrAuthReply>>;
   chatGpt: (request: OcrChatGptRequest) => Promise<RemoteResult<OcrChatGptReply>>;
 }
 
@@ -220,7 +254,7 @@ export interface OcrReader {
   probe: () => Promise<OcrProbeReply>;
   mcp: () => Promise<OcrMcpReply>;
   saveMcp: (json: string, revision?: string) => Promise<OcrMcpSaveReply>;
-  auth: () => Promise<OcrAuthReply>;
+  auth: (request?: OcrAuthRequest) => Promise<OcrAuthReply>;
   chatGpt: (model: string) => Promise<OcrChatGptReply>;
 }
 
@@ -317,9 +351,15 @@ function buildOcrReader(ctx: RemoteHost): OcrReader {
       // 不带基线时不发这一位：旧宿主会按「请求体只认 json」的 schema 把多出来的键判掉。
       return unwrap(await ns.saveMcp(revision === undefined ? { json } : { json, revision }));
     },
-    async auth(): Promise<OcrAuthReply> {
+    async auth(request?: OcrAuthRequest): Promise<OcrAuthReply> {
       const ns = await namespaceOf();
-      return unwrap(await ns.auth());
+      const normalized = normalizeAuthAccount(request?.account);
+      if (!normalized.ok) {
+        throw new Error(AUTH_ACCOUNT_INVALID_MESSAGE);
+      }
+      const authRequest: OcrAuthRequest =
+        normalized.account === "" ? {} : { account: normalized.account };
+      return unwrap(await ns.auth(authRequest));
     },
     async chatGpt(model: string): Promise<OcrChatGptReply> {
       const ns = await namespaceOf();

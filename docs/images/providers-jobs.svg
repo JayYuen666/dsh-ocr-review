@@ -84,7 +84,7 @@
     <g transform="translate(29 29) scale(.75)" class="dsh-icon"><rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/><path d="M6 6h.01 M6 18h.01"/></g>
     <text x="70" y="44" font-size="16" class="dsh-heading">MCP &amp; ChatGPT administration</text>
     <g class="dsh-dot"><circle cx="24" cy="80" r="2.2"/><circle cx="24" cy="112" r="2.2"/><circle cx="24" cy="144" r="2.2"/></g>
-    <g class="dsh-body" font-size="13.5"><text x="38" y="84">read returns mcp_servers JSON + revision (sha256)</text><text x="38" y="116">save: ≤64 KiB, field validation; revision mismatch rejects</text><text x="38" y="148">ChatGPT: writes provider + model, drops key fields</text></g>
+    <g class="dsh-body" font-size="13.5"><text x="38" y="84">read returns mcp_servers JSON + revision (sha256)</text><text x="38" y="116">save: ≤64 KiB, field validation; revision mismatch rejects</text><text x="38" y="148">ChatGPT: optional --account; writes provider + model, drops keys</text></g>
   </g>
   <g transform="translate(602 368)">
     <rect width="522" height="228" rx="18" class="dsh-panel"/>

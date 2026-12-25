@@ -152,6 +152,9 @@ export interface UiMessages {
   readonly chatGptCheck: string;
   readonly chatGptChecking: string;
   readonly chatGptModelLabel: string;
+  readonly chatGptAccountLabel: string;
+  readonly chatGptAccountHint: string;
+  readonly chatGptAccountInvalid: string;
   readonly chatGptUse: string;
   readonly chatGptUsing: string;
   readonly chatGptSaved: string;
@@ -365,6 +368,10 @@ export const UI_MESSAGES: MessagesCatalog<UiMessages> = {
     chatGptCheck: "检查登录态",
     chatGptChecking: "检查中…",
     chatGptModelLabel: "ChatGPT 模型 slug",
+    chatGptAccountLabel: "ChatGPT 注册账号 ID（可选）",
+    chatGptAccountHint: "填写后只查询该 `--account`；留空查询当前活动账号。",
+    chatGptAccountInvalid:
+      "账号必须是字符串，长度不超过 {max} 个字符，且不能包含换行、NUL 等控制字符。",
     chatGptUse: "使用 ChatGPT",
     chatGptUsing: "应用中…",
     chatGptSaved: "已切换到 ChatGPT provider",
@@ -510,6 +517,11 @@ export const UI_MESSAGES: MessagesCatalog<UiMessages> = {
     chatGptCheck: "Check sign-in",
     chatGptChecking: "Checking…",
     chatGptModelLabel: "ChatGPT model slug",
+    chatGptAccountLabel: "ChatGPT registration account ID (optional)",
+    chatGptAccountHint:
+      "When set, status is queried with `--account`; leave blank for the active account.",
+    chatGptAccountInvalid:
+      "The account must be a string of at most {max} characters and must not contain line breaks, NUL, or other control characters.",
     chatGptUse: "Use ChatGPT",
     chatGptUsing: "Applying…",
     chatGptSaved: "Switched to the ChatGPT provider",

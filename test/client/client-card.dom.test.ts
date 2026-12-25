@@ -25,6 +25,7 @@ const SAVE_SELECTOR = '[data-field="save"]';
 const BADGE_VIEW = "plugins.detail.badge";
 const MODEL_FLASH = "deepseek-v4-flash";
 const NOT_A_NUMBER = "not-a-number";
+const AUTH_LOGIN_COMMAND = "ocr auth login";
 
 type Snap = ConfigFormSnapshot<Record<string, unknown>>;
 interface CardView {
@@ -161,6 +162,12 @@ function makeReader(over: Partial<OcrReader> = {}): OcrReader & { calls: ReaderC
         output: "ocr 1.2.3",
         reason: "",
         changeText: "brew upgrade ocr",
+        health: {
+          status: "ok",
+          executable: "/usr/local/bin/ocr",
+          version: "1.2.3",
+          detail: "OCR executable is available, version 1.2.3.",
+        },
       };
     },
     mcp: async () => {
@@ -173,7 +180,7 @@ function makeReader(over: Partial<OcrReader> = {}): OcrReader & { calls: ReaderC
     },
     auth: async () => {
       calls.auth += 1;
-      return { ok: true, output: "logged in as a@b", loginCommand: "ocr auth login" };
+      return { ok: true, output: "logged in as a@b", loginCommand: AUTH_LOGIN_COMMAND };
     },
     chatGpt: async (model) => {
       calls.chatGpt.push(model);
@@ -1010,7 +1017,7 @@ describe("ocr-review 设置卡渲染面", () => {
     const releaseMcp = mcpGate.resolve;
     const reader = makeReader({
       mcp: () => mcpGate.promise,
-      auth: async () => ({ ok: false, output: "not logged in", loginCommand: "ocr auth login" }),
+      auth: async () => ({ ok: false, output: "not logged in", loginCommand: AUTH_LOGIN_COMMAND }),
     });
     await render(snap(), reader);
     await act(async () => {
@@ -1027,6 +1034,70 @@ describe("ocr-review 设置卡渲染面", () => {
       await settle();
     });
     assert.equal((controlOf("mcpJson") as HTMLTextAreaElement).value, '{"user":"draft"}');
+  });
+
+  it("检查登录态时把账号输入去空白后作为请求参数发送", async () => {
+    const requests: unknown[] = [];
+    const reader = makeReader({
+      auth: async (request) => {
+        reader.calls.auth += 1;
+        requests.push(request);
+        return { ok: true, output: "logged in as acct-1", loginCommand: AUTH_LOGIN_COMMAND };
+      },
+    });
+    await render(snap(), reader);
+    requests.length = 0;
+    reader.calls.auth = 0;
+
+    await act(async () => {
+      changeField("chatGptAccount", "  acct-1  ");
+      await settle();
+    });
+    await act(async () => {
+      fireClick("authCheck");
+      await settle();
+    });
+
+    assert.equal(reader.calls.auth, 1);
+    assert.deepEqual(requests.at(-1), { account: "acct-1" });
+  });
+
+  it("账号为空时不发送空字符串，Remote 请求体保持空对象", async () => {
+    const requests: unknown[] = [];
+    const reader = makeReader({
+      auth: async (request) => {
+        reader.calls.auth += 1;
+        requests.push(request);
+        return { ok: true, output: "logged in", loginCommand: AUTH_LOGIN_COMMAND };
+      },
+    });
+    await render(snap(), reader);
+    requests.length = 0;
+    reader.calls.auth = 0;
+
+    await act(async () => {
+      fireClick("authCheck");
+      await settle();
+    });
+
+    assert.deepEqual(requests.at(-1), {});
+  });
+
+  it("非法账号在客户端拦截，不发送 Remote 请求", async () => {
+    const reader = makeReader();
+    await render(snap(), reader);
+
+    await act(async () => {
+      changeField("chatGptAccount", "a".repeat(1025));
+      await settle();
+    });
+    await act(async () => {
+      fireClick("authCheck");
+      await settle();
+    });
+
+    assert.equal(reader.calls.auth, 0);
+    assert.match(container.textContent, /账号必须是字符串|length|control/u);
   });
 
   it("快照 status=error 且没有数据时不冒充 loading", async () => {

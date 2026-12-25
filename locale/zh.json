@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "代码评审（open-code-review）",
-    "description": "调用外部 ocr 命令行跑变更集评审，回报它给出的意见，并管理评审所用的模型。",
+    "description": "调用外部 ocr 命令行跑变更集评审，回报它给出的意见，管理评审模型与 ChatGPT 账号；探测字段与 ocr_health 对齐，在宿主兼容时可与官方 OCR 健康集成共存。",
     "detail": "docs/DETAIL.zh.md"
   }
 }

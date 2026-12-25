@@ -6,7 +6,7 @@
      font-family="Inter, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Noto Sans SC', sans-serif"
      font-size="13" fill="#94a0b6">
   <title id="dsh-ocs-title">DSH 插件 · 设置卡：十项控件与两块管理</title>
-  <desc id="dsh-ocs-desc">设置卡分三节：模型五项（Provider、Model、effort、language、autoVerify），审查参数三项（maxComments、foregroundWaitMinutes、ocrConfigPath），扫描深度两项（scanMaxTokens、scanConcurrency），共十项控件。卡下还有 MCP servers 与 ChatGPT 两块管理区；密钥只写 api_key_cmd，不落明文。</desc>
+  <desc id="dsh-ocs-desc">设置卡分三节：模型五项（Provider、Model、effort、language、autoVerify），审查参数三项（maxComments、foregroundWaitMinutes、ocrConfigPath），扫描深度两项（scanMaxTokens、scanConcurrency），共十项控件。卡下还有 MCP servers 与 ChatGPT 两块管理区；ChatGPT 区可填可选账号并透传 auth status --account；密钥只写 api_key_cmd，不落明文。</desc>
 
   <defs>
     <linearGradient id="dsh-ocs-bg" x1="0%" y1="0%" x2="100%" y2="100%">
@@ -253,8 +253,8 @@
             fill="#ffffff" fill-opacity="0.03" stroke="#ffffff" stroke-opacity="0.07"/>
       <text x="16" y="20" font-size="12" font-weight="700"
             letter-spacing="0.4" fill="#7aaaff">CHATGPT</text>
-      <text x="16" y="39">只读 auth status；写 model slug + provider chatgpt</text>
-      <text x="16" y="56">登录仍在终端完成，凭据留在 OCR 登录态</text>
+      <text x="16" y="39">只读 auth status [--account]；写 model slug</text>
+      <text x="16" y="56">可选账号；登录仍在终端，凭据留在登录态</text>
     </g>
 
     <g transform="translate(756 46)">

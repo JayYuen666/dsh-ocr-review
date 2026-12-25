@@ -68,7 +68,7 @@ const REMOTE_METHODS = [
   "chatGpt(request)",
 ] as const;
 
-/** 两侧都必须写明的 Remote 命名空间（卡片按 `remote.<它>` 取服务，写错一侧就没人能连上）。 */
+/** 两侧都必须写明的 Remote 命名空间；客户端挂载后的 Cordis 关联键是 `remote:<它>`，而 `ctx.remote.<它>` 是属性访问。 */
 const REMOTE_NAMESPACE = "ocrReview";
 
 /**

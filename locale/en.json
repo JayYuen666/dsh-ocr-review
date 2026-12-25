@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Open code review",
-    "description": "Runs the external ocr CLI over a change set, reports its review comments, and manages the model it reviews with.",
+    "description": "Runs the external ocr CLI over a change set, reports its review comments, manages the model and ChatGPT account, and exposes ocr_health-compatible probe fields; it can coexist with the upstream OCR health integration when host compatibility permits.",
     "detail": "docs/DETAIL.md"
   }
 }

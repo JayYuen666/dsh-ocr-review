@@ -74,7 +74,11 @@ import {
   useCardDraft,
 } from "@jayyuen66/dsh-plugin-shared/client";
 import type { BadgeTone, DotTone, SelectOption } from "@jayyuen66/dsh-plugin-shared/client";
-import { OCR_BUNDLE_PACKAGE } from "../lib/remote-shape.ts";
+import {
+  AUTH_ACCOUNT_MAX_LENGTH,
+  OCR_BUNDLE_PACKAGE,
+  normalizeAuthAccount,
+} from "../lib/remote-shape.ts";
 import { OCR_TOOLVIEW_NAMES, OcrToolRow } from "./toolview.ts";
 import { createOcrReader } from "./remote.ts";
 import type { OcrReader } from "./remote.ts";
@@ -1229,10 +1233,12 @@ export interface AdminSectionProps {
   authBusy: boolean;
   authMsg: string | null;
   authModel: string;
+  authAccount: string;
   loginCommand: string;
   onMcpChange: (value: string) => void;
   onMcpSave: () => void;
   onAuthModelChange: (value: string) => void;
+  onAuthAccountChange: (value: string) => void;
   onCheckAuth: () => void;
   onUseChatGpt: () => void;
 }
@@ -1344,6 +1350,17 @@ function buildAuthAdmin(props: AdminSectionProps, configWritesBusy: boolean): Re
     },
     props.authBusy ? t("chatGptChecking") : t("chatGptCheck"),
   );
+  const account = createElement("input", {
+    "data-field": "chatGptAccount",
+    value: props.authAccount,
+    disabled: props.authBusy || configWritesBusy || !props.available,
+    "aria-label": t("chatGptAccountLabel"),
+    className: "dsu-input",
+    maxLength: AUTH_ACCOUNT_MAX_LENGTH,
+    onChange: (event: { target: { value: string } }) => {
+      props.onAuthAccountChange(event.target.value);
+    },
+  });
   const model = createElement("input", {
     "data-field": "chatGptModel",
     value: props.authModel,
@@ -1372,6 +1389,9 @@ function buildAuthAdmin(props: AdminSectionProps, configWritesBusy: boolean): Re
     Section,
     { title: t("chatGptTitle"), hint: t("chatGptHint") },
     createElement("div", { className: ACTIONS_CLASS }, check),
+    createElement("p", { className: "dsu-hint" }, t("chatGptAccountLabel")),
+    account,
+    createElement("p", { className: "dsu-hint" }, t("chatGptAccountHint")),
     createElement("p", { className: "dsu-hint" }, `${t("chatGptLoginHint")} ${props.loginCommand}`),
     output,
     createElement("p", { className: "dsu-hint" }, t("chatGptModelLabel")),
@@ -2046,6 +2066,7 @@ function useAdminPanel(
   const [authBusy, setAuthBusy] = useState(false);
   const [authMsg, setAuthMsg] = useState<string | null>(null);
   const [authModel, setAuthModel] = useState("");
+  const [authAccount, setAuthAccount] = useState("");
   const [loginCommand, setLoginCommand] = useState("ocr auth login --provider chatgpt");
 
   async function checkAuth(): Promise<void> {
@@ -2056,7 +2077,17 @@ function useAdminPanel(
     setAuthBusy(true);
     setAuthMsg(null);
     try {
-      const reply = await reader.auth();
+      const normalizedAccount = normalizeAuthAccount(authAccount);
+      if (!normalizedAccount.ok) {
+        setAuthMsg(
+          t("chatGptAccountInvalid", {
+            max: String(AUTH_ACCOUNT_MAX_LENGTH),
+          }),
+        );
+        return;
+      }
+      const { account } = normalizedAccount;
+      const reply = await reader.auth(account ? { account } : {});
       if ("status" in reply) {
         setAuthMsg(reply.error);
       } else {
@@ -2095,8 +2126,10 @@ function useAdminPanel(
     authBusy,
     authMsg,
     authModel,
+    authAccount,
     loginCommand,
     onAuthModelChange: setAuthModel,
+    onAuthAccountChange: setAuthAccount,
     onCheckAuth: () => {
       void checkAuth();
     },

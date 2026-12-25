@@ -49,6 +49,8 @@ export interface OcrReviewMessages {
   readonly installHintNpm: string;
   /** 工具回显里的版本核对提示（`{actual}`/`{expected}`）：实测与契约核对版本不一致时追加。 */
   readonly versionMismatch: string;
+  /** 健康字段 detail：可执行文件存在且版本可解析时的成功说明。 */
+  readonly healthAvailable: string;
   /** 非零退出（不含详情）。 */
   readonly execFailed: string;
   /** 详情前的分隔符（中文全角冒号、英文半角冒号 + 空格）。 */
@@ -215,6 +217,10 @@ export interface OcrReviewMessages {
   readonly chatGptSaveFailed: string;
   /** config.json 的 providers / providers.chatgpt 不是对象：宁可报错，也不静默重置成 {} 抹掉既有键。 */
   readonly chatGptProvidersInvalid: string;
+  /** 当前 ocr 不支持 `auth status --account`，无法按指定账号查询。 */
+  readonly authAccountUnsupported: string;
+  /** `auth status --account` 入参不是合法字符串、超长或包含控制字符。 */
+  readonly authAccountInvalid: string;
   /** compare 需要 before 与 after 两个会话 id。 */
   readonly compareNeedsBoth: string;
   /** compare 不接受 id/limit。 */
@@ -338,6 +344,8 @@ export interface OcrReviewMessages {
   readonly paramScanResume: string;
   readonly paramBatch: string;
   readonly paramPaths: string;
+  /** ChatGPT 注册客户端 ID；仅用于 ocr auth status 的 --account 持久旗标。 */
+  readonly paramAuthAccount: string;
   readonly paramSessionAction: string;
   readonly paramSessionId: string;
   readonly paramSessionBefore: string;
@@ -356,7 +364,7 @@ export interface OcrReviewMessages {
   readonly tuningConcurrency: string;
   readonly tuningTimeout: string;
   readonly tuningMaxTools: string;
-  /** scan 的 maxTools：scan 侧 1-49 也不抬、只在大于模板默认时生效（review 侧 1-49 抬到 50、≥50 精确生效）。 */
+  /** scan 的 maxTools：OCR 1.15.1 起与 review 一样，1-49 抬到 50、≥50 精确生效（模板默认 60）。 */
   readonly tuningMaxToolsScan: string;
   readonly tuningMaxTokens: string;
   readonly tuningMaxTokensBudget: string;
@@ -420,6 +428,7 @@ export const MESSAGES: MessagesCatalog<OcrReviewMessages> = {
       "版本核对：外部 ocr CLI 实测 {actual}，而本插件的契约按 {expected} 逐条核对。" +
       "两个版本之间的评论口径、字段形态与 flag 语义都可能漂移，别把这份摘要的结构当作" +
       "「与插件同版本」的结果；换版命令见「设置 → 插件 → ocr-review」的外部 CLI 那一行。",
+    healthAvailable: "OCR 可执行文件可用，版本 {version}。",
     execFailed: "ocr 执行失败（exit={exitCode}）",
     detailSeparator: "：",
     stdoutTruncated: "[ocr-review] 注意：输出超过 {limit} 字节上限已截断{spill}",
@@ -560,6 +569,10 @@ export const MESSAGES: MessagesCatalog<OcrReviewMessages> = {
     chatGptSaveFailed: "写入 ChatGPT 配置失败：{cause}",
     chatGptProvidersInvalid:
       "config.json 里的 providers 或 providers.chatgpt 不是对象，无法安全写入（先手工修正再保存）",
+    authAccountUnsupported:
+      "当前 ocr CLI 不支持 `auth status --account`；请升级到实际提供该全局旗标的版本，或在不指定账号时查询当前活动账号。",
+    authAccountInvalid:
+      "account 必须是字符串，长度不超过 {max} 个字符，且不能包含换行、NUL 等控制字符。",
     compareNeedsBoth: "action=compare 需要同时给出 before 与 after 两个会话 id",
     compareRejectsArgs: "action=compare 不接受 id/limit/severity/category/branch",
     exportRejectsArgs: "action=export 不接受 before/after/limit/severity/category/branch",
@@ -707,6 +720,8 @@ export const MESSAGES: MessagesCatalog<OcrReviewMessages> = {
     paramScanResume: "从之前中断的 scan 会话 id 恢复",
     paramBatch: "分批策略",
     paramPaths: "待查询的仓库相对文件路径（至少 1 个，最多 200）",
+    paramAuthAccount:
+      "ChatGPT 注册客户端 ID（可选）；透传给 `ocr auth status --account`。缺省查询当前活动账号。",
     paramSessionAction:
       "list：列最近会话（缺省）/ show：查看单个 / comments：取评论 / compare：比较两次会话 / export：导出 HTML",
     paramSessionId: "action=show/comments/export 时的会话 id（export 缺省=最新一场）",
@@ -731,7 +746,7 @@ export const MESSAGES: MessagesCatalog<OcrReviewMessages> = {
     tuningMaxTools:
       "每{unit}工具调用轮数上限（OCR --max-tools；0=模板默认；1-49 会被 OCR 抬到 50；≥50 起精确生效——review 模板默认 100，传 50-99 会把上限从 100 压到该值；缺省不传=模板默认）",
     tuningMaxToolsScan:
-      "每{unit}工具调用轮数上限（OCR --max-tools；0=模板默认；只在大于模板默认值时生效，不抬到 50；缺省不传=模板默认）",
+      "每{unit}工具调用轮数上限（OCR --max-tools；0=模板默认；1-49 会被 OCR 抬到 50；≥50 起精确生效——scan 模板默认 60，传 50-59 会把上限从 60 压到该值；缺省不传=模板默认）",
     tuningMaxTokens:
       "每{unit}提示词 token 上限（OCR --max-tokens；0=配置/模板默认；缺省不传=模板默认）",
     tuningMaxTokensBudget:
@@ -845,6 +860,7 @@ export const MESSAGES: MessagesCatalog<OcrReviewMessages> = {
       "verified against {expected}. Comment wording, output shapes and flag semantics can drift " +
       "between versions, so do not treat this summary as if it came from the verified version - the " +
       "upgrade command is on the External CLI row of Settings → Plugins → ocr-review",
+    healthAvailable: "The OCR executable is available, version {version}.",
     execFailed: "ocr failed (exit={exitCode})",
     detailSeparator: ": ",
     stdoutTruncated:
@@ -1014,6 +1030,10 @@ export const MESSAGES: MessagesCatalog<OcrReviewMessages> = {
     chatGptSaveFailed: "failed to write the ChatGPT config: {cause}",
     chatGptProvidersInvalid:
       "providers or providers.chatgpt in config.json is not an object; fix it by hand before saving",
+    authAccountUnsupported:
+      "The installed ocr CLI does not support `auth status --account`. Upgrade to a version that provides this global flag, or omit the account to query the active account.",
+    authAccountInvalid:
+      "account must be a string of at most {max} characters and must not contain line breaks, NUL, or other control characters.",
     compareNeedsBoth: "action=compare requires both before and after session ids",
     compareRejectsArgs: "action=compare does not take id/limit/severity/category/branch",
     exportRejectsArgs: "action=export does not take before/after/limit/severity/category/branch",
@@ -1221,6 +1241,8 @@ export const MESSAGES: MessagesCatalog<OcrReviewMessages> = {
     paramScanResume: "Resume a previously interrupted scan session id",
     paramBatch: "Batching strategy",
     paramPaths: "Repo-relative file paths to look up (at least 1, at most 200)",
+    paramAuthAccount:
+      "ChatGPT registration client ID (optional); passed as `ocr auth status --account`. Omit it to query the active account.",
     paramSessionAction:
       "list: recent sessions (default) / show: one session / comments: comment list / compare: two sessions / export: HTML",
     paramSessionId: "Session id for action=show/comments/export (export defaults to the newest)",
@@ -1249,7 +1271,7 @@ export const MESSAGES: MessagesCatalog<OcrReviewMessages> = {
     tuningMaxTools:
       "Per-{unit} tool-call round cap (OCR --max-tools; 0 = template default; 1-49 is raised to 50 by OCR; values >= 50 apply exactly — the review template defaults to 100, so 50-99 lowers that cap to the given value; unset = template default)",
     tuningMaxToolsScan:
-      "Per-{unit} tool-call round cap (OCR --max-tools; 0 = template default; only takes effect above the template default, never raised to 50; unset = template default)",
+      "Per-{unit} tool-call round cap (OCR --max-tools; 0 = template default; 1-49 is raised to 50 by OCR; values >= 50 apply exactly — the scan template defaults to 60, so 50-59 lowers that cap to the given value; unset = template default)",
     tuningMaxTokens:
       "Per-{unit} prompt token cap (OCR --max-tokens; 0 = config/template default; unset = template default)",
     tuningMaxTokensBudget:

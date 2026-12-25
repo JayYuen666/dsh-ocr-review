@@ -27,7 +27,7 @@ function isRunnableRealOcr(candidate: string): boolean {
     return false;
   }
   const entry = statSync(candidate, { throwIfNoEntry: false });
-  if (entry === undefined || !entry.isFile()) {
+  if (entry?.isFile() !== true) {
     return false;
   }
   // oxlint-disable-next-line node/no-sync -- 收集期判据：vitest 配置要在收集前同步决定 e2e 文件收不收，异步探测在这里接不上钩子

@@ -961,12 +961,14 @@ describe("admin section", () => {
       authBusy: false,
       authMsg: null,
       authModel: GPT_MODEL,
+      authAccount: "acct-1",
       loginCommand: AUTH_LOGIN_COMMAND,
       onMcpChange: noop,
       onMcpSave: () => {
         saved += 1;
       },
       onAuthModelChange: noop,
+      onAuthAccountChange: noop,
       onCheckAuth: () => {
         checked += 1;
       },
@@ -984,6 +986,7 @@ describe("admin section", () => {
     expect(fieldProps(node, "mcpJson")?.value).toBe(base.mcpJson);
     expect(fieldProps(node, "mcpJson")?.disabled).toBe(false);
     expect(fieldProps(node, "chatGptModel")?.value).toBe(GPT_MODEL);
+    expect(fieldProps(node, "chatGptAccount")?.value).toBe("acct-1");
 
     fieldProps(node, "mcpSave")?.onClick?.();
     fieldProps(node, "authCheck")?.onClick?.();
@@ -1998,6 +2001,7 @@ describe("configWritesBusy 与 settingsBusy 的禁用面", () => {
     authBusy: false,
     authMsg: null,
     authModel: GPT_MODEL,
+    authAccount: "",
     loginCommand: AUTH_LOGIN_COMMAND,
     onMcpChange: () => {
       /* 本用例只看禁用位 */
@@ -2006,6 +2010,9 @@ describe("configWritesBusy 与 settingsBusy 的禁用面", () => {
       /* 同上 */
     },
     onAuthModelChange: () => {
+      /* 同上 */
+    },
+    onAuthAccountChange: () => {
       /* 同上 */
     },
     onCheckAuth: () => {
@@ -2022,6 +2029,7 @@ describe("configWritesBusy 与 settingsBusy 的禁用面", () => {
     expect(fieldProps(admin, "mcpJson")?.disabled).toBe(true);
     expect(fieldProps(admin, "mcpSave")?.disabled).toBe(true);
     expect(fieldProps(admin, "authCheck")?.disabled).toBe(true);
+    expect(fieldProps(admin, "chatGptAccount")?.disabled).toBe(true);
     expect(fieldProps(admin, "chatGptModel")?.disabled).toBe(true);
     expect(fieldProps(admin, "chatGptUse")?.disabled).toBe(true);
 
