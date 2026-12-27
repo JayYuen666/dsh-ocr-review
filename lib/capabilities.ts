@@ -55,8 +55,15 @@ export const OCR_1_15_1_CAPABILITIES: OcrCapabilityFlags = {
   claudeFivePointSixModel: false,
 };
 
+/** 1.15.2 新增全局与 provider 级重试配置、Claude 5.6 模型标识和 config unset 支持。 */
+export const OCR_1_15_2_CAPABILITIES: OcrCapabilityFlags = {
+  ...OCR_1_15_1_CAPABILITIES,
+  configMaxRetries: true,
+  claudeFivePointSixModel: true,
+};
+
 function isCapabilityKey(value: string): value is CapabilityKey {
-  return value in OCR_1_15_1_CAPABILITIES;
+  return value in OCR_1_15_2_CAPABILITIES;
 }
 
 const COBRA_FLAG_NAME = /[A-Za-z0-9][A-Za-z0-9-]*/u;
@@ -142,7 +149,7 @@ export function parseConfigSupportedKeys(configOutput: string): ReadonlySet<stri
   return keys;
 }
 
-/** 1.15.1 的 `llm.max_retries` 尚未发布；这里只认上游配置清单或 provider 字段的直接证据。 */
+/** 1.15.2 起，`llm.max_retries` 与 `providers.<name>.max_retries` 均受支持。 */
 export function configSupportsMaxRetries(configOutput: string): boolean {
   const keys = parseConfigSupportedKeys(configOutput);
   if (keys.has("llm.max_retries") || keys.has("providers.<name>.max_retries")) {
@@ -193,6 +200,9 @@ export function detectOcrCapabilities(input: DetectOcrCapabilitiesInput): OcrCap
 export function baselineOcrCapabilities(version: string | null): OcrCapabilityFlags | null {
   if (version === "1.15.1") {
     return { ...OCR_1_15_1_CAPABILITIES };
+  }
+  if (version === "1.15.2") {
+    return { ...OCR_1_15_2_CAPABILITIES };
   }
   return null;
 }

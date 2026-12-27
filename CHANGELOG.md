@@ -6,6 +6,36 @@
 之外的小节（如 `Docs`、`Verification`）。条目自 0.1.0 起；更早的
 1.0.0 / 0.6.x 是作用域迁移前的历史编号，npm 已永久记录，不在本文件重建。
 
+## 0.2.3
+
+### OCR 1.15.2 契约适配
+
+#### Added
+
+- **会话删除与显式删除参数。** `ocr_session` 增加 `rm` action；只有传入严格布尔值 `yes: true` 时才追加 `--yes`。缺少 id、携带过滤器、branch、before/after 或 output 等不适用参数时在构造命令前报错；`yes` 仅允许用于 `rm`。
+- **ChatGPT 账号选择 Remote 入口。** 新增第十个 `ocrReview` 方法 `authSelect(request)`，接收非空 `clientId`，执行 `ocr auth select --provider chatgpt --color never -- <clientId>`。客户端 schema、读取器、宿主校验、中英文错误文案和测试同步；纯空白 ID 不按活动账号处理。该方法没有设置卡按钮或模型工具入口。
+- **1.15.2 能力基线。** 精确版本 `1.15.2` 的能力基线把 `configMaxRetries` 与 `claudeFivePointSixModel` 标为支持，其他键继承 `1.15.1` 基线；真实 `ocr config`、模型输出和帮助解析仍优先于静态基线。
+
+#### Changed
+
+- **版本契约升到 1.15.2。** `EXPECTED_OCR_CLI_VERSION` 与 `package.json` 的 `ocrCliVersion` 改为 `1.15.2`，顶层 `version` 保持 `0.2.3`；解析测试覆盖 `open-code-review 1.15.2 (42808948) darwin/arm64` 后续版本行，以及旧版输出形态。
+- **ChatGPT 配置写回保留新字段与非活动布局。** `applyChatGptModel` 仍只清理活动 `providers.chatgpt` 桶中的固定端点和凭据覆盖字段，并保留 `llm.*`、顶层 `model`、provider 级 `max_retries`、timeout、headers、retry codes 与 `custom_providers.chatgpt`。上游在活动 provider 模式下不读取 `llm.*` 和同名 custom 桶，独立测试固定这些旧布局不被跨桶删除；插件没有暴露通用 `ocr config unset`、`max_retries` 工具参数、设置字段或新的 `ocr_health` 字段。
+- **模型标识与过滤参数对齐。** Claude 5.6 的 `claude-opus-5-6`、`claude-sonnet-5-6` 及点号/下划线、`anthropic.`、`bedrock/`、`aws/` 前缀形态纳入识别测试。`session --category` 保持逗号集合语义：字符串按逗号拆分，数组元素原样保留，不增加枚举白名单；只保留类型、空项、NUL 和 50 条上限。
+- **`--plan` 与 `--max-tools` 透传边界明确。** `ocr_review` 仅在 `plan` 严格为 `true` 时传 `--plan`，缺省或 `false` 不传，非布尔值报错。`--max-tools` 不做插件侧 clamp：`1`–`49` 原样传入，由 OCR 抬到 50 并可能输出警告，`50` 及以上原样传入。
+- **文档与 locale 同步。** 中英文 README、`docs/DETAIL*.md`、`THIRD_PARTY_NOTICES.md`、静态说明图和 locale 描述更新到 1.15.2，并说明 `auth select` 仅 Remote 暴露、`config unset` 无通用入口、`max_retries` 无独立参数以及会话删除所需的显式 `yes` 参数。
+
+### dsh `0.4.0-rc.1` 与 OCR 1.15.1 契约修复
+
+#### Changed
+
+- **宿主线前移到 `0.4.0-rc.1`。** `engines.dsh`、dsh 家族 peer 与精确 devDependencies 统一到 `0.4.0-rc.1`，`@deepseek-ai/cordis` 到 `4.3.0`；锁文件、两份 README、`THIRD_PARTY_NOTICES.md` 与 `docs/DETAIL*.md` 同步。
+- **`host.ts` 的前台任务 deadline 清理改为 `try/finally`。** 正常返回、execute reject、result reject 等出口都会清理 deadline；`test/host.test.ts` 新增两类拒绝路径断言。
+
+#### Fixed
+
+- **切换到 ChatGPT 时清理会被 OCR 1.15.1 拒绝的 provider 覆盖键。** `lib/mcp-config.ts` 的 `applyChatGptModel` 在同一把配置锁内删除 `url`、`protocol`、`api_key`、`api_key_cmd`、`auth_header`，再写入 `model` 与顶层 `provider="chatgpt"`；`base_url`、`extra_headers`、`extra_body` 等其他字段按原始 JSON 保留。`test/mcp-config.test.ts` 独立断言五个禁止字段消失且其余配置不变，`THIRD_PARTY_NOTICES.md` 同步说明。
+- **审批与认证请求形状保持 rc.1 兼容。** `auth(request?)` 继续接受缺省请求，`lib/auth-request.ts` 将 `undefined` 归一为省略账号、将非对象请求判为非法；客户端生产路径始终传 `{}` 或 `{ account }`。
+
 ## 0.2.2
 
 ### dsh `0.4.0-alpha.1` 宿主适配

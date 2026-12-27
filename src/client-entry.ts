@@ -696,10 +696,10 @@ export interface CliStatusShare {
 }
 
 /**
- * 订阅一次外部 CLI 的可得性（GET providers 返回里的 `ocrBinary` 那一半，只看 fs、不起进程）。
+ * 订阅一次外部 CLI 的可得性（providers Remote 返回里的 `ocrBinary` 那一半，只看 fs、不起进程）。
  *
  * `active` 为假（这页说的不是本包）时既不发请求也不画东西：官方契约是「对无话可说的
- * subject 渲染 null」，在别人插件的页面上拉一次自己的端点属于白干的活。
+ * subject 渲染 null」，在别人插件的页面上调用本包 Remote 属于白干的活。
  * @returns undefined = 还没回来（渲染 null，不闪「状态未知」）；null = 宿主没报。
  */
 function useCliStatus(
@@ -930,7 +930,7 @@ function buildProviderInfo(deps: OcrCardDeps, data: ProvidersPayload): ReactNode
   return [currentInfo, keyInfo];
 }
 
-/** 数据齐（source.status === "ready"）那一支：模型四个字段 + 动作行 + 三行提示。 */
+/** 数据齐（source.status === "ready"）那一支：四个输入字段、自动验证开关、动作行与提示。 */
 function buildReadyProviderSection(deps: OcrCardDeps, data: ProvidersPayload): ReactNode[] {
   const { t } = deps;
   const providerOptions: SelectOption[] = data.providers.map((provider) => ({
@@ -2308,8 +2308,8 @@ export interface CardSlotProps {
 /**
  * 设置页导航图标（`settings.section.icon`）。
  *
- * 图形是 **open-code-review 官方标记**（`src/ocr-icon.ts` 里内联的那份 SVG）：用户要求三个仓
- * 都用官方图形。这枚图标是「绿底 + 黑色眼睛」，**自带对比度**，深色与浅色主题下都看得清，
+ * 图形是 **open-code-review 官方标记**（`src/ocr-icon.ts` 里内联的那份 SVG）。这枚图标是
+ * 「绿底 + 黑色眼睛」，**自带对比度**，深色与浅色主题下都看得清，
  * 所以直接当背景图铺上即可 —— 不需要按主题换色，也就没有拆遮罩的必要。
  *
  * 与另外两仓的差别值得记一笔：rtk 与 scrapling 的官方标记是单色线稿/剪影，直接放进去会在
@@ -2379,11 +2379,8 @@ function OcrSection(props: CardSlotProps): ReactNode {
  *     既满足官方契约、又让「少一门语言」「多一个键」都在编译期红。
  *   - `bind`：类型化那条（`bind<N>(ns: N): TranslateNS<N>`）。本包命名空间已 merge
  *     进 `LocaleNamespaceMap`（见 ui-messages.ts），故取在 `typeof NS` 上就是本包键集收窄的
- *     `Translate`。
- *     ⚠ 不写成 `LocaleRuntime['bind']`：那会把未类型化的重载（返回
- *     `Translate<string>`）一起带进目标类型，任何单一实现都满足不了两条（quality-gate 侧
- *     实测过这一位换成 `LocaleRuntime["bind"]` 后的报错：
- *     `Type 'string' is not assignable to type 'LocaleKeysOf<"quality-gate">'`）。
+ *     `Translate`。写成 `LocaleRuntime['bind']` 会把未类型化重载的宽 `Translate<string>`
+ *     一并纳入联合，失去本包键集检查。
  */
 export interface ClientCtx {
   effect: Context["effect"];
@@ -2518,7 +2515,7 @@ function apply(ctx: ClientCtx): void {
   );
 
   // 设置页一级分区：宿主导航里多一页，内容就是这张卡（`plugins.bundle.config` 那份保留 ——
-  // 用户要求插件详情页与设置页两处都能改配置）。
+  // 插件详情页与设置页都提供配置入口）。
   ctx.slots.inject("settings.section", () =>
     ctx.slots.register(
       {

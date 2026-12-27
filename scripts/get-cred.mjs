@@ -45,7 +45,7 @@
 //     绝不静默回退（保持硬失败语义）。
 //   - config.json 中的 api_key_cmd 属于可信输入（用户权限 0600）。
 //
-// 防注入：ref 名要过白名单 ^[A-Z0-9_]+$，绝不做 shell 字符串拼接。
+// 防注入：环境变量名及本脚本读取的 refs 键要过白名单 ^[A-Z0-9_]+$，绝不做 shell 字符串拼接。
 //
 // 顶部 node reference：oxlint 类型检查对 .mjs 不自动加载 @types/node，需显式
 // 声明才能解析 node:fs/node:os/node:path/process（否则整文件按 error 类型
@@ -56,7 +56,7 @@ import { homedir } from "node:os";
 import path from "node:path";
 import { load } from "js-yaml";
 
-/** 官方 ref 语法（credentials 包的 `REF_PATTERN`）。 */
+/** 本脚本读取的环境变量名与 `refs` 键规则；宿主凭据 ref 还允许小写字母开头的标识符。 */
 const REF_PATTERN = /^[A-Z0-9_]+$/u;
 
 /** 托管凭据文档的固定文件名（credentials-local 的 CREDENTIALS_FILENAME）。 */

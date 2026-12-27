@@ -116,6 +116,7 @@ interface ReaderCalls {
   mcp: number;
   saveMcp: { json: string; revision: string | undefined }[];
   auth: number;
+  authSelect: string[];
   chatGpt: string[];
 }
 
@@ -129,6 +130,7 @@ function makeReader(over: Partial<OcrReader> = {}): OcrReader & { calls: ReaderC
     mcp: 0,
     saveMcp: [],
     auth: 0,
+    authSelect: [],
     chatGpt: [],
   };
   const reader: OcrReader = {
@@ -181,6 +183,10 @@ function makeReader(over: Partial<OcrReader> = {}): OcrReader & { calls: ReaderC
     auth: async () => {
       calls.auth += 1;
       return { ok: true, output: "logged in as a@b", loginCommand: AUTH_LOGIN_COMMAND };
+    },
+    authSelect: async (clientId) => {
+      calls.authSelect.push(clientId);
+      return { ok: true, clientId, output: "" };
     },
     chatGpt: async (model) => {
       calls.chatGpt.push(model);

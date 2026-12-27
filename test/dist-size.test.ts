@@ -5,9 +5,8 @@
 // 以及外部化清单漏掉一枚包导致整包被内联（`test/build-host.test.ts` 那几条断言判的是说明符
 // 字符串还在、模块标记不在，翻倍本身不触发它们）。
 //
-// 预算怎么定的：两个上限都是「定预算那一刻的在产物体积实测值上加约 15%、向上取整到 500 字节」得来的。
-// 留这一截是给正常演进的——加一条规则、改一句文案不该立刻逼人来改预算；翻倍一定会顶穿。
-// 它不是验收线：确属正常演进就改这里对应的常量，别为了过门去压缩产物正文。
+// 预算按构建产物的体积余量设定；正常的规则、文案或依赖演进不应立刻触发调整，显著膨胀则会顶穿预算。
+// 预算不是验收线：确属正常演进时，更新对应常量并写明调整依据，不要为了过门压缩产物正文。
 //
 // minify 的分工：host.js 不压缩——`test/build-host.test.ts` 靠说明符与标识符文本钉外部化，
 // 压缩会废掉那几条门禁；client.js 自 0.1.20 起压缩（build-client.mjs 的 `minify`），包名同源
@@ -21,16 +20,8 @@ const pkgDir = path.resolve(import.meta.dirname, "..");
 
 /** 产物文件名与预算的对照。 */
 const BUDGETS: readonly (readonly [string, number])[] = [
-  // 1.13.3 工具清单扩展（preview/compare/export/rules/llm/摘要字段与双语文案）后的正常演进。
-  // 本轮新增：scan 会话根规范化与 path/exclude 重基、export 临时目录 TTL 清理、
-  // preview 的 ignoredParams、delegate preview 计数与 MCP URL 严格语法校验。
-  // 0.1.22 再增 OCR 1.14 的 analysis 入参、analysis_meta 摘要字段与双语文案（构建后实测
-  // 369,937 B）；按本文件头部「实测 + 约 15%、向上取整到 500」的定预算口径取 425,000
-  //（约 +14.9%，同一档余量）。
   ["host.js", 425_000],
-  // MCP/ChatGPT 管理区（编辑框、状态与双语按钮）后的正常演进。
-  // shared 客户端行改为 external 并开启 minify 后实测 46,701 B；shared card-ui 的字节
-  // 不再计入本产物，按实测 × 1.25 取整重定。
+  // shared card-ui 不计入本产物；客户端预算只覆盖本包构建出的 client.js。
   ["client.js", 58_000],
 ];
 

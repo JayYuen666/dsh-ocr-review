@@ -124,15 +124,13 @@ const noop = (): void => {
  *  测试侧独立声明，不 import 实现里那份同名常量——实现漂了这条断言才红得住。 */
 const PLUGIN_ENTRY_ID = "ocr-review";
 
-/** 本包贡献的四个槽位名（与 src/client-entry.ts 的注册一一对应；四处共用同一份常量，
- *  槽位被改名时症状是那块表面静默不出现，常量在这里钉成断言）。 */
+/** 工具视图、设置卡、详情页徽章、详情页区块和启用指引使用的槽位名。 */
 const TOOLVIEW_SLOT = "tool.call.toolview";
 const CARD_SLOT = "plugins.bundle.config";
 const BADGE_SLOT = "plugins.detail.badge";
 const SECTION_SLOT = "plugins.detail.section";
 const ACTIVATION_SLOT = "plugins.bundle.activation";
-// 设置页一级分区的两条槽（导航行 + 它的图标）。与上面四条同属「注入的槽名」清单：
-// 槽位被改名的症状是那块表面静默不出现，所以这六条一起断言。
+// 设置页一级分区还有导航行与图标两条槽；这些名称共同构成注入槽位断言。
 const SETTINGS_SECTION_SLOT = "settings.section";
 const SETTINGS_SECTION_ICON_SLOT = "settings.section.icon";
 
@@ -867,7 +865,7 @@ describe("卡片双语（换 translator 即换语言，同一条渲染路径）"
     expect(withReason).toContain("reason from host");
   });
 
-  it("设置区：模型四行与审查参数三行整体换语言", () => {
+  it("设置区：模型四个输入行、自动验证开关与审查参数三行整体换语言", () => {
     const modelDeps = (t: Translate): OcrCardDeps =>
       depsWith(t, {
         data: READY_DATA,
@@ -1022,11 +1020,11 @@ const PROBE_RESULT = "probe-result";
 const REFUSAL = "connection refused";
 
 /** host 送来的核对版本样本（不引 lib/cli.ts 的那枚常量：卡片只认载荷，写独立字面量才测得到「读到什么报什么」）。 */
-const VIEW_EXPECTED = "1.13.3";
+const VIEW_EXPECTED = "1.15.2";
 /** 装法那句由 host 组好，卡片只原样显示：这里用一段可辨认的样本。 */
 const VIEW_INSTALL = "两条命令任选：brew install open-code-review";
 /** 「核对版本」那一行的中文原文（多处断言共用，写几遍就成了各漂各的期望值）。 */
-const ZH_VERSION_EXPECTED = "本插件的契约按 ocr 1.13.3 逐条核对";
+const ZH_VERSION_EXPECTED = "本插件的契约按 ocr 1.15.2 逐条核对";
 /** 徽标「来自 PATH」那档短文案（同样多处共用）。 */
 const ZH_BADGE_PATH = "ocr 来自 PATH";
 
@@ -1088,6 +1086,7 @@ function readerStub(replies: readonly (() => Promise<Record<string, unknown>>)[]
     mcp: unusedReaderMethod,
     saveMcp: unusedReaderMethod,
     auth: unusedReaderMethod,
+    authSelect: unusedReaderMethod,
     chatGpt: unusedReaderMethod,
   };
   return { reader, calls: () => count };
@@ -1150,14 +1149,14 @@ describe("外部 CLI 状态行：wire 形状、四档文本与检测回执", () 
 
   it("版本那一行：没测过只说核对版本，测过再补一句一致/不一致", () => {
     expect(cliVersionText(tZh, viewOf({ measuredVersion: null }))).toBe(ZH_VERSION_EXPECTED);
-    expect(cliVersionText(tZh, viewOf({ measuredVersion: "1.13.3" }))).toContain(
-      "本机实测 1.13.3，与核对版本一致",
+    expect(cliVersionText(tZh, viewOf({ measuredVersion: "1.15.2" }))).toContain(
+      "本机实测 1.15.2，与核对版本一致",
     );
 
     const diverged = cliVersionText(tZh, viewOf({ measuredVersion: "1.12.13" }));
 
     expect(diverged).toContain("本机实测 1.12.13");
-    expect(diverged).toContain("与核对版本 1.13.3 不一致");
+    expect(diverged).toContain("与核对版本 1.15.2 不一致");
     // 宿主没报或没给核对版本 ⇒ 整行不说（不编一句「版本未知」的结论）。
     expect(cliVersionText(tZh, null)).toBe("");
     expect(cliVersionText(tZh, viewOf({ expectedVersion: null }))).toBe("");
@@ -1179,7 +1178,7 @@ describe("外部 CLI 状态行：wire 形状、四档文本与检测回执", () 
     expect(text).toContain("外部 CLI（ocr）");
     expect(text).toContain("未找到 ocr");
     expect(text).toContain(VIEW_INSTALL);
-    expect(text).toContain("本插件的契约按 ocr 1.13.3 逐条核对");
+    expect(text).toContain("本插件的契约按 ocr 1.15.2 逐条核对");
     expect(text).toContain("检测版本");
     expect(fieldProps(node, "probe")).not.toBeNull();
     // 未找到时状态行左侧必须有状态点（色调由 cliStatusTone 单测钉住）：不能只靠一句灰字。
@@ -1264,7 +1263,7 @@ describe("外部 CLI 状态行：wire 形状、四档文本与检测回执", () 
     });
     await expect(loadCliStatus(stub.reader)).resolves.toBeNull();
     await expect(loadCliStatus(stub.reader)).resolves.toBeNull();
-    // 部署里没有远程接口：三处贡献点共用这一个入口，判断必须写在入口上，不能各写一份。
+    // 没有可用 Remote 读取器时，三处贡献点共用的状态读取入口返回 null；判断必须集中在入口，不能各写一份。
     await expect(loadCliStatus(undefined)).resolves.toBeNull();
     expect(stub.calls()).toBe(3);
   });
@@ -1551,14 +1550,14 @@ describe("检测版本这条动作：动作名、回执文本与忙位回收", (
     const run = await probeOnce({
       ok: true,
       version: "1.12.13",
-      output: "npm i -g @alibaba-group/open-code-review@1.13.3",
+      output: "npm i -g @alibaba-group/open-code-review@1.15.2",
     });
 
     // 动作名逐字钉：读取器的 descriptor 改了而卡片没跟上，症状正是「点了没反应」之外的那句报错。
     expect(run.actions).toStrictEqual(["probe"]);
     expect(run.messages).toStrictEqual([
       null,
-      { ok: true, text: "ocr 版本：1.12.13\nnpm i -g @alibaba-group/open-code-review@1.13.3" },
+      { ok: true, text: "ocr 版本：1.12.13\nnpm i -g @alibaba-group/open-code-review@1.15.2" },
     ]);
     // 忙位必须成对：先占位（按钮禁用）再在 finally 里放开，漏第二步就是永久转圈。
     expect(run.busy).toStrictEqual(["probe", null]);
@@ -1588,9 +1587,9 @@ describe("检测版本这条动作：动作名、回执文本与忙位回收", (
     ]);
 
     // 一致那一档 host 交回空串：多一行「怎么换版」是噪音。
-    const without = await probeOnce({ ok: true, version: "1.13.3", changeText: "" });
+    const without = await probeOnce({ ok: true, version: "1.15.2", changeText: "" });
 
-    expect(without.messages[1]?.text).toBe("ocr 版本：1.13.3");
+    expect(without.messages[1]?.text).toBe("ocr 版本：1.15.2");
   });
 
   it("host 报失败时把原因写进回执，并把 ok 落成假", async () => {
@@ -1609,7 +1608,7 @@ describe("检测版本这条动作：动作名、回执文本与忙位回收", (
     expect(run.messages[1]?.text).toContain("请求失败：");
     expect(run.messages[1]?.text).toContain(REFUSAL);
     expect(run.busy).toStrictEqual(["probe", null]);
-    // 请求根本没成：拿不到任何新事实，就不该再打一次 GET（与 migrate 同一分工）。
+    // 请求根本没成：拿不到任何新事实，就不该再发一次 Remote 请求（与 migrate 同一分工）。
     expect(run.refreshes).toBe(0);
   });
 });
@@ -1762,6 +1761,7 @@ function stubReader(over: Partial<Pick<OcrReader, "chatGpt" | "mcp" | "saveMcp">
     mcp: unusedReaderMethod,
     saveMcp: unusedReaderMethod,
     auth: unusedReaderMethod,
+    authSelect: unusedReaderMethod,
     chatGpt: unusedReaderMethod,
     ...over,
   };

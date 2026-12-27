@@ -58,7 +58,7 @@
     <rect width="520" height="476" rx="18" class="dsh-panel"/>
     <rect x="24" y="24" width="40" height="40" rx="12" class="dsh-icon-box"/>
     <use href="#dsh-ic-history" xlink:href="#dsh-ic-history" x="33.5" y="33.5" width="21" height="21" class="dsh-icon"/>
-    <text x="78" y="50" font-size="17" class="dsh-t1">ocr_session —— 五个子动作</text>
+    <text x="78" y="50" font-size="17" class="dsh-t1">ocr_session — 查询、导出与删除动作</text>
     <text x="24" y="88" class="dsh-section dsh-acc">动作</text>
 
     <g font-size="14">
@@ -66,7 +66,7 @@
       <g transform="translate(0 150)"><rect x="24" width="472" height="42" rx="11" class="dsh-panel-soft"/><text x="40" y="26" class="dsh-mono dsh-acc">show</text><text x="216" y="26" class="dsh-t2">单会话完整评审</text></g>
       <g transform="translate(0 200)"><rect x="24" width="472" height="42" rx="11" class="dsh-panel-soft"/><text x="40" y="26" class="dsh-mono dsh-acc">comments</text><text x="216" y="26" class="dsh-t2">评论线程 + 过滤</text></g>
       <g transform="translate(0 250)"><rect x="24" width="472" height="42" rx="11" class="dsh-panel-soft"/><text x="40" y="26" class="dsh-mono dsh-acc">compare</text><text x="216" y="26" class="dsh-t2">两个会话前后对比</text></g>
-      <g transform="translate(0 300)"><rect x="24" width="472" height="42" rx="11" class="dsh-panel-soft"/><text x="40" y="26" class="dsh-mono dsh-acc">export</text><text x="216" y="26" class="dsh-t2">导出 HTML 报告</text></g>
+      <g transform="translate(0 300)"><rect x="24" width="472" height="42" rx="11" class="dsh-panel-soft"/><text x="40" y="26" class="dsh-mono dsh-acc">export</text><text x="216" y="26" class="dsh-t2">导出 HTML；rm 需显式 yes</text></g>
     </g>
 
     <text x="24" y="368" class="dsh-section dsh-warn">守卫</text>

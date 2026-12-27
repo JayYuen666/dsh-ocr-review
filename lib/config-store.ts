@@ -175,7 +175,7 @@ export function buildApiKeyCmd(
 export interface ParsedApiKeyCmd {
   /** 脚本绝对路径（写那一刻的插件安装目录）。 */
   script: string;
-  /** 宿主凭据 ref 名（与 buildApiKeyCmd 同一白名单）。 */
+  /** 脚本读取的环境变量名；宿主凭据 ref 的语法更宽，写入命令前会收紧为大写环境变量规则。 */
   envKey: string;
   /** get-cred 的数据目录第一档显式参数；原命令没带时为 undefined。 */
   dshHome: string | undefined;

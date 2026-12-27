@@ -14,6 +14,10 @@ import { MESSAGES } from "../lib/messages.ts";
 
 const { zh } = MESSAGES;
 const MCP_URL = "https://mcp.example.com";
+const CHATGPT_PROTOCOL = "openai-responses";
+const AUTH_HEADER_NAME = "Authorization";
+const CREDENTIAL_PLACEHOLDER = "secret";
+const CREDENTIAL_COMMAND = "cmd";
 
 describe("mcp / chatgpt 配置读写", () => {
   const root = mkdtempSync(path.join(tmpdir(), "ocr-mcp-config-"));
@@ -299,18 +303,29 @@ describe("mcp / chatgpt 配置读写", () => {
     expect(result.ok ? "" : result.error.startsWith("写入 MCP 配置失败")).toBe(true);
   });
 
-  it("chatGpt：写 provider/model、清掉同条目 key、保留其他配置", async () => {
+  it("chatGpt：移除固定端点与凭据覆盖，保留 1.15.2 重试等辅助配置和其他配置", async () => {
     writeFileSync(
       configPath,
       JSON.stringify({
         language: "English",
+        max_tokens: 32_768,
+        effort: "high",
+        llm: { max_retries: 3, timeout_sec: 120 },
         custom_providers: { other: { url: "https://x" } },
         providers: {
           chatgpt: {
-            api_key: "secret",
-            api_key_cmd: "cmd",
+            api_key: CREDENTIAL_PLACEHOLDER,
+            api_key_cmd: CREDENTIAL_COMMAND,
+            auth_header: AUTH_HEADER_NAME,
             model: "old",
+            protocol: CHATGPT_PROTOCOL,
+            url: "https://gateway.example/v1",
             base_url: "https://api.example",
+            extra_headers: { "x-custom": "v" },
+            extra_body: { reasoning: { effort: "high" } },
+            retry_codes: [429, 503],
+            max_retries: 2,
+            timeout_sec: 90,
           },
           local: { model: "keep-me" },
         },
@@ -323,24 +338,109 @@ describe("mcp / chatgpt 配置读写", () => {
     const written = JSON.parse(readFileSync(configPath, "utf8")) as {
       provider: string;
       language: string;
+      max_tokens: number;
+      effort: string;
+      llm: Record<string, unknown>;
       custom_providers: Record<string, unknown>;
       providers: Record<string, Record<string, unknown>>;
     };
 
     expect(written.provider).toBe("chatgpt");
     expect(written.language).toBe("English");
+    expect(written.max_tokens).toBe(32_768);
+    expect(written.effort).toBe("high");
+    expect(written.llm).toStrictEqual({ max_retries: 3, timeout_sec: 120 });
     expect(written.custom_providers).toStrictEqual({ other: { url: "https://x" } });
     expect(written.providers["chatgpt"]).toStrictEqual({
       model: "gpt-6",
       base_url: "https://api.example",
+      extra_headers: { "x-custom": "v" },
+      extra_body: { reasoning: { effort: "high" } },
+      retry_codes: [429, 503],
+      max_retries: 2,
+      timeout_sec: 90,
     });
     expect(written.providers["local"]).toStrictEqual({ model: "keep-me" });
+  });
+
+  it("chatGpt：不跨桶清理旧版 llm 或同名 custom_providers 配置", async () => {
+    const legacyLlm = {
+      url: "https://legacy.example/v1",
+      auth_token: CREDENTIAL_PLACEHOLDER,
+      auth_header: AUTH_HEADER_NAME,
+      protocol: CHATGPT_PROTOCOL,
+      model: "legacy-model",
+      timeout_sec: 120,
+      extra_body: { reasoning: { effort: "high" } },
+      extra_headers: { "x-legacy": "v" },
+      retry_codes: [429, 503],
+      max_retries: 3,
+    };
+    const staleCustomProvider = {
+      url: "https://custom.example/v1",
+      protocol: CHATGPT_PROTOCOL,
+      api_key: CREDENTIAL_PLACEHOLDER,
+      api_key_cmd: CREDENTIAL_COMMAND,
+      auth_header: AUTH_HEADER_NAME,
+      model: "custom-model",
+      max_retries: 1,
+      timeout_sec: 30,
+    };
+
+    writeFileSync(
+      configPath,
+      JSON.stringify({
+        provider: "old-provider",
+        model: "old-root-model",
+        max_tokens: 32_768,
+        effort: "high",
+        llm: legacyLlm,
+        custom_providers: { chatgpt: staleCustomProvider, other: { model: "keep" } },
+        providers: {
+          chatgpt: {
+            url: "https://active.example/v1",
+            protocol: CHATGPT_PROTOCOL,
+            api_key: CREDENTIAL_PLACEHOLDER,
+            api_key_cmd: CREDENTIAL_COMMAND,
+            auth_header: AUTH_HEADER_NAME,
+            model: "old-chatgpt-model",
+          },
+        },
+      }),
+    );
+
+    const applied = await applyChatGptModel(configPath, "gpt-6", zh);
+
+    expect(applied).toStrictEqual({ ok: true });
+
+    const written = JSON.parse(readFileSync(configPath, "utf8")) as {
+      model: string;
+      llm: Record<string, unknown>;
+      custom_providers: Record<string, unknown>;
+      providers: Record<string, Record<string, unknown>>;
+    };
+
+    expect(written.model).toBe("old-root-model");
+    expect(written.llm).toStrictEqual(legacyLlm);
+    expect(written.custom_providers).toStrictEqual({
+      chatgpt: staleCustomProvider,
+      other: { model: "keep" },
+    });
+    expect(written.providers["chatgpt"]).toStrictEqual({ model: "gpt-6" });
   });
 
   it("chatGpt：空模型 / 坏配置 / 写盘失败 ⇒ 可读错误", async () => {
     const emptyModel = await applyChatGptModel(configPath, "  ", zh);
 
     expect(emptyModel.ok).toBe(false);
+
+    const longModel = await applyChatGptModel(configPath, "a".repeat(257), zh);
+
+    expect(longModel.ok).toBe(false);
+
+    const nulModel = await applyChatGptModel(configPath, "gpt\u0000-6", zh);
+
+    expect(nulModel.ok).toBe(false);
 
     writeFileSync(configPath, "{");
     const badConfig = await applyChatGptModel(configPath, "gpt-6", zh);

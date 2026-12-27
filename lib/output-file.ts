@@ -64,9 +64,9 @@ export interface CompleteOutput {
 /**
  * 前台 stdout 被宿主上限截断时，从 spillPath 读回完整文本。
  *
- * session comments 实测 828KB、delegate preview 实测 820KB，两者都超过 entry config
- * 默认 400KB；只看展示用的 `text` 会把 JSON 截断成不可解析的半截。读回失败时保留截断
- * 文本，调用方仍会走 raw 回显并带 spillPath 提示，不假装完整。
+ * 会话评论和 delegate preview 的结构化结果可能超过 entry config 默认 stdout 上限；
+ * 只看展示用的 `text` 会把 JSON 截断成不可解析的半截。读回失败时保留截断文本，
+ * 调用方仍会走 raw 回显并带 spillPath 提示，不假装完整。
  */
 export function completeOutputText(run: CompleteOutput, messages: OcrReviewMessages): string {
   if (!run.truncated || run.spillPath === undefined) {

@@ -19,6 +19,7 @@ export const REVIEW_PREVIEW_IGNORED = [
   "maxTools",
   "maxTokensBudget",
   "noFilter",
+  "plan",
 ] as const;
 /** scan preview 下无效的参数；path/exclude/rule/maxGitProcs/maxTokens 仍生效。 */
 export const SCAN_PREVIEW_IGNORED = [

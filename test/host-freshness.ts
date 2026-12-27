@@ -1,29 +1,25 @@
-// test/host-freshness.ts —— host 侧产物是否最新的按字节比对门禁（多包共用，复制式分发，同 client-freshness.ts）。
-// 本包副本形态：只提供**证据**（磁盘上的 host 产物与当期在内存里构建的产物，加上包名与包根），用例登记留在
+// test/host-freshness.ts —— host 侧产物是否最新的按字节比对工具。
+// 本文件只提供证据（磁盘上的 host 产物与当期在内存里构建的产物，加上包名与包根），用例登记留在
 // test/build-host.test.ts 的 describe 里。共享的夹具文件一旦自己调用 it()，它就变成用例文件，
 // vitest 那几条结构类规则（require-hook、consistent-test-it、valid-title）就全部落到它身上。
 //
-// 背景：host.ts / lib/*.ts 改后忘跑 node build-host.mjs，dsh 载入的仍是旧 host.js。client 侧
-// 早就有这一条（test/client-freshness.ts），host 侧此前一份这样的门禁都没有，于是真的漏过一次：
-// danger-guard/host.js 的生成时间早于 host.ts 的下一次改动——产物已经过期，而没有任何检查会报出来。
-// settings.js 由同一份构建函数的另一条导出产出，同样没人管，所以它进的是同一条检查。
+// host.ts 或 lib/*.ts 改动后若未重新构建，宿主会继续载入旧 host.js。本检查按内容字节识别
+// 这类过期产物；客户端构建产物由 build-client 测试按同一思路校验。
 // mtime 的断言在 git clone 或 touch 之下不稳定，所以这里比对**内容字节**：内存构建（build-host.mjs 的纯函数
 // 导出，不写到磁盘）与磁盘产物逐字节比对。源文件任何变更没重建 → 字节必差 → 失败。
 //
 // 用法（各包 test/build-host.test.ts 里那条逐字节比对的用例）：
 //   const evidence = await hostFreshnessEvidence(import.meta.url)
-//   —— 自动定位 ../host.js 与 ../build-host.mjs 的 buildHost()。第二个参数指名「另一条导出 +
-//   另一个产物文件」：danger-guard 的设置半走 builder: buildSettings、artifact: settings.js，
-//   两个产物各自比字节。导出名不在这里统一，因为改 builder 的导出名比把选项写清楚代价大。
+//   —— 自动定位 ../host.js 与 ../build-host.mjs 的 buildHost()。若构建函数返回多个产物，
+//   可通过第二个参数指定另一条 builder 导出和产物文件，各自比对字节。
 //
 // 形态自适应：构建函数返回字符串 → 单文件逐字节；返回「写到哪个路径 → 正文」的 Map（shared 的多
 // 入口 dist 产物，它根本不产 host.js，这条门禁不替它硬造一个）→ 两侧都折成按路径排序的
 // 「相对路径 + 正文摘要」清单再比。摘要只当字节的身份（同摘要即同字节），换来失败时是十来行、
 // 每行点名一个产物的 diff，而不是几十 KB 正文并排。
 //
-// 注意：构建函数必须是确定性构建（同输入同输出）。各包的 build-host.mjs 实测同一进程内双跑
-// 逐字节一致（rolldown 的 [hash] 是内容哈希，不含时间戳/随机数），逐字节相等成立；若未来构建
-// 引入非确定性，改为规范哈希比较并在 build-host.mjs 里输出 canonical 形态。
+// 注意：构建函数必须是确定性构建（同输入同输出）。当前 rolldown 产物使用内容哈希，不包含
+// 时间戳或随机数；若未来构建引入非确定性，改为规范哈希比较并在构建脚本中输出 canonical 形态。
 
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";

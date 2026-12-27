@@ -65,6 +65,7 @@ const REMOTE_METHODS = [
   "mcp()",
   "saveMcp(request)",
   "auth()",
+  "authSelect(request)",
   "chatGpt(request)",
 ] as const;
 

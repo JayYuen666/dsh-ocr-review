@@ -6,9 +6,9 @@
 // 「外部 ocr CLI 的 config.json 怎么读写」，而 lib/ocr-config.ts 只做三条流程的装配
 // （卡片数据 / 应用选择 / 明文迁移）。
 //
-// 为什么 provider 清单只能走 ctx.settings.describe()、不碰宿主的私有配置文件与
-// 凭据文件（完整理由见 lib/ocr-config.ts 头注释）：那些文件的位置与格式都是
-// 宿主实现细节。本模块因此只认 DshConfigGateway 这一个接口，单测给替身。
+// 为什么宿主进程不直接读宿主的私有配置文件与凭据文件：那些文件的位置与格式都是
+// 宿主实现细节；凭据文件回退只由 `api_key_cmd` 调用的 get-cred 脚本完成。完整原因见
+// lib/ocr-config.ts 头注释。本模块只认 DshConfigGateway 这一个接口，单测给替身。
 //
 // 安全规则：本模块绝不在返回值里带出任何 key 的值——设置卡只读 describe(ref) 返回的 configured
 // 这个布尔，值本身连经手都不经手。
@@ -493,10 +493,9 @@ export async function markKeyFlags(
           hasKey = configured && keyReachableAtOcrRuntime(source, ref);
         }
       } catch {
-        // 单个 ref 探测失败不许连坐整张卡：凭据服务抖一下不该让 providersForCard 抛穿到
-        // GET /providers 的兜底处理（整张卡退化成 500 的 JSON），把其他 provider 已经探到的
-        // 结果一起丢掉。降级成 false = 「此刻读不到」，与 host 侧 credentialSource 的
-        // catch 是同一种处理方式。
+        // 单个 ref 探测失败不许连坐整张卡：凭据服务抖动时，providersForCard 应把该项
+        // 降级为不可用，而不是让整个 Remote 请求失败并丢掉其他 provider 的结果。
+        // 降级成 false 表示「此刻读不到」，与 host 侧 credentialSource 的 catch 一致。
         return { ...providerCfg, hasKey: false };
       }
       return { ...providerCfg, hasKey };

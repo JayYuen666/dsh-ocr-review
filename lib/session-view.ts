@@ -1,8 +1,8 @@
 // lib/session-view.ts —— ocr_session 的**展示投影**。
 //
 // 为什么单独一层：OCR 的 `session list/show/comments --json` 是给人和程序看的完整记录，
-// 一个真实会话就能到 27KB / 39KB / 828KB（comments 里 thinking 占绝大部分）。直接把这团
-// JSON 塞给模型既会撞宿主 stdout 上限，也会让模型在几十个逐文件 coverage 数组里找关键字段。
+// 评论中的 thinking 文本可能使输出显著增大。直接把这团 JSON 塞给模型既会撞宿主 stdout
+// 上限，也会让模型在大量逐文件 coverage 数组里找关键字段。
 // 这里只保留「下一次判断要用的字段」：会话身份、范围、计数、终态、失败归因、逐文件检查点和
 // 评论正文；逐文件 coverage 的 selected/completed/excluded 明细只留计数。
 //

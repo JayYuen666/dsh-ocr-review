@@ -31,6 +31,7 @@ import { format } from "./messages.ts";
 import type { OcrReviewMessages } from "./messages.ts";
 import {
   assertAbsoluteRoot,
+  categoryList,
   clampEffort,
   commaList,
   resolveOutputFormat,
@@ -42,7 +43,7 @@ import { AUTH_ACCOUNT_MAX_LENGTH, normalizeAuthAccount } from "./remote-shape.ts
 
 /** Homebrew 安装路径（`Cellar` / `Homebrew` 任一段）。 */
 const HOMEBREW_PATH = /(?:^|[/\\])(?:Cellar|Homebrew)(?:[/\\]|$)/iu;
-/** `ocr` 版本行：`open-code-review v1.13.10`（允许预发布/构建元数据）。 */
+/** `ocr` 版本行：`open-code-review v1.2.3`（允许预发布/构建元数据）。 */
 const OCR_VERSION =
   /open-code-review\s+v?(?<version>\d+\.\d+(?:\.\d+)?(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?)/u;
 
@@ -85,7 +86,7 @@ const BACKGROUND_FLAG = "--background";
  * test/readme-parity.test.ts 再断言两侧 README 写的也是它。三处只有一处是人写的、
  * 靠门禁钉住另两处，就不会出现「README 教用户装 A、代码按 B 校验」这种两边各自自洽的错误。
  */
-export const EXPECTED_OCR_CLI_VERSION = "1.15.1";
+export const EXPECTED_OCR_CLI_VERSION = "1.15.2";
 
 /** 报错用的值形态（永不调用可能被劫持的 toJSON/toString）。host.ts 的入参闸
  *  （effort、wait）复用同一种做法，所以导出。 */
@@ -165,6 +166,8 @@ export interface ReviewScopeArgs {
   analysis?: unknown;
   /** Analysis 自己的 input+output token 预算（`--analysis-max-tokens-budget`，0=不限）。 */
   analysisMaxTokensBudget?: unknown;
+  /** 是否生成实施计划；默认 false，false 时不传 --plan。 */
+  plan?: unknown;
   noFilter?: unknown;
   maxGitProcs?: unknown;
   rule?: unknown;
@@ -918,6 +921,7 @@ export function buildReviewCommand(
     pushIntFlag(parts, "--analysis-max-tokens-budget", args.analysisMaxTokensBudget, 0, messages);
   }
   pushBoolFlag(parts, "--no-filter", args.noFilter, "noFilter", messages);
+  pushBoolFlag(parts, "--plan", args.plan, "plan", messages);
   const backgroundFile = repoFileOf(
     args.backgroundFile,
     repo,
@@ -1149,6 +1153,47 @@ export function buildAuthStatusCommand(account: unknown, messages: OcrReviewMess
   return parts.join(" ");
 }
 
+/** `ocr auth select <client-id>`：切换已保存的 ChatGPT 注册账号。 */
+export function buildAuthSelectCommand(clientId: unknown, messages: OcrReviewMessages): string {
+  const normalized = normalizeAuthAccount(clientId);
+  if (!normalized.ok) {
+    if (normalized.reason === "notString") {
+      throw new TypeError(
+        format(messages.mustBeString, {
+          name: "clientId",
+          received: describeValue(clientId),
+        }),
+      );
+    }
+    if (
+      normalized.reason === "controlCharacter" &&
+      typeof clientId === "string" &&
+      clientId.includes("\u0000")
+    ) {
+      throw new Error(format(messages.noNulBytes, { name: "clientId" }));
+    }
+    throw new Error(
+      format(messages.authSelectInvalid, {
+        max: String(AUTH_ACCOUNT_MAX_LENGTH),
+      }),
+    );
+  }
+  if (normalized.account === "") {
+    throw new Error(messages.authSelectClientRequired);
+  }
+  return [
+    ocrCommand(),
+    "auth",
+    "select",
+    PROVIDER_FLAG,
+    "chatgpt",
+    "--color",
+    "never",
+    "--",
+    shq(normalized.account),
+  ].join(" ");
+}
+
 /** 登录动作保持人工执行（OAuth 要浏览器 + 本地回调），卡片只显示这条命令。 */
 export const CHATGPT_LOGIN_COMMAND = "ocr auth login --provider chatgpt";
 
@@ -1166,12 +1211,14 @@ export interface SessionArgs {
   branch?: unknown;
   /** export 的 HTML 写到磁盘路径（宿主注入，不是模型参数）。 */
   output?: unknown;
-  /** 输出 comments 子命令结构（comments/show/compare/export）。 */
+  /** 输出 comments 子命令结构（comments/show/compare/export/rm）。 */
   action?: unknown;
+  /** action=rm 时必须显式传 true；只有 true 才追加 OCR 的 --yes。 */
+  yes?: unknown;
 }
 
 /** session 子命令白名单（子命令名裸拼进命令串，只可能是这些字面量）。 */
-const SESSION_ACTIONS = ["list", "show", "comments", "compare", "export"] as const;
+const SESSION_ACTIONS = ["list", "show", "comments", "compare", "export", "rm"] as const;
 type SessionAction = (typeof SESSION_ACTIONS)[number];
 
 const SESSION_SEVERITIES = ["critical", "high", "medium", "low"] as const;
@@ -1344,12 +1391,37 @@ function sessionShowParts(ctx: SessionContext): string[] {
   return [ocrCommand(), "session", "show", "--json", "--repo", shq(ctx.repo), "--", shq(ctx.id)];
 }
 
+function sessionRmParts(ctx: SessionContext): string[] {
+  if (
+    ctx.before !== "" ||
+    ctx.after !== "" ||
+    ctx.severities.length > 0 ||
+    ctx.categories.length > 0 ||
+    ctx.branch !== "" ||
+    ctx.output !== ""
+  ) {
+    throw new Error(ctx.messages.sessionRmRejectsArgs);
+  }
+  const parts = [
+    ocrCommand(),
+    "session",
+    "rm",
+    "--repo",
+    shq(ctx.repo),
+    "--yes",
+    "--",
+    shq(ctx.id),
+  ];
+  return parts;
+}
+
 const SESSION_BUILDERS: Record<SessionAction, (ctx: SessionContext) => string[]> = {
   list: sessionListParts,
   compare: sessionCompareParts,
   export: sessionExportParts,
   comments: sessionCommentsParts,
   show: sessionShowParts,
+  rm: sessionRmParts,
 };
 
 function sessionPartsOf(sub: SessionAction, ctx: SessionContext): string[] {
@@ -1385,7 +1457,7 @@ export function buildSessionCommand(args: SessionArgs, messages: OcrReviewMessag
     before: idValue(args.before, "before", messages),
     after: idValue(args.after, "after", messages),
     severities: severityFilter(args.severity, messages),
-    categories: commaList(args.category, "category", SESSION_FILTER_LIST_LIMIT, messages),
+    categories: categoryList(args.category, "category", SESSION_FILTER_LIST_LIMIT, messages),
     branch: idValue(args.branch, "branch", messages),
     hasFilters: false,
     limit: args.limit,
@@ -1394,6 +1466,16 @@ export function buildSessionCommand(args: SessionArgs, messages: OcrReviewMessag
   };
   ctx.hasFilters = ctx.severities.length > 0 || ctx.categories.length > 0;
   const sub = inferSessionAction(requested, ctx);
+  if (sub === "rm") {
+    if (args.yes !== true) {
+      throw new Error(messages.sessionRmYesRequired);
+    }
+  } else if (args.yes !== undefined) {
+    throw new Error(messages.sessionYesOnlyForRm);
+  }
+  if (sub === "rm" && ctx.id === "") {
+    throw new Error(messages.sessionRmNeedsId);
+  }
   const parts = sessionPartsOf(sub, ctx);
   return { command: parts.join(" "), workdir: repo };
 }

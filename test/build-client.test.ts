@@ -1,4 +1,4 @@
-// 产物侧装配契约：本包往宿主注入的**四个贡献槽**逐条对齐，其中卡片与启用指引的**槽 key**
+// 产物侧装配契约：本包注入的工具视图、设置卡、详情页与设置页等贡献点逐条对齐，其中卡片与启用指引的**槽 key**
 // 必须是 profile bundles 清单里的那一串 bundle 包名，而**取表单**仍用 cordis.patch.yml
 // 的裸条目 id。
 //
@@ -9,7 +9,7 @@
 // 工程里连 `node:fs` 都解析不了；而槽 key 恰恰只能在能读文件的 node 工程里验。
 // 于是分工：本文件（node）钉住 key 的**值**从哪来，test/client/client-card.test.ts
 // （浏览器程序）钉住 src 侧的结构与「不得退回裸条目 id」。形状照抄已定案的
-// plugins/zvec-grep/test/build-client.test.ts 的 `profileBundleName()`。
+// dsh-zvec-grep/test/build-client.test.ts 的 `profileBundleName()`。
 //
 // 证据（installed dsh，逐条复核）：
 //   · dsh-client-ui-plugin-manager/lib/client.js
@@ -392,7 +392,7 @@ async function loadClientExports(): Promise<{
 describe("client.js 装配契约（槽 key = bundle 包名，表单 = 裸条目 id）", () => {
   // 产物是否最新这条门禁：下面的用例读的是**磁盘**上的产物（宿主加载的就是它），所以 src 改了没重建
   // 时，它们仍会拿着旧的 key 通过。这一条逐字节比对把「改了 src 必须跑 node build-client.mjs」钉住下来
-  // （判据同 plugins/zvec-grep/test/client-freshness.ts，这里就地实现，不新增文件）。
+  // （判据同 dsh-zvec-grep/test/client-freshness.ts，这里就地实现，不新增文件）。
   it("磁盘 client.js 与最新构建逐字节一致（改 src 后必须重建）", async () => {
     const expected = await buildClient();
     const onDisk = readFileSync(path.join(PKG_DIR, "client.js"), "utf8");
@@ -405,8 +405,8 @@ describe("client.js 装配契约（槽 key = bundle 包名，表单 = 裸条目 
 
   it("inject 仍是 slots/configForms/locale 三件，且不含已移除的 settingsScope", async () => {
     const { inject } = await loadClientExports();
-    // 精确全等，不放宽为包含判定：`settingsScope` 在 installed 0.1.7 全树零命中，
-    // 留在清单里 = 整条 client 入口挂不上（症状正是设置卡静默消失）。
+    // 精确全等，不放宽为包含判定：`settingsScope` 已从客户端注入契约移除，
+    // 留在清单里会让整条 client 入口挂载失败，症状是设置卡静默消失。
     assert.deepEqual(inject, ["slots", "configForms", "locale"]);
   });
 
@@ -434,7 +434,7 @@ describe("client.js 装配契约（槽 key = bundle 包名，表单 = 裸条目 
     assert.equal(sheets?.["src/client-styles.ts"]?.text(), CARD_CSS);
   });
 
-  it("四个贡献槽逐条对齐；卡片/指引按 bundle 包名 keyed，表单仍吃裸条目 id", async () => {
+  it("各贡献点逐条对齐；卡片/指引按 bundle 包名 keyed，表单仍吃裸条目 id", async () => {
     const formTrace: FormTrace = { setCalls: [], disposeCalls: [] };
     const { apply } = await loadClientExports();
     const { ctx, trace } = makeHost(fakeForm(formTrace));
@@ -548,7 +548,7 @@ describe("client.js 装配契约（槽 key = bundle 包名，表单 = 裸条目 
     assert.deepEqual(
       formTrace.disposeCalls,
       [],
-      "disposer 不得销毁 provider 持有的共享表单（0.1.7 ConfigForm 契约无 dispose）",
+      "disposer 不得销毁 provider 持有的共享表单（ConfigForm 不提供 dispose 语义）",
     );
   });
 });

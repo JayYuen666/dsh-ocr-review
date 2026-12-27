@@ -153,7 +153,11 @@ Global Flags:
 
   it("只识别明确的 Claude 5.6 模型标识", () => {
     expect(isClaudeFivePointSixModel("claude-sonnet-5-6")).toBe(true);
+    expect(isClaudeFivePointSixModel("claude-opus-5-6")).toBe(true);
     expect(isClaudeFivePointSixModel("claude-5.6")).toBe(true);
+    expect(isClaudeFivePointSixModel("bedrock/anthropic.claude-opus-5-6-v1")).toBe(true);
+    expect(isClaudeFivePointSixModel("aws/anthropic.claude-sonnet-5-6")).toBe(true);
+    expect(isClaudeFivePointSixModel("anthropic.claude-opus-5-6")).toBe(true);
     expect(isClaudeFivePointSixModel("claude-sonnet-4-6")).toBe(false);
     expect(modelsContainClaudeFivePointSix("gpt-5\nclaude-sonnet-5-6\n")).toBe(true);
     expect(modelsContainClaudeFivePointSix("Claude 5.6 UI 名称")).toBe(false);
@@ -187,6 +191,27 @@ Flags:
     });
 
     expect(contradicted.authStatusAccount).toBe(false);
+  });
+
+  it("1.15.2 精确基线开启 max_retries 与 Claude 5.6；未探测版本仍保持 null", () => {
+    const baseline = resolveOcrCapabilities({ version: "1.15.2" });
+
+    expect(baseline).toMatchObject({
+      authStatusAccount: true,
+      delegateRuleScope: true,
+      scanBranch: false,
+      configMaxRetries: true,
+      claudeFivePointSixModel: true,
+    });
+
+    const realOutput = resolveOcrCapabilities({
+      version: "1.15.2",
+      configOutput: CONFIG_UNKNOWN_KEY,
+      modelOutput: "claude-sonnet-4-6",
+    });
+
+    expect(realOutput.configMaxRetries).toBe(false);
+    expect(realOutput.claudeFivePointSixModel).toBe(false);
   });
 
   it("未核实版本不猜测未发布能力", () => {

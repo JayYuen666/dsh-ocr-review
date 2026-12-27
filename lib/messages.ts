@@ -221,6 +221,20 @@ export interface OcrReviewMessages {
   readonly authAccountUnsupported: string;
   /** `auth status --account` 入参不是合法字符串、超长或包含控制字符。 */
   readonly authAccountInvalid: string;
+  /** `auth select` 的非空 client id 校验失败（长度/控制字符/类型）。 */
+  readonly authSelectInvalid: string;
+  /** `auth select <client-id>` 缺少非空 client id。 */
+  readonly authSelectClientRequired: string;
+  /** `auth select` 非零退出且上游未给错误文本时的兜底。 */
+  readonly authSelectFailed: string;
+  /** 删除会话必须显式确认 yes=true，避免非交互执行时卡在确认提示。 */
+  readonly sessionRmYesRequired: string;
+  /** action=rm 缺少会话 id。 */
+  readonly sessionRmNeedsId: string;
+  /** action=rm 不接受 compare/filter/branch/output 等其他会话参数。 */
+  readonly sessionRmRejectsArgs: string;
+  /** yes 只用于 action=rm。 */
+  readonly sessionYesOnlyForRm: string;
   /** compare 需要 before 与 after 两个会话 id。 */
   readonly compareNeedsBoth: string;
   /** compare 不接受 id/limit。 */
@@ -249,6 +263,8 @@ export interface OcrReviewMessages {
   readonly sessionCompareHint: string;
   /** 会话导出结果的 hint。 */
   readonly sessionExportHint: string;
+  /** 会话删除成功后的 hint。 */
+  readonly sessionRmHint: string;
   /** action=export 退出 0 但预期 HTML 文件不存在。 */
   readonly sessionExportMissing: string;
   // ── provider 配置通道（lib/ocr-config.ts 消费本表）─────────────────────────
@@ -334,6 +350,7 @@ export interface OcrReviewMessages {
   readonly paramAnalysisMaxTokensBudget: string;
   readonly analysisRejectsPreviewResume: string;
   readonly analysisBudgetNeedsAnalysis: string;
+  readonly paramPlan: string;
   readonly paramNoFilter: string;
   readonly paramMaxGitProcs: string;
   readonly paramRule: string;
@@ -348,6 +365,7 @@ export interface OcrReviewMessages {
   readonly paramAuthAccount: string;
   readonly paramSessionAction: string;
   readonly paramSessionId: string;
+  readonly paramSessionYes: string;
   readonly paramSessionBefore: string;
   readonly paramSessionAfter: string;
   readonly paramSessionSeverity: string;
@@ -573,6 +591,15 @@ export const MESSAGES: MessagesCatalog<OcrReviewMessages> = {
       "当前 ocr CLI 不支持 `auth status --account`；请升级到实际提供该全局旗标的版本，或在不指定账号时查询当前活动账号。",
     authAccountInvalid:
       "account 必须是字符串，长度不超过 {max} 个字符，且不能包含换行、NUL 等控制字符。",
+    authSelectInvalid: "client id 必须是长度不超过 {max} 且不含控制字符的字符串。",
+    authSelectClientRequired: "auth select 的 client id 必须是非空字符串。",
+    authSelectFailed: "切换 ChatGPT 账号失败，且 OCR 没有返回错误详情。",
+    sessionRmYesRequired:
+      "action=rm 会删除会话，必须显式传入 yes=true 才追加 --yes；OCR 自身的交互确认不会在工具进程中等待。",
+    sessionRmNeedsId: "action=rm 需要指定要删除的会话 id。",
+    sessionRmRejectsArgs:
+      "action=rm 只接受 id、repo 和 yes；before/after、severity/category、branch、limit/output 等参数不适用于删除。",
+    sessionYesOnlyForRm: "yes 只能用于 action=rm；其他会话动作不需要确认旗标。",
     compareNeedsBoth: "action=compare 需要同时给出 before 与 after 两个会话 id",
     compareRejectsArgs: "action=compare 不接受 id/limit/severity/category/branch",
     exportRejectsArgs: "action=export 不接受 before/after/limit/severity/category/branch",
@@ -587,6 +614,7 @@ export const MESSAGES: MessagesCatalog<OcrReviewMessages> = {
       "已导出为自包含 HTML 文件，路径在 sessionOutput 里（文件留在临时目录，过期后由后续导出自动清理）。" +
       "这是给用户看的成品：用 present 工具把它声明为交付物——present 的 files 里写这个路径——用户才能在回复结束后一键打开；" +
       "急着让用户自己打开就先在回复里直接给出路径。",
+    sessionRmHint: "删除命令已成功执行；OCR 的原始输出在 sessionOutput 中，可能为空。",
     sessionExportMissing:
       "action=export 已退出，但预期 HTML 没有出现在 {path}；请检查该会话是否仍有可导出内容，或改用 action=show 查看会话。",
     sourceSettingsUnavailable:
@@ -662,7 +690,7 @@ export const MESSAGES: MessagesCatalog<OcrReviewMessages> = {
     ruleToolDescription:
       "open-code-review 委托模式第 2 步：按文件路径返回适配的审查规则（按规则内容分组，共享规则的多个文件归一组）。把 ocr_delegate_preview 得到的 reviewable 路径传进来，作为你自己审查时的检查清单。规则文本较长时按批传入。",
     sessionToolDescription:
-      "查询 open-code-review 的历史评审会话：action=list 列最近会话（含 session_id/mode/model/评论数，可用于 ocr_review/ocr_scan --resume 恢复中断的评审）；action=show 查看单个会话元数据与逐文件检查点；action=comments 取单个会话的评论明细（可按 severity/category 过滤）；action=compare 比较两次会话的 new/persisting/resolved/not_reviewed 四桶；action=export 导出自包含 HTML。session_id 也可从 ocr_review/ocr_scan 的返回结果直接获取。",
+      "查询或管理 open-code-review 的历史评审会话：action=list 列最近会话（含 session_id/mode/model/评论数，可用于 ocr_review/ocr_scan --resume 恢复中断的评审）；action=show 查看单个会话元数据与逐文件检查点；action=comments 取单个会话的评论明细（可按 severity/category 过滤）；action=compare 比较两次会话的 new/persisting/resolved/not_reviewed 四桶；action=export 导出自包含 HTML；action=rm 删除指定会话，必须显式传 yes=true。session_id 也可从 ocr_review/ocr_scan 的返回结果直接获取。",
     rulesCheckToolDescription:
       "调试 open-code-review 的规则解析：对给定文件路径打印最终命中的规则层（--rule/项目/全局/内置）、glob 模式与规则正文。不调用 LLM、不建会话；用于排查「我的规则为什么没生效」。",
     llmToolDescription:
@@ -708,6 +736,7 @@ export const MESSAGES: MessagesCatalog<OcrReviewMessages> = {
     analysisRejectsPreviewResume: "--analysis 不能与 preview 或 resume 同用",
     analysisBudgetNeedsAnalysis:
       "analysisMaxTokensBudget 必须与 analysis=true 一起给；单独给不会生效（OCR 会静默忽略）",
+    paramPlan: "仅在需要 OCR 输出实施计划时传 true；默认 false 不传 --plan。",
     paramNoFilter: "true=跳过 OCR 的 LLM 评论后过滤，保留全部评论（召回优先，噪音更多）",
     paramMaxGitProcs: "git 子进程并发上限（OCR --max-git-procs；缺省不传=原生 16）",
     paramRule: "repo 根内的自定义规则 JSON 路径（OCR --rule；只允许仓库内普通文件）",
@@ -723,8 +752,9 @@ export const MESSAGES: MessagesCatalog<OcrReviewMessages> = {
     paramAuthAccount:
       "ChatGPT 注册客户端 ID（可选）；透传给 `ocr auth status --account`。缺省查询当前活动账号。",
     paramSessionAction:
-      "list：列最近会话（缺省）/ show：查看单个 / comments：取评论 / compare：比较两次会话 / export：导出 HTML",
-    paramSessionId: "action=show/comments/export 时的会话 id（export 缺省=最新一场）",
+      "list：列最近会话（缺省）/ show：查看单个 / comments：取评论 / compare：比较两次会话 / export：导出 HTML / rm：删除会话（必须 yes=true）",
+    paramSessionId: "action=show/comments/export/rm 时的会话 id（export 缺省=最新一场）",
+    paramSessionYes: "action=rm 时必须显式传 true，才会追加 OCR 的 --yes 确认旗标",
     paramSessionBefore: "action=compare 时必填：较早的会话 id",
     paramSessionAfter: "action=compare 时必填：较晚的会话 id",
     paramSessionSeverity: "action=comments 时按严重度过滤（critical/high/medium/low）",
@@ -1034,6 +1064,17 @@ export const MESSAGES: MessagesCatalog<OcrReviewMessages> = {
       "The installed ocr CLI does not support `auth status --account`. Upgrade to a version that provides this global flag, or omit the account to query the active account.",
     authAccountInvalid:
       "account must be a string of at most {max} characters and must not contain line breaks, NUL, or other control characters.",
+    authSelectInvalid:
+      "client id must be a string of at most {max} characters and must not contain control characters.",
+    authSelectClientRequired: "auth select requires a non-empty client id.",
+    authSelectFailed: "ChatGPT account selection failed and OCR returned no error detail.",
+    sessionRmYesRequired:
+      "action=rm deletes a session and requires explicit yes=true before --yes is added; OCR's interactive confirmation is not available in a tool process.",
+    sessionRmNeedsId: "action=rm requires the id of the session to delete.",
+    sessionRmRejectsArgs:
+      "action=rm accepts only id, repo, and yes; before/after, severity/category, branch, limit, and output do not apply to deletion.",
+    sessionYesOnlyForRm:
+      "yes is only valid for action=rm; other session actions do not need a confirmation flag.",
     compareNeedsBoth: "action=compare requires both before and after session ids",
     compareRejectsArgs: "action=compare does not take id/limit/severity/category/branch",
     exportRejectsArgs: "action=export does not take before/after/limit/severity/category/branch",
@@ -1047,6 +1088,8 @@ export const MESSAGES: MessagesCatalog<OcrReviewMessages> = {
     sessionExportHint:
       "Exported as a self-contained HTML file; the path is in sessionOutput. It stays in the temp directory and older exports are cleaned up automatically. " +
       "This is a finished deliverable for the user: declare it with the present tool — put this path in present's files — so the user can open it once your turn ends; if they need it sooner, give the path in your reply.",
+    sessionRmHint:
+      "The deletion command completed successfully; OCR's raw output is in sessionOutput and may be empty.",
     sessionExportMissing:
       "action=export exited but the expected HTML did not appear at {path}; check whether the session still has exportable content, or use action=show to inspect it.",
     sourceSettingsUnavailable:
@@ -1169,7 +1212,8 @@ export const MESSAGES: MessagesCatalog<OcrReviewMessages> = {
       "model/comment counts, usable for ocr_review/ocr_scan --resume of interrupted reviews); action=show " +
       "prints one session's metadata and per-file checkpoints; action=comments returns one session's " +
       "comment details (optionally filtered by severity/category); action=compare compares two sessions " +
-      "into new/persisting/resolved/not_reviewed; action=export writes a self-contained HTML file. " +
+      "into new/persisting/resolved/not_reviewed; action=export writes a self-contained HTML file; " +
+      "action=rm deletes one session and requires explicit yes=true. " +
       "session_id is also returned by ocr_review/ocr_scan.",
     rulesCheckToolDescription:
       "Debug open-code-review rule resolution: for a given file path, print the winning rule layer " +
@@ -1229,6 +1273,7 @@ export const MESSAGES: MessagesCatalog<OcrReviewMessages> = {
     analysisRejectsPreviewResume: "--analysis cannot be combined with preview or resume",
     analysisBudgetNeedsAnalysis:
       "analysisMaxTokensBudget requires analysis=true; on its own it is silently ignored by OCR",
+    paramPlan: "Pass true when OCR should emit an implementation plan; false omits --plan.",
     paramNoFilter: "true = skip OCR's LLM post-filter and keep every comment (recall over noise)",
     paramMaxGitProcs: "Concurrent git subprocess cap (OCR --max-git-procs; unset = native 16)",
     paramRule: "Path to a custom rule JSON inside the repo root (OCR --rule; regular files only)",
@@ -1244,8 +1289,9 @@ export const MESSAGES: MessagesCatalog<OcrReviewMessages> = {
     paramAuthAccount:
       "ChatGPT registration client ID (optional); passed as `ocr auth status --account`. Omit it to query the active account.",
     paramSessionAction:
-      "list: recent sessions (default) / show: one session / comments: comment list / compare: two sessions / export: HTML",
-    paramSessionId: "Session id for action=show/comments/export (export defaults to the newest)",
+      "list: recent sessions (default) / show: one session / comments: comment list / compare: two sessions / export: HTML / rm: delete a session (requires yes=true)",
+    paramSessionId: "Session id for action=show/comments/export/rm (export defaults to the newest)",
+    paramSessionYes: "For action=rm, must be explicitly true to pass OCR's --yes flag.",
     paramSessionBefore: "Required for action=compare: the older session id",
     paramSessionAfter: "Required for action=compare: the newer session id",
     paramSessionSeverity: "action=comments severity filter (critical/high/medium/low)",

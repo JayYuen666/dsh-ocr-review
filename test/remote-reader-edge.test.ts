@@ -21,6 +21,7 @@ describe("ocr 客户端读取器 saveMcp", () => {
         return { ok: true, count: 0, revision: "r" };
       },
       auth: async () => ({ ok: false, status: 400, error: "unused" }),
+      authSelect: async () => ({ ok: false, status: 400, error: "unused" }),
       chatGpt: async () => ({ ok: false, status: 400, error: "unused" }),
     };
     const reader = createOcrReader({

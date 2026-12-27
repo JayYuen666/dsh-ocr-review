@@ -7,8 +7,8 @@
 //
 // 视觉按 shared 的 v3 ToolRow 基线：`ToolRow` + `ToolRowGrid` + `ToolRowItem`；
 // 行内只画宿主真实投射字段（args 与结果 JSON 的顶层字段），不造耗时、内容大小或重试次数。
-// 输出正文不塞进工具行：宿主自己保存完整结果，这一行只做摘要，避免把 828KB 的
-// session comments 再复制一遍。
+// 输出正文不塞进工具行：宿主自己保存完整结果，这一行只做摘要，避免把大型 session
+// 评论输出再复制一遍。
 import { createElement } from "react";
 import type { ReactNode } from "react";
 import type { ToolCallViewProps } from "@deepseek-ai/dsh-client-ui-tool/client";

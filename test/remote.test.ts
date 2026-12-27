@@ -1,4 +1,4 @@
-// 设置卡的读取接口（Typert Remote）在宿主这边的直接测试：注册、九个方法的成功与拒绝分支，以及客户端
+// 设置卡的读取接口（Typert Remote）在宿主这边的直接测试：注册、十个方法的成功与拒绝分支，以及客户端
 // descriptor 与宿主 `@Remote` 标记的对质。客户端读取器的装配在文件末单独一组。
 import { afterAll, describe, it } from "vitest";
 import assert from "node:assert/strict";
@@ -18,7 +18,8 @@ import plugin, {
 import type { Config, HostCtx, OcrAvailabilityProbe, OcrReviewRemoteDeps } from "../host.ts";
 import type { DshConfigGateway } from "../lib/provider-source.ts";
 import { MESSAGES } from "../lib/messages.ts";
-import { EXPECTED_OCR_CLI_VERSION } from "../lib/cli.ts";
+import { buildAuthSelectCommand, EXPECTED_OCR_CLI_VERSION, withHomeEnv } from "../lib/cli.ts";
+import { ocrHome } from "../lib/ocr-config.ts";
 import { isRemoteRefused, OCR_REMOTE_NAMESPACE } from "../lib/remote-shape.ts";
 import type { OcrProbeReply, OcrTestReply } from "../lib/remote-shape.ts";
 import { OCR_DESCRIPTORS, createOcrReader } from "../src/remote.ts";
@@ -52,7 +53,7 @@ function configOf(configPath: string, over: Record<string, unknown> = {}): Confi
   return result.value as Config;
 }
 
-/** 设置项里不合形态的路径（相对路径）：端点侧读到它必须回 500 可读回执，不是 reject。 */
+/** 设置项里不合形态的路径（相对路径）：Remote 方法读到它必须回 500 可读回执，不是 reject。 */
 const BAD_CONFIG_PATH = "relative/ocr.json";
 /** saveMcp 用例共用的 remote server 端点：三处断言比的是同一份写入内容。 */
 const MCP_REMOTE_URL = "https://mcp.example.com";
@@ -180,7 +181,7 @@ const unusedRemoteMethod = async (): Promise<never> => {
   throw new Error("unused");
 };
 
-/** 九方法齐全的命名空间替身（isOcrNamespace 要求九位都在）。 */
+/** 十方法齐全的命名空间替身（isOcrNamespace 要求十位都在）。 */
 function namespaceStub(): Record<string, unknown> {
   return {
     providers: async (): Promise<unknown> => ({ ok: true, value: { providers: [] } }),
@@ -191,6 +192,7 @@ function namespaceStub(): Record<string, unknown> {
     mcp: unusedRemoteMethod,
     saveMcp: unusedRemoteMethod,
     auth: unusedRemoteMethod,
+    authSelect: unusedRemoteMethod,
     chatGpt: unusedRemoteMethod,
   };
 }
@@ -203,13 +205,14 @@ describe("设置卡的 Remote（宿主的读取接口与客户端的消费侧）
   });
 
   describe("设置卡的读取接口（官方 Typert Remote 的源模式）", () => {
-    it("装进真 Context：九个方法都带 @Remote 标记，客户端 descriptor 逐项对质", () => {
+    it("装进真 Context：十个方法都带 @Remote 标记，客户端 descriptor 逐项对质", () => {
       const service = serviceOf(depsOf().deps);
       const markers = remoteMethods(service)
         .map((marker) => marker.method)
         .toSorted();
       assert.deepEqual(markers, [
         "auth",
+        "authSelect",
         "chatGpt",
         "mcp",
         "migrate",
@@ -235,7 +238,7 @@ describe("设置卡的 Remote（宿主的读取接口与客户端的消费侧）
         select?.parameters.map((parameter) => [parameter.name, parameter.source]),
         [["request", "json"]],
       );
-      for (const method of ["saveMcp", "chatGpt"]) {
+      for (const method of ["saveMcp", "chatGpt", "authSelect"]) {
         const descriptor = OCR_DESCRIPTORS.find((entry) => entry.method === method);
         assert.deepEqual(
           descriptor?.parameters.map((parameter) => [parameter.name, parameter.source]),
@@ -555,6 +558,66 @@ describe("设置卡的 Remote（宿主的读取接口与客户端的消费侧）
       }
     });
 
+    it("auth select：执行指定 client id；空值与控制字符在进程前拒绝，非零退出回可读错误", async () => {
+      const { deps, commands } = depsOf({
+        scripts: [{ exitCode: 0, stdout: "Selected acct-2" }],
+      });
+      const selected = await serviceOf(deps).authSelect({ clientId: "acct-2" });
+
+      assert.deepEqual(selected, {
+        ok: true,
+        clientId: "acct-2",
+        output: "Selected acct-2",
+      });
+      // 期望命令按与宿主同一组函数计算：ocr 路径随平台与安装方式变化，HOME 前缀在 win32 不加。
+      const expectedCommand = withHomeEnv(
+        buildAuthSelectCommand("acct-2", deps.messages()),
+        ocrHome(deps.config),
+      );
+      assert.equal(commands[0], expectedCommand);
+
+      const blank = await serviceOf(deps).authSelect({ clientId: "   " });
+      assert.equal(blank.ok, false);
+      assert.equal(blank.status, 400);
+      assert.match(blank.error, /client id/u);
+
+      const emptyDetail = await serviceOf(
+        depsOf({ scripts: [{ exitCode: 1, stdout: "" }] }).deps,
+      ).authSelect({ clientId: "missing" });
+      if (emptyDetail.ok) {
+        throw new Error("expected auth select failure");
+      }
+      assert.match(emptyDetail.error, /切换 ChatGPT 账号失败/u);
+
+      const nul = await serviceOf(deps).authSelect({ clientId: "a\u0000b" });
+      assert.equal(nul.ok, false);
+      assert.equal(nul.status, 400);
+      assert.equal(commands.length, 1);
+
+      const failedDeps = depsOf({
+        scripts: [{ exitCode: 1, stdout: "unknown client id" }],
+      });
+      const failed = await serviceOf(failedDeps.deps).authSelect({
+        clientId: "missing",
+      });
+      if (failed.ok) {
+        throw new Error("expected auth select failure");
+      }
+      assert.deepEqual([failed.error, failed.status], ["unknown client id", 400]);
+
+      const throwingDeps = depsOf({
+        scripts: [{ throws: new Error("executor unavailable") }],
+      });
+      const thrown = await serviceOf(throwingDeps.deps).authSelect({
+        clientId: "missing",
+      });
+      if (thrown.ok) {
+        throw new Error("expected auth select executor failure");
+      }
+      assert.deepEqual([thrown.status], [400]);
+      assert.match(thrown.error, /executor unavailable/u);
+    });
+
     it("auth：指定账号时先探测 --account，支持则把账号透传给状态命令", async () => {
       const help = [
         "Global Flags:",
@@ -821,6 +884,9 @@ describe("设置卡的 Remote（宿主的读取接口与客户端的消费侧）
         auth: async (): Promise<never> => {
           throw new Error("unused");
         },
+        authSelect: async (): Promise<never> => {
+          throw new Error("unused");
+        },
         chatGpt: async (): Promise<never> => {
           throw new Error("unused");
         },
@@ -839,7 +905,7 @@ describe("设置卡的 Remote（宿主的读取接口与客户端的消费侧）
       await reader.providers();
     });
 
-    it("$mount 只挂一次；九个方法按位置参数转给命名空间服务", async () => {
+    it("$mount 只挂一次；十个方法按位置参数转给命名空间服务", async () => {
       let mounts = 0;
       const calls: unknown[] = [];
       const namespace = {
@@ -886,6 +952,13 @@ describe("设置卡的 Remote（宿主的读取接口与客户端的消费侧）
           calls.push(["auth", request]);
           return { ok: true, value: { ok: true, output: "", loginCommand: "ocr auth login" } };
         },
+        authSelect: async (request: unknown) => {
+          calls.push(["authSelect", request]);
+          return {
+            ok: true,
+            value: { ok: true, clientId: "acct-2", output: "Selected" },
+          };
+        },
         chatGpt: async (request: unknown) => {
           calls.push(["chatGpt", request]);
           return { ok: true, value: { ok: true, model: "gpt-6" } };
@@ -921,7 +994,16 @@ describe("设置卡的 Remote（宿主的读取接口与客户端的消费侧）
       const callsBeforeInvalidAuth = calls.length;
       await assert.rejects(reader.auth({ account: "a\nb" }), /account/u);
       assert.equal(calls.length, callsBeforeInvalidAuth);
+      const callsBeforeInvalidSelect = calls.length;
+      await assert.rejects(reader.authSelect("   "), /client id/u);
+      await assert.rejects(reader.authSelect(123 as never), /client id/iu);
+      assert.equal(calls.length, callsBeforeInvalidSelect);
       assert.deepEqual(await reader.chatGpt("gpt-6"), { ok: true, model: "gpt-6" });
+      assert.deepEqual(await reader.authSelect(" acct-2 "), {
+        ok: true,
+        clientId: "acct-2",
+        output: "Selected",
+      });
       assert.equal(mounts, 1);
       assert.deepEqual(calls[1], ["select", { provider: "alpha", model: "alpha-1" }]);
       assert.deepEqual(calls[6], ["saveMcp", { json: "{}" }]);
@@ -929,6 +1011,7 @@ describe("设置卡的 Remote（宿主的读取接口与客户端的消费侧）
       assert.deepEqual(calls[8], ["auth", { account: "acct-1" }]);
       assert.deepEqual(calls[9], ["auth", {}]);
       assert.deepEqual(calls[10], ["chatGpt", { model: "gpt-6" }]);
+      assert.deepEqual(calls[11], ["authSelect", { clientId: "acct-2" }]);
     });
 
     it("挂载失败不缓存：下一次读取重新 $mount 并成功", async () => {
@@ -957,6 +1040,9 @@ describe("设置卡的 Remote（宿主的读取接口与客户端的消费侧）
           throw new Error("unused");
         },
         auth: async (): Promise<never> => {
+          throw new Error("unused");
+        },
+        authSelect: async (): Promise<never> => {
           throw new Error("unused");
         },
         chatGpt: async (): Promise<never> => {
@@ -1024,6 +1110,7 @@ describe("设置卡的 Remote（宿主的读取接口与客户端的消费侧）
                 mcp: async () => ({ ok: false }),
                 saveMcp: async () => ({ ok: false }),
                 auth: async () => ({ ok: false }),
+                authSelect: async () => ({ ok: false }),
                 chatGpt: async () => ({ ok: false }),
               },
       };

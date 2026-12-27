@@ -12,7 +12,7 @@
  * 2. 三个单跑入口（`check:gates` / `check:close` / `check:report`）不在链上，但人工要用，不能悄悄消失；
  * 3. `npm run --loglevel=warn` 的旗标不能省——不带它 pnpm 会在运行前自动重装依赖，把工作区的链接态
  *    打回 registry 态（实测：shared 的 `./tool/gates` 子路径当场解析不到）；
- * 4. CI 跑的是 `check:ci`，它等于 `check` 去掉末尾的 `check:post`（那一段要真起宿主，十仓 × 三平台装不起）。
+ * 4. CI 跑的是 `check:ci`，它等于 `check` 去掉末尾的 `check:post`（那一段要真实启动宿主并装配证据，CI 成本过高）。
  *    这两条链的差异同样写死，免得「CI 绿」被读成「连装配与覆盖率也验过了」。
  */
 import assert from "node:assert/strict";
@@ -79,8 +79,8 @@ describe("check 链的形状", () => {
     );
   });
 
-  // CI 与本地跑的不是同一条链，这一差异必须有地方钉住：CI 不装 721M 的宿主，
-  // 所以不跑 check:post（assembly-smoke 要一次真实启动的记录，coverage 要 test 写出的摘要）。
+  // CI 与本地跑的不是同一条链，这一差异必须有地方钉住：CI 不跑 check:post，
+  // 因为装配检查需要真实启动宿主，覆盖率摘要也由 test 写出。
   // 若哪天有人把 post 塞回 CI 侧，或者让 check:ci 少跑 test，这里会先红。
   it("check:ci 是 check 去掉最后一段 check:post", () => {
     assert.equal(EXPECTED_CHECK.at(-1), POST, "check 的最后一段必须是 check:post");

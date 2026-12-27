@@ -248,6 +248,36 @@ export function commaList(
   return takeTrimmedItems(listSourceItems(value, name, messages), name, limit, messages);
 }
 
+/**
+ * `--category` 的逗号集合解析。category 是 OCR 按逗号切分的普通字符串集合，不是 glob；
+ * 因此不套用 `commaList` 对花括号和数组元素内嵌逗号的限制。这里只保留类型、条数和
+ * 进程参数无法承载的 NUL 边界，不做取值枚举。
+ */
+export function categoryList(
+  value: unknown,
+  name: string,
+  limit: number,
+  messages: OcrReviewMessages,
+): string[] {
+  if (value === undefined || value === null) {
+    return [];
+  }
+  const items: string[] = [];
+  if (typeof value === "string") {
+    items.push(...value.split(","));
+  } else if (Array.isArray(value)) {
+    for (const item of value) {
+      if (typeof item !== "string") {
+        throw new TypeError(format(messages.listItemsMustBeString, { name }));
+      }
+      items.push(item);
+    }
+  } else {
+    throw new TypeError(format(messages.mustBeStringOrList, { name }));
+  }
+  return takeTrimmedItems(items, name, limit, messages);
+}
+
 const REVIEW_OUTPUT_FORMATS = ["json", "text", "sarif"] as const;
 export type ReviewOutputFormat = (typeof REVIEW_OUTPUT_FORMATS)[number];
 

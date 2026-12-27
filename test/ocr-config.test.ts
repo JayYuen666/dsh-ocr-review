@@ -1160,8 +1160,8 @@ describe("markKeyFlags", () => {
   });
 
   it("单个 ref 探测失败只降级这一条，不连坐整张卡", async () => {
-    // 修复前 Promise.all 整体 reject → providersForCard 抛穿到 GET /providers 的兜底处理，
-    // 整张卡退化成 500 JSON，连其他 provider 已探到的 configured 结果一起丢。
+    // 单个 ref 探测失败若让 Promise.all 整体 reject，providersForCard 会使整个 Remote
+    // 请求失败，并丢掉其他 provider 已探到的配置结果。
     const gateway = makeGateway({ configured: ["SENSENOVA_API_KEY"] });
     const original = gateway.credentialConfigured;
     gateway.credentialConfigured = async (ref: string): Promise<boolean> => {

@@ -546,7 +546,12 @@ export async function saveMcpServers(
   }
 }
 
-/** ChatGPT provider 的配置写入：不写 key，只设 provider 与模型。 */
+/**
+ * 切换到 ChatGPT 时移除活动预设桶中被拒绝的端点、协议和凭据覆盖项。
+ * `base_url` 不是该版本识别的 provider JSON 键，不会参与端点解析，按未知字段保留。
+ * 活动 provider 解析只读取 `providers.chatgpt`；`llm.*` 与 `custom_providers.chatgpt`
+ * 属于旧布局或非活动桶，本函数不跨桶删除用户配置。
+ */
 export async function applyChatGptModel(
   configPath: string,
   model: string,
@@ -574,8 +579,11 @@ export async function applyChatGptModel(
         }
         const providers = isRecord(providersRaw) ? providersRaw : {};
         const entry = isRecord(entryRaw) ? entryRaw : {};
+        delete entry["url"];
+        delete entry["protocol"];
         delete entry["api_key"];
         delete entry["api_key_cmd"];
+        delete entry["auth_header"];
         entry["model"] = trimmed;
         providers["chatgpt"] = entry;
         doc["providers"] = providers;

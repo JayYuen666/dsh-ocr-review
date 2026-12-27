@@ -32,6 +32,9 @@ describe("ocr 客户端 strict codec", () => {
     });
     assert.deepEqual(codecOf("saveMcp").parse({ json: "{}" }), { json: "{}" });
     assert.deepEqual(codecOf("chatGpt").parse({ model: "gpt-6" }), { model: "gpt-6" });
+    assert.deepEqual(codecOf("authSelect").parse({ clientId: "acct-1" }), {
+      clientId: "acct-1",
+    });
   });
 
   it("auth 允许空请求、空白账号和可裁剪账号，非法值被拒绝", () => {
@@ -61,5 +64,7 @@ describe("ocr 客户端 strict codec", () => {
     assert.throws(() => codecOf("select").parse("not-an-object"), /object/u);
     assert.throws(() => codecOf("saveMcp").parse({ json: 1 }), /json/u);
     assert.throws(() => codecOf("chatGpt").parse({}), /model/u);
+    assert.throws(() => codecOf("authSelect").parse({}), /clientId/u);
+    assert.throws(() => codecOf("authSelect").parse({ clientId: 1 }), /clientId/u);
   });
 });

@@ -84,9 +84,18 @@ export function normalizeAuthAccount(value: unknown): AuthAccountValidation {
 /** 客户端 strict codec 的英文兜底信息；卡片正常交互时使用本地化文案。 */
 export const AUTH_ACCOUNT_INVALID_MESSAGE = `account must be a string of at most ${AUTH_ACCOUNT_MAX_LENGTH} characters and must not contain control characters`;
 
+/** `auth select` 的 client id 同样不允许空白、控制字符或超长值。 */
+export const AUTH_SELECT_INVALID_MESSAGE = `client id must be a non-empty string of at most ${AUTH_ACCOUNT_MAX_LENGTH} characters and must not contain control characters`;
+export const AUTH_SELECT_EMPTY_MESSAGE = "auth select requires a non-empty client id";
+
 /** `ocr auth status` 的可选查询参数；空账号表示使用 OCR 当前活动账号。 */
 export interface OcrAuthRequest {
   readonly account?: string | undefined;
+}
+
+/** `ocr auth select <client-id>` 的选择参数。 */
+export interface OcrAuthSelectRequest {
+  readonly clientId: string;
 }
 
 /** 应用成功后写进外部 ocr CLI 配置的那几项（不含 key）。 */
@@ -196,6 +205,15 @@ export interface OcrAuthOk {
 
 export type OcrAuthReply = OcrAuthOk | OcrRemoteRefused;
 
+/** `ocr auth select` 成功后回传所选注册 ID 与命令文本。 */
+export interface OcrAuthSelectOk {
+  readonly ok: true;
+  readonly clientId: string;
+  readonly output: string;
+}
+
+export type OcrAuthSelectReply = OcrAuthSelectOk | OcrRemoteRefused;
+
 /** 选择 ChatGPT provider + 模型（不写 key，OAuth 凭据由 ocr auth 管）。 */
 export interface OcrChatGptRequest {
   readonly model: string;
@@ -217,6 +235,7 @@ export type OcrAnyReply =
   | OcrMcpReply
   | OcrMcpSaveReply
   | OcrAuthReply
+  | OcrAuthSelectReply
   | OcrChatGptReply;
 
 /**

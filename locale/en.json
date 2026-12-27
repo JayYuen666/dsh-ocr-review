@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Open code review",
-    "description": "Runs the external ocr CLI over a change set, reports its review comments, manages the model and ChatGPT account, and exposes ocr_health-compatible probe fields; it can coexist with the upstream OCR health integration when host compatibility permits.",
+    "description": "Runs the external ocr CLI over a change set, reports its review comments, manages review models and ChatGPT accounts, deletes a session only when the tool call explicitly sets the yes argument to true, and exposes ocr_health-compatible probe fields; it can coexist with the upstream OCR health integration when host compatibility permits.",
     "detail": "docs/DETAIL.md"
   }
 }

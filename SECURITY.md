@@ -18,7 +18,7 @@ Include: the dsh host version, the `ocr` CLI version (`ocr version`), and a mini
 
 ## What is out of scope / 不在范围内
 
-- Vulnerabilities in the upstream Go CLI itself ([open-code-review](https://github.com)) — report those upstream; this package shells out to the version declared in its engines/expectations.
+- Vulnerabilities in the upstream Go CLI itself ([open-code-review](https://github.com)) — report those upstream; this package shells out to the version declared by `ocrCliVersion` in `package.json` and enforced by `EXPECTED_OCR_CLI_VERSION` in `lib/cli.ts`.
 - Host-side review orchestration beyond this plugin's own tool and remote surface.
 
 ## Hardening notes / 加固说明

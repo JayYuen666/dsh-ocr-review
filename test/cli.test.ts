@@ -16,6 +16,7 @@ import {
   assertAbsoluteRoot,
   clampEffort,
   commaList,
+  categoryList,
   resolveOutputFormat,
   resolveRepoFile,
 } from "../lib/argv-guard.ts";
@@ -34,6 +35,7 @@ import {
   buildLlmCommand,
   buildLlmTestCommand,
   buildAuthStatusCommand,
+  buildAuthSelectCommand,
   buildOcrHelpCommand,
   buildVersionCommand,
   parseOcrVersion,
@@ -752,6 +754,23 @@ describe("buildReviewCommand", () => {
     expect(() => reviewCmd({ repo: "/r", concurrency: 0 }, "/o")).toThrow(/--concurrency/u);
   });
 
+  it("max-tools 只做整数与下限校验：1–49 原样传给 OCR，由上游抬到 50 并告警", () => {
+    const low = reviewCmd({ repo: "/r", maxTools: 49 }, "/o").command;
+    const boundary = reviewCmd({ repo: "/r", maxTools: 50 }, "/o").command;
+
+    expect(low).toContain("--max-tools 49");
+    expect(low).not.toContain("--max-tools 50");
+    expect(boundary).toContain("--max-tools 50");
+    expect(() => reviewCmd({ repo: "/r", maxTools: -1 }, "/o")).toThrow(/--max-tools/u);
+  });
+
+  it("plan 仅在严格 true 时透传；缺省、false 和其他真值都不传", () => {
+    expect(reviewCmd({ repo: "/r", plan: true }, "/o").command).toContain("--plan");
+    expect(reviewCmd({ repo: "/r", plan: false }, "/o").command).not.toContain("--plan");
+    expect(() => reviewCmd({ repo: "/r", plan: "yes" }, "/o")).toThrow(/必须是布尔值/u);
+    expect(reviewCmd({ repo: "/r" }, "/o").command).not.toContain("--plan");
+  });
+
   it("outputPath 缺省（后台模式）省略 --output：结果以 OCR 会话记录为准", () => {
     const review = reviewCmd({ repo: "/r" }, undefined).command;
     const scan = scanCmd({ repo: "/r", path: ["a.mjs"] }, undefined).command;
@@ -858,6 +877,56 @@ describe("buildSessionCommand", () => {
     }
   });
 
+  it("session rm 必须显式 yes=true，且只接受 id 与 repo 等删除所需参数", () => {
+    expect(sessionCmd({ repo: "/r", action: "rm", id: "s1", yes: true }).command).toBe(
+      `${OCR} session rm --repo '/r' --yes -- 's1'`,
+    );
+
+    expect(() => sessionCmd({ repo: "/r", action: "rm", id: "s1" })).toThrow(
+      /yes=true 才追加 --yes/u,
+    );
+    expect(() => sessionCmd({ repo: "/r", action: "rm", id: "s1", yes: "true" })).toThrow(
+      /yes=true 才追加 --yes/u,
+    );
+    expect(() => sessionCmd({ repo: "/r", action: "rm", yes: true })).toThrow(/会话 id/u);
+    expect(() =>
+      sessionCmd({
+        repo: "/r",
+        action: "rm",
+        id: "s1",
+        yes: true,
+        output: "/tmp/x",
+      }),
+    ).toThrow(/output 等参数/u);
+    expect(() =>
+      sessionCmd({
+        repo: "/r",
+        action: "comments",
+        id: "s1",
+        yes: true,
+      }),
+    ).toThrow(/yes 只能用于 action=rm/u);
+  });
+
+  it("category 是逗号集合：保留任意分类文本、数组内嵌逗号和标点，只限制条数与 NUL", () => {
+    expect(categoryList("bug,security,{a,b}", "category", 50, zh)).toStrictEqual([
+      "bug",
+      "security",
+      "{a",
+      "b}",
+    ]);
+    expect(categoryList(["bug, security", "性能/回归", "a:b;c"], "category", 50, zh)).toStrictEqual(
+      ["bug, security", "性能/回归", "a:b;c"],
+    );
+
+    const many = Array.from({ length: 51 }, (_item, index) => `cat-${index}`);
+
+    expect(() => categoryList(many, "category", 50, zh)).toThrow(/50 条上限/u);
+    expect(() => categoryList("a\u0000b", "category", 50, zh)).toThrow(/NUL/u);
+    expect(() => categoryList([1], "category", 50, zh)).toThrow(/category/u);
+    expect(() => categoryList({ name: "bug" }, "category", 50, zh)).toThrow(/category/u);
+  });
+
   it("action=list 与 id 同给 ⇒ 抛错（不再静默改写成 show）", () => {
     expect(() => sessionCmd({ repo: "/r", action: "list", id: "abc" })).toThrow(
       /action=list 不接受 id/u,
@@ -937,6 +1006,15 @@ describe("version 探测：命令词与版本解析", () => {
       "1.13.0-rc.1+build.7",
     );
     expect(parseOcrVersion("open-code-review v1.14 darwin/arm64")).toBe("1.14");
+    expect(
+      parseOcrVersion(
+        [
+          "open-code-review 1.15.2 (42808948) darwin/arm64",
+          "built at: 2026-12-27T00:00:00Z",
+          "github: https://example.invalid/open-code-review",
+        ].join("\n"),
+      ),
+    ).toBe("1.15.2");
   });
 
   it("读不出即 null，不猜：dev、空串、以及只有升级提示的那句", () => {
@@ -1353,7 +1431,7 @@ describe("拒绝理由双语（注入 en 那份）", () => {
     );
     expect(() => ruleCmd({ repo: "/r", paths: [] }, en)).toThrow("paths is required");
     expect(() => sessionCmd({ repo: "/r", action: "rm -rf /" }, en)).toThrow(
-      "invalid action: rm -rf / (expected list/show/comments/compare/export)",
+      "invalid action: rm -rf / (expected list/show/comments/compare/export/rm)",
     );
     expect(() => sessionCmd({ repo: "/r", id: 9 }, en)).toThrow("id must be a string (got 9)");
   });
@@ -1843,6 +1921,18 @@ describe("1.13.3 新增参数：preview / noFilter / scan 开关 / max-git-procs
     expect(() => buildAuthStatusCommand("a".repeat(1025), zh)).toThrow(/1024/u);
     expect(() => buildAuthStatusCommand(123, zh)).toThrow(/account/u);
     expect(buildAuthStatusCommand(" \n\t ", zh)).not.toContain("--account");
+  });
+
+  it("auth select 把注册 ID 作为位置参数传给 ChatGPT provider，并复用账号校验", () => {
+    expect(buildAuthSelectCommand("client-1", zh)).toBe(
+      `${OCR} auth select --provider chatgpt --color never -- 'client-1'`,
+    );
+    expect(buildAuthSelectCommand("a b", zh)).toContain("-- 'a b'");
+    expect(() => buildAuthSelectCommand("   ", zh)).toThrow(/client id/u);
+    expect(() => buildAuthSelectCommand("a\u0000b", zh)).toThrow(/NUL/u);
+    expect(() => buildAuthSelectCommand("a\nb", zh)).toThrow(/client id/u);
+    expect(() => buildAuthSelectCommand("a".repeat(1025), zh)).toThrow(/1024/u);
+    expect(() => buildAuthSelectCommand(123, zh)).toThrow(/clientId/u);
   });
 
   it("能力探测使用静态白名单子命令的 --help", () => {

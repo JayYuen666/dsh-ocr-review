@@ -12,14 +12,15 @@
 //      ocr_delegate_preview / ocr_delegate_rule（委托模式脚手架）、ocr_session（会话内复查）、
 //      ocr_rules_check（规则解析诊断）、ocr_llm（LLM 配置只读诊断）。
 //   3. 设置卡的官方读取接口（Typert Remote，namespace `ocrReview`）：providers / select /
-//      migrate / test / probe / mcp / saveMcp / auth / chatGpt 九个方法经宿主网关暴露给本 profile 的客户端。
+//      migrate / test / probe / mcp / saveMcp / auth / authSelect / chatGpt 十个方法经宿主网关暴露给本 profile 的客户端。
 //   4. 注册 systemPrompt 路由段（order 1555，紧邻 zg 1550 之后；不与 lesson-loop 1560 撞车）。
 //
 // provider 与 key 的来源（全部走宿主官方通道，见 createGateway）：
 //   - 清单：ctx.settings.describe() 里 `llm-pi-ai` 那条的 value.providers，
 //     加上单 section 的 `llm-deepseek-api-key`（目录里可能改名，按目录识别）。
 //     本包不读宿主的私有配置文件，也不假设私有键路径。
-//   - key：ctx.credentials 的 describe(ref)/resolve(ref)。本包不再读 .credentials.yaml。
+//   - key：ctx.credentials 的 describe(ref)/resolve(ref)。宿主进程不直接读 .credentials.yaml；
+//     需要文件回退时，由 api_key_cmd 调用 scripts/get-cred.mjs 解析托管凭据、环境变量和 DSH_HOME/.env。
 //   - 两个服务都可能缺席（非 web profile、没装配 base bundle）→ 读取那侧返回能读懂的降级
 //     原因，卡片显示「为什么不可用」；任何一条都不许在会话热路径抛穿。
 //
@@ -45,13 +46,14 @@
 // volatile 字段的引用化只在这个宿主 fork 里有实现，公共 schemastery@3.18 没有，
 // 用它的产物，设置卡写得进、读不到）、@deepseek-ai/dsh-credentials（在
 // peerDependencies，只取两枚纯语法件，见下面的 import 注释）、
-// @deepseek-ai/dsh-typert-protocol（Remote 的 Service 基类与装饰器工厂，同在
-// peerDependencies）、@deepseek-ai/dsh-home-paths 与 @deepseek-ai/dsh-atomic-write
+// @deepseek-ai/dsh-typert-protocol（Remote 的 Service 基类，同在 peerDependencies；
+// 方法上的 Remote 装饰器由 shared 的 markRemote 程序化施加）、@deepseek-ai/dsh-home-paths
+// 与 @deepseek-ai/dsh-atomic-write
 // （lib/ocr-config.ts 与 lib/config-store.ts 取 resolveDshHome/expandHomePath 与
 // writeFileAtomic/withFileLock——外部 config.json 的定位与写到磁盘锁都归官方件，这两件也在
 // peerDependencies）以及 @jayyuen66/dsh-plugin-shared；
 // cordis / dsh-settings / dsh-tools / dsh-shell / dsh-system-prompt
-// 一律 type-only（运行时服务由 ctx 注入，见 plugins/README.md 的解耦原则；工具那边与
+// 一律 type-only（运行时服务由 ctx 注入，遵循宿主的插件解耦原则；工具那边与
 // shell/systemPrompt 两处的类型绑官方见下面 import 段）。dsh-credentials 是
 // **值导入且在 peerDependencies**，但只取它两枚纯语法件（见下面的 import 注释），凭据的读写仍走
 // ctx.credentials——需要注入的服务并没有因此多出几个。
@@ -61,10 +63,12 @@ import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import type { Context, Fiber, Volatile } from "@deepseek-ai/cordis";
-// 设置卡的官方读取接口：`TypertRemoteService` 是**类**（要 `extends`），`Remote` 是装饰器
-// 工厂，二者都没有 type-only 的造法，故落 peerDependencies（`dependencies` 是禁区，由
+// 设置卡的官方读取接口：`TypertRemoteService` 是要 `extends` 的**类**，没有 type-only
+// 造法，故作为值导入并落 peerDependencies（`dependencies` 是禁区，由
 // test/publish-manifest.test.ts 钉着），产物里保持裸说明符（build-host.mjs 的外部化
-// 名单读 dependencies ∪ peerDependencies。
+// 名单读 dependencies ∪ peerDependencies）。方法上的 `Remote` 标记经 shared 的
+// `markRemote` 程序化施加（见下方从 `@jayyuen66/dsh-plugin-shared/tool` 的导入）；
+// `Remote` 装饰器工厂由 shared 内部从同一个宿主包导入，本文件不直接引用。
 import { TypertRemoteService } from "@deepseek-ai/dsh-typert-protocol";
 // 类型侧绑定官方声明：describe() 的字段名（ns/value）与凭据读的返回形状一旦在上游
 // 改动，typecheck 立刻报错，而不是运行时静默读不到 provider。
@@ -152,9 +156,6 @@ import {
   buildRulesCheckCommand,
   buildLlmCommand,
   buildLlmTestCommand,
-  buildAuthStatusCommand,
-  buildOcrHelpCommand,
-  CHATGPT_LOGIN_COMMAND,
   buildVersionCommand,
   parseOcrVersion,
   resolveOcrAvailability,
@@ -171,11 +172,15 @@ import type {
   OcrInstallPreference,
   ShellDialect,
 } from "./lib/cli.ts";
-import { resolveOcrCapabilities } from "./lib/capabilities.ts";
 import { delegatePreviewParameters, delegateRuleParameters } from "./lib/delegate-schema.ts";
 import { ocrProbeHealth } from "./lib/probe-health.ts";
 import { clampEffort } from "./lib/argv-guard.ts";
-import { prepareAuthAccount } from "./lib/auth-request.ts";
+import {
+  runAuthSelectEndpoint,
+  runAuthStatusEndpoint,
+  runChatGptEndpoint,
+  type CliCommandResult,
+} from "./lib/settings-endpoints.ts";
 import {
   parsePreviewOutput,
   parseDelegatePreview,
@@ -208,6 +213,8 @@ import { OCR_REFUSE_STATUS, OCR_REMOTE_NAMESPACE } from "./lib/remote-shape.ts";
 import type {
   OcrAuthReply,
   OcrAuthRequest,
+  OcrAuthSelectReply,
+  OcrAuthSelectRequest,
   OcrChatGptReply,
   OcrChatGptRequest,
   OcrMcpReply,
@@ -219,7 +226,7 @@ import type {
   OcrSelectRequest,
   OcrTestReply,
 } from "./lib/remote-shape.ts";
-import { applyChatGptModel, readMcpServers, saveMcpServers } from "./lib/mcp-config.ts";
+import { readMcpServers, saveMcpServers } from "./lib/mcp-config.ts";
 import { hostSandboxPolicy } from "./lib/sandbox-policy.ts";
 import {
   bindLifetime,
@@ -291,11 +298,10 @@ const VERSION_PROBE_TIMEOUT_MS = 15_000;
  * **它是兜底天花，不是 OCR 的预算**——这一条决定了默认值该有多大。正常时长由
  * `foregroundWaitMinutes` 管（并且 `foregroundWaitMinutes > 0` 时走 `onExpiry: "none"` +
  * 本包自管截止，**刻意绕开宿主 `shell.maxTimeoutMs` 的收敛**，见 lib/run-scope.ts 的
- * `runExpiry`）。于是这条路径真的可以跑几个小时：一次全仓 `ocr_scan` 在大型仓库上
- * 就是数小时量级（用户实测见过最长几小时）。
+ * `runExpiry`）。大型仓库的全仓扫描可能持续较久，需要前台等待配置与工具级预算分别收敛。
  *
  * 所以这一枚只该防「调用永久挂死」，不该参与时长判断。按「宿主默认上限 10 分钟 +
- * git 探测」算出来的值（早先写过 15 分钟）**是个错**：它会在一次正常的长审查中途
+ * git 探测」算出的短超时会在正常长审查中途
  * 把调用掐掉，而模型看到的是宿主那句 `tool call timed out after Nms`，读不出是 OCR
  * 还没跑完、还是插件卡了——本包自己的超时归因（`execTimedOutExplicit`）根本没机会说话。
  *
@@ -307,9 +313,7 @@ const TOOL_TIMEOUT_MS = 1 * 60 * 60_000;
 const STDOUT_MAX_BYTES = 400_000;
 /**
  * ocr_delegate_preview 每个桶（reviewable / excluded）最多交给模型多少条文件。
- * 真实大仓实测 5000 个已修改文件时 OCR 输出 820KB，完整 JSON 可以解析，但整份塞回
- * 工具结果会再次触发宿主上限；这里保留前 1000 条并把被省略条数单独报出。
- * 1000 条 × 两份约 160KB，低于默认 stdout 上限，仍留出余量给别的字段。
+ * 完整文件清单可能超过宿主输出上限；这里保留前 1000 条，并把被省略条数单独报出。
  */
 const PREVIEW_FILE_LIMIT = 1000;
 /**
@@ -854,60 +858,64 @@ async function runForeground(
   const messages = localeMessages(host);
   const sandboxPolicy = await hostSandboxPolicy(host, run, workdir, messages);
   const expiry = runExpiry(host, run.timeoutMs, signal);
-  const spec = host.shell.resolve({
-    command,
-    workdir,
-    ...expiry.spec,
-    stdoutMaxBytes: run.stdoutMaxBytes,
-    signal: expiry.signal,
-    env: run.env,
-    sandboxPolicy,
-  });
-  const exec = await host.shell.execute(spec);
-  const startedAt = Date.now();
-  const result = await exec.result();
-  // 计时口径：从 execute 交回句柄那一刻起算（进程这时已经起来），到 result() 落定为止。
-  // 不含 resolve 里的沙箱探测与 git 查询——那几段是本包的准备工作，不是 OCR 在跑。
-  const elapsedMs = Date.now() - startedAt;
-  expiry.deadline?.cancel();
-  const failed = result.exitCode !== 0 || result.timedOut || result.aborted;
-  if (failed) {
-    if (expiry.deadline?.fired() === true) {
-      // 这条截止是**本包**设的（显式 foregroundWaitMinutes），不是宿主按 maxTimeoutMs 收敛出来的，
-      // 所以文案不能说「= min(请求, 宿主上限)」，否则用户会去调宿主那格设置而白忙。
-      const minutes = Math.round(spec.timeoutMs / 60_000);
+  try {
+    const spec = host.shell.resolve({
+      command,
+      workdir,
+      ...expiry.spec,
+      stdoutMaxBytes: run.stdoutMaxBytes,
+      signal: expiry.signal,
+      env: run.env,
+      sandboxPolicy,
+    });
+    const exec = await host.shell.execute(spec);
+    const startedAt = Date.now();
+    const result = await exec.result();
+    // 计时口径：从 execute 交回句柄那一刻起算（进程这时已经起来），到 result() 落定为止。
+    // 不含 resolve 里的沙箱探测与 git 查询——那几段是本包的准备工作，不是 OCR 在跑。
+    const elapsedMs = Date.now() - startedAt;
+    const failed = result.exitCode !== 0 || result.timedOut || result.aborted;
+    if (failed) {
+      if (expiry.deadline?.fired() === true) {
+        // 这条截止是**本包**设的（显式 foregroundWaitMinutes），不是宿主按 maxTimeoutMs 收敛出来的，
+        // 所以文案不能说「= min(请求, 宿主上限)」，否则用户会去调宿主那格设置而白忙。
+        const minutes = Math.round(spec.timeoutMs / 60_000);
+        throw new OcrToolError(
+          OCR_TOOL_ERROR_CODES.timedOut,
+          format(messages.execTimedOutExplicit, { minutes: String(minutes) }),
+        );
+      }
+      if (result.timedOut) {
+        // 报 spec.timeoutMs 而不是 run.timeoutMs：resolve 已按
+        // min(请求, shell.maxTimeoutMs) 收敛，spec 里那个才是**实际生效**的值。
+        // run.timeoutMs 是请求值，foregroundWaitMinutes 留空时为 MAX_TIMEOUT_REQUEST_MS
+        // (2^31-1)，照它算会把「实际生效 N 分钟」印成 35791 这种天文数字。
+        const minutes = Math.round(spec.timeoutMs / 60_000);
+        throw new OcrToolError(
+          OCR_TOOL_ERROR_CODES.timedOut,
+          format(messages.execTimedOut, { minutes: String(minutes) }),
+        );
+      }
+      if (result.aborted) {
+        throw new OcrToolError(OCR_TOOL_ERROR_CODES.aborted, messages.execAborted);
+      }
+      if (result.exitCode === 127) {
+        // 127 是 shell 的「命令不存在」：出路是装 ocr，不是改参数或重试。
+        throw new OcrToolError(OCR_TOOL_ERROR_CODES.binaryMissing, messages.execNotFound);
+      }
+      const detail = failureDetail(result, messages);
+      const head = format(messages.execFailed, { exitCode: String(result.exitCode) });
       throw new OcrToolError(
-        OCR_TOOL_ERROR_CODES.timedOut,
-        format(messages.execTimedOutExplicit, { minutes: String(minutes) }),
+        OCR_TOOL_ERROR_CODES.commandFailed,
+        detail === "" ? head : `${head}${messages.detailSeparator}${detail}`,
       );
     }
-    if (result.timedOut) {
-      // 报 spec.timeoutMs 而不是 run.timeoutMs：resolve 已按
-      // min(请求, shell.maxTimeoutMs) 收敛，spec 里那个才是**实际生效**的值。
-      // run.timeoutMs 是请求值，foregroundWaitMinutes 留空时为 MAX_TIMEOUT_REQUEST_MS
-      // (2^31-1)，照它算会把「实际生效 N 分钟」印成 35791 这种天文数字。
-      const minutes = Math.round(spec.timeoutMs / 60_000);
-      throw new OcrToolError(
-        OCR_TOOL_ERROR_CODES.timedOut,
-        format(messages.execTimedOut, { minutes: String(minutes) }),
-      );
-    }
-    if (result.aborted) {
-      throw new OcrToolError(OCR_TOOL_ERROR_CODES.aborted, messages.execAborted);
-    }
-    if (result.exitCode === 127) {
-      // 127 是 shell 的「命令不存在」：出路是装 ocr，不是改参数或重试。
-      throw new OcrToolError(OCR_TOOL_ERROR_CODES.binaryMissing, messages.execNotFound);
-    }
-    const detail = failureDetail(result, messages);
-    const head = format(messages.execFailed, { exitCode: String(result.exitCode) });
-    throw new OcrToolError(
-      OCR_TOOL_ERROR_CODES.commandFailed,
-      detail === "" ? head : `${head}${messages.detailSeparator}${detail}`,
-    );
+    const { text, truncated, spillPath } = result.stdout;
+    return { text, truncated, spillPath, elapsedMs };
+  } finally {
+    // resolve/execute/result 抛基础设施错误时也撤掉截止定时器，不留到显式窗口结束。
+    expiry.deadline?.cancel();
   }
-  const { text, truncated, spillPath } = result.stdout;
-  return { text, truncated, spillPath, elapsedMs };
 }
 
 /** 后台任务描述（>5 参数会撞 max-params，收成对象）。 */
@@ -1201,7 +1209,7 @@ function readForegroundWaitMinutes(config: Config): number {
   return MAX_TIMEOUT_REQUEST_MS;
 }
 
-/** 关掉上游自动更新的那一枚变量（`ocrNoAutoUpdate` 与状态探测共用同一个值）。 */
+/** 注入给 OCR 子进程的自动更新开关；普通命令按 `ocrNoAutoUpdate` 决定，版本探测恒定注入。 */
 const NO_UPDATE_ENV: Record<string, string> = { OCR_NO_UPDATE: "1" };
 
 /**
@@ -1570,7 +1578,7 @@ const configSchema = Schema.object({
   // 缺省 full = 保持 0.1.14 起的既有行为；inherit 才按宿主执行器自报的沙箱模式收窄。
   // 两档都由 lib/sandbox-policy.ts 落地，非法的 loader config 由 readOcrSandbox 回落 full。
   ocrSandbox: Schema.union(["full", "inherit"]).default("full"),
-  // ── ocr_scan 的深度旋钮（用户 m38036 选「两组都加」）─────────────────────────
+  // ── ocr_scan 的深度旋钮 ────────────────────────────────────────────────────
   // 前两位进设置卡（volatile，改完下一次扫描就生效）；后三位是部署级——它们描述
   // 「这台机器上一轮扫描的默认姿态」，不该每回合翻。
   // 0 = 不传该 flag、用 OCR 模板默认值（maxTokens 58888 / concurrency 8 / maxTools 60）。
@@ -1807,8 +1815,8 @@ function effortOf(
  * wait 入参闸：undefined → **false（后台缺省）**；布尔透传；其余类型抛错——字符串
  * "false" 若被 `!== false` 当真值处理会静默从后台变前台，吞掉用户的等待语义。
  *
- * 为什么缺省改成后台：一次 review 是分钟级长任务（真跑过 8 分钟以上），前台缺省会让模型
- * 在一次工具调用里干等，既占住轮次又容易撞上宿主超时；后台立刻返回作业 id，模型用
+ * 为什么缺省改成后台：review 可能持续数分钟，前台缺省会让模型在一次工具调用里等待，
+ * 也容易撞上宿主超时；后台立刻返回作业 id，模型用
  * `ocr_session` 轮询，等待因此发生在**模型自己的节奏里**而不是一次阻塞调用里。
  * 想要旧行为（一次拿到结果）显式传 `wait: true` 即可。
  */
@@ -2209,100 +2217,6 @@ async function saveMcpReply(request: unknown, deps: SelectEndpointDeps): Promise
   }
 }
 
-interface AuthEndpointDeps extends SelectEndpointDeps {
-  readonly extras: EndpointExtras;
-}
-
-async function readAuthStatusHelp(deps: AuthEndpointDeps): Promise<string | null> {
-  try {
-    const { exitCode, output } = await runCollect(
-      deps.host,
-      withHomeEnv(buildOcrHelpCommand("authStatus"), ocrHome(deps.config)),
-      process.env["HOME"] ?? "/",
-      {
-        timeoutMs: deps.config.llmTestTimeoutMs,
-        stdoutMaxBytes: deps.config.stdoutMaxBytes,
-        env: ocrProcessEnv(deps.config),
-        ...sandboxDeployment(deps.config),
-      },
-    );
-    if (exitCode !== 0) {
-      return null;
-    }
-    const help = stripAnsi(output);
-    return help.trim() === "" ? null : help;
-  } catch {
-    return null;
-  }
-}
-
-async function authReply(request: unknown, deps: AuthEndpointDeps): Promise<OcrAuthReply> {
-  const messages = deps.messages();
-  const prepared = prepareAuthAccount(request, messages);
-  if (!prepared.ok) {
-    return {
-      ok: false,
-      error: prepared.error,
-      status: OCR_REFUSE_STATUS.invalid,
-    };
-  }
-  const { account } = prepared;
-  try {
-    if (account !== "") {
-      const help = await readAuthStatusHelp(deps);
-      const capabilities = resolveOcrCapabilities({
-        version: deps.extras.versionSink.value,
-        authStatusHelp: help,
-      });
-      if (capabilities.authStatusAccount === false) {
-        return {
-          ok: false,
-          error: messages.authAccountUnsupported,
-          status: OCR_REFUSE_STATUS.invalid,
-        };
-      }
-    }
-    const { exitCode, output } = await runCollect(
-      deps.host,
-      withHomeEnv(buildAuthStatusCommand(account, messages), ocrHome(deps.config)),
-      process.env["HOME"] ?? "/",
-      {
-        timeoutMs: deps.config.llmTestTimeoutMs,
-        stdoutMaxBytes: deps.config.stdoutMaxBytes,
-        env: ocrProcessEnv(deps.config),
-        ...sandboxDeployment(deps.config),
-      },
-    );
-    return { ok: exitCode === 0, output, loginCommand: CHATGPT_LOGIN_COMMAND };
-  } catch (error) {
-    return { ok: false, error: errorText(error), status: OCR_REFUSE_STATUS.invalid };
-  }
-}
-
-async function chatGptReply(model: unknown, deps: SelectEndpointDeps): Promise<OcrChatGptReply> {
-  const msgs = deps.messages();
-  if (typeof model !== "string") {
-    return {
-      ok: false,
-      error: format(msgs.mustBeString, { name: "model", received: describeValue(model) }),
-      status: OCR_REFUSE_STATUS.invalid,
-    };
-  }
-  try {
-    const result = await applyChatGptModel(
-      pluginPaths(deps.config, msgs).ocrConfigJson,
-      model,
-      msgs,
-    );
-    return result.ok
-      ? { ok: true, model: model.trim() }
-      : { ok: false, error: result.error, status: OCR_REFUSE_STATUS.invalid };
-  } catch (error) {
-    // 同 saveMcp：坏设置项导致的抛错属服务侧，回 500 可读回执而不是让 Remote reject。
-    return { ok: false, error: errorText(error), status: OCR_REFUSE_STATUS.internal };
-  }
-}
-
 /** 卡片的读取接口（官方 Typert Remote）的全部依赖。 */
 export interface OcrReviewRemoteDeps {
   host: HostCtx;
@@ -2314,12 +2228,12 @@ export interface OcrReviewRemoteDeps {
 }
 
 /**
- * 设置卡的九条读/写方法（providers / select / migrate / test / probe / mcp / saveMcp / auth / chatGpt）。
+ * 设置卡的十条读/写方法（providers / select / migrate / test / probe / mcp / saveMcp / auth / authSelect / chatGpt）。
  *
  * ⚠ 服务在**构造时**注册（cordis `Service` 的契约：`ctx.reflect.provide`，随所属 fiber
  * 卸载自动撤），所以调用方拿实例没有任何用处——装入口 `installOcrRemote` 说明了这一点。
- * 九个方法都不依赖可选宿主服务（gateway 与取用入口都由 apply 交进来），故它跟着 apply
- * 无条件上线：宿主没有 web 层（TUI）时这九条照样在。
+ * 十个方法都不依赖可选宿主服务（gateway 与取用入口都由 apply 交进来），故它跟着 apply
+ * 无条件上线：宿主没有 web 层（TUI）时设置读取、模型切换与账号选择仍可经 Remote 调用。
  */
 export class OcrReviewRemoteService extends TypertRemoteService {
   private readonly deps: OcrReviewRemoteDeps;
@@ -2327,6 +2241,16 @@ export class OcrReviewRemoteService extends TypertRemoteService {
   public constructor(ctx: Context, deps: OcrReviewRemoteDeps) {
     super(ctx, OCR_REMOTE_NAMESPACE);
     this.deps = deps;
+  }
+
+  private async runSettingsCommand(command: string): Promise<CliCommandResult> {
+    const { config, host } = this.deps;
+    return runCollect(host, withHomeEnv(command, ocrHome(config)), process.env["HOME"] ?? "/", {
+      timeoutMs: config.llmTestTimeoutMs,
+      stdoutMaxBytes: config.stdoutMaxBytes,
+      env: ocrProcessEnv(config),
+      ...sandboxDeployment(config),
+    });
   }
 
   /** 设置页数据：provider 清单 + 当前 OCR 配置 + 降级原因 + 外部 CLI 状态（无 key 明文）。 */
@@ -2376,12 +2300,33 @@ export class OcrReviewRemoteService extends TypertRemoteService {
 
   /** 只读查询 ChatGPT 登录态；可指定注册账号，登录命令原样带回给卡片显示。 */
   public async auth(request?: OcrAuthRequest): Promise<OcrAuthReply> {
-    return authReply(request, this.deps);
+    return runAuthStatusEndpoint(request, {
+      messages: this.deps.messages(),
+      version: this.deps.extras.versionSink.value,
+      execute: (command) => this.runSettingsCommand(command),
+    });
+  }
+
+  /** 选择已保存的 ChatGPT 注册账号；client id 来自 `ocr auth status` 的账号行。 */
+  public async authSelect(request: OcrAuthSelectRequest): Promise<OcrAuthSelectReply> {
+    return runAuthSelectEndpoint(request, this.deps.messages(), (command) =>
+      this.runSettingsCommand(command),
+    );
   }
 
   /** 切到 ChatGPT provider 并写模型；key 由 OCR 的 auth 凭据库管，不写明文。 */
   public async chatGpt(request: OcrChatGptRequest): Promise<OcrChatGptReply> {
-    return chatGptReply(isRecord(request) ? request.model : undefined, this.deps);
+    try {
+      const model = isRecord(request) ? request.model : undefined;
+      const configPath = pluginPaths(this.deps.config, this.deps.messages()).ocrConfigJson;
+      return await runChatGptEndpoint(model, configPath, this.deps.messages());
+    } catch (error) {
+      return {
+        ok: false,
+        error: errorText(error),
+        status: OCR_REFUSE_STATUS.internal,
+      };
+    }
   }
 }
 
@@ -2393,6 +2338,7 @@ markRemote(OcrReviewRemoteService.prototype, "probe");
 markRemote(OcrReviewRemoteService.prototype, "mcp");
 markRemote(OcrReviewRemoteService.prototype, "saveMcp");
 markRemote(OcrReviewRemoteService.prototype, "auth");
+markRemote(OcrReviewRemoteService.prototype, "authSelect");
 markRemote(OcrReviewRemoteService.prototype, "chatGpt");
 
 /**
@@ -2601,6 +2547,7 @@ function registerReviewTool(
         preview: { type: "boolean", description: msgs.paramPreview },
         ...analysisParams(msgs),
         noFilter: { type: "boolean", description: msgs.paramNoFilter },
+        plan: { type: "boolean", description: msgs.paramPlan },
         maxGitProcs: { type: "integer", description: msgs.paramMaxGitProcs },
         rule: { type: "string", description: msgs.paramRule },
         backgroundFile: { type: "string", description: msgs.paramBackgroundFile },
@@ -2862,8 +2809,8 @@ function registerDelegatePreviewTool(
         tuningOf(config),
         exec.signal,
       );
-      // 真实 5000 文件仓库实测 preview JSON 820KB，默认 stdout 上限 400KB 会把它截成
-      // 不可解析的半截；完整文本在 spillPath，解析必须对那份做。
+      // 大仓库的 preview JSON 可能超过 stdout 上限并被截断；完整文本落在 spillPath，
+      // 解析必须读取完整文件。
       const full = completeOutputText(stdout, runMsgs);
       const parsed = parseDelegatePreview(full);
       if (!parsed.ok) {
@@ -3187,7 +3134,7 @@ export function apply(ctx: Context, config: Config, probe: OcrAvailabilityProbe)
   });
   registerRoutingSkill(host, messages.routingText, messages.skillDescription);
 
-  // 设置卡的官方读取接口（Typert Remote）：九条方法经宿主网关暴露给**本 profile 的客户端**。
+  // 设置卡的官方读取接口（Typert Remote）：十个方法经宿主网关暴露给**本 profile 的客户端**。
   // 无条件上线——依赖都由这里交进去；来源校验与鉴权由宿主网关承担。
   installOcrRemote(ctx, {
     host,

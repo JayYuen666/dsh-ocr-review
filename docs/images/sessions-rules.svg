@@ -51,7 +51,7 @@
     <rect width="520" height="476" rx="18" class="sr-panel"/>
     <rect x="20" y="20" width="40" height="40" rx="12" class="sr-icon-box"/>
     <g transform="translate(29.5 29.5) scale(.875)" class="sr-icon" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8 M3 3v5h5 M12 7v5l4 2"/></g>
-    <text x="74" y="46" font-size="17" class="sr-title">ocr_session — five sub-actions</text>
+    <text x="74" y="46" font-size="17" class="sr-title">ocr_session — query, export and delete actions</text>
     <text x="20" y="88" class="sr-section" fill="#7aaaff">ACTIONS</text>
 
     <rect x="20" y="100" width="480" height="36" rx="11" class="sr-soft"/>
@@ -63,7 +63,7 @@
     <rect x="20" y="226" width="480" height="36" rx="11" class="sr-soft"/>
     <text x="36" y="249" class="sr-code">compare</text><text x="176" y="249" class="sr-body">two sessions side by side</text>
     <rect x="20" y="268" width="480" height="36" rx="11" class="sr-soft"/>
-    <text x="36" y="291" class="sr-code">export</text><text x="176" y="291" class="sr-body">HTML report to a path</text>
+    <text x="36" y="291" class="sr-code">export</text><text x="176" y="291" class="sr-body">HTML report; rm needs yes=true</text>
 
     <path d="M20 320H500" class="sr-divider"/>
     <text x="20" y="340" class="sr-section" fill="#f7ad31">GUARDS</text>

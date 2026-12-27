@@ -5,9 +5,9 @@
 // 分成独立函数后，每一段都回到 lint 能读的尺寸。宿主侧只注入真正依赖 ctx 的几件事
 // （define、locale、repo 归一、前台执行、截断说明），其余全是本模块可单测的纯逻辑。
 //
-// 这里的判据与 host.ts 的注释同源：stdout 可能被 400KB 上限截断（comments 实测
-// 828KB），完整文本要从 spillPath 读回；list/show/comments 走结构化投影；export 要
-// 核对 HTML 真的出现。
+// 这里的判据与 host.ts 的注释同源：会话评论可能超过默认 stdout 上限并被截断，
+// 完整文本要从 spillPath 读回；list/show/comments 走结构化投影；export 要核对
+// HTML 真的出现。
 
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { readFile } from "node:fs/promises";
@@ -104,10 +104,11 @@ function sessionParameters(messages: OcrReviewMessages): Record<string, unknown>
       repo: { type: "string", description: messages.paramRepo },
       action: {
         type: "string",
-        enum: ["list", "show", "comments", "compare", "export"],
+        enum: ["list", "show", "comments", "compare", "export", "rm"],
         description: messages.paramSessionAction,
       },
       id: { type: "string", description: messages.paramSessionId },
+      yes: { type: "boolean", description: messages.paramSessionYes },
       before: { type: "string", description: messages.paramSessionBefore },
       after: { type: "string", description: messages.paramSessionAfter },
       severity: {
@@ -144,6 +145,21 @@ async function runCompare(
   return {
     sessionOutput: echoRaw(stdout.text, RAW_ECHO_LIMIT) + deps.note(stdout, messages),
     hint: messages.sessionCompareHint,
+  };
+}
+
+async function runRm(
+  deps: SessionToolDeps,
+  repo: string,
+  args: Record<string, unknown>,
+  exec: ToolExec,
+  messages: OcrReviewMessages,
+): Promise<unknown> {
+  const { command, workdir } = buildSessionCommand({ ...args, repo }, messages);
+  const stdout = await deps.run(command, workdir, exec.signal);
+  return {
+    sessionOutput: echoRaw(stdout.text, RAW_ECHO_LIMIT) + deps.note(stdout, messages),
+    hint: messages.sessionRmHint,
   };
 }
 
@@ -264,6 +280,9 @@ async function runSession(
   deps.assertPresent(deps.probe(), messages);
   const repo = await deps.resolveRepo(args, exec, messages);
   const action = actionOf(args["action"]);
+  if (action === "rm") {
+    return runRm(deps, repo, args, exec, messages);
+  }
   const before = typeof args["before"] === "string" ? args["before"].trim() : "";
   const after = typeof args["after"] === "string" ? args["after"].trim() : "";
   if (action === "compare" || (action === "" && (before !== "" || after !== ""))) {

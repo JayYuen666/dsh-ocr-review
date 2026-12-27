@@ -32,6 +32,8 @@ import { z } from "zod";
 
 import {
   AUTH_ACCOUNT_INVALID_MESSAGE,
+  AUTH_SELECT_EMPTY_MESSAGE,
+  AUTH_SELECT_INVALID_MESSAGE,
   OCR_BUNDLE_PACKAGE,
   OCR_REMOTE_NAMESPACE,
   normalizeAuthAccount,
@@ -39,6 +41,8 @@ import {
 import type {
   OcrAuthReply,
   OcrAuthRequest,
+  OcrAuthSelectReply,
+  OcrAuthSelectRequest,
   OcrChatGptReply,
   OcrChatGptRequest,
   OcrMcpReply,
@@ -98,6 +102,21 @@ const AUTH_SCHEMA = z.object(
   { error: "auth request must be an object" },
 );
 
+const AUTH_SELECT_SCHEMA = z.object(
+  {
+    clientId: z
+      .string({ error: "auth select client id must be a string" })
+      .refine((value) => normalizeAuthAccount(value).ok, {
+        error: AUTH_SELECT_INVALID_MESSAGE,
+      })
+      .refine((value) => value.trim() !== "", {
+        error: AUTH_SELECT_EMPTY_MESSAGE,
+      })
+      .transform((value) => value.trim()),
+  },
+  { error: "auth select request must be an object" },
+);
+
 /** 选择请求的客户端 parser：两位都是必填串。 */
 const SELECT_CODEC: TypertCodec<OcrSelectRequest> = {
   mode: "strict",
@@ -131,6 +150,17 @@ const AUTH_CODEC: TypertCodec<OcrAuthRequest> = {
   }),
 };
 
+/** `auth select` 请求：client id 为非空字符串。 */
+const AUTH_SELECT_CODEC: TypertCodec<OcrAuthSelectRequest> = {
+  mode: "strict",
+  typeSymbol: `${PACKAGE_NAME}#auth-select-request`,
+  create: () => ({
+    parse(value: unknown): OcrAuthSelectRequest {
+      return parseOrThrow(AUTH_SELECT_SCHEMA, value, z.prettifyError);
+    },
+  }),
+};
+
 /** ChatGPT 选择请求：`model` 是必填串。 */
 const CHAT_GPT_CODEC: TypertCodec<OcrChatGptRequest> = {
   mode: "strict",
@@ -142,7 +172,7 @@ const CHAT_GPT_CODEC: TypertCodec<OcrChatGptRequest> = {
   }),
 };
 
-/** 把宿主那九个方法挂到客户端远程通道上的描述符（`id` 的形状照生成器：`<包>#<命名空间>/<方法>`）。
+/** 把宿主那十个方法挂到客户端远程通道上的描述符（`id` 的形状照生成器：`<包>#<命名空间>/<方法>`）。
  *  导出它只为一件事：`test/remote.test.ts` 拿它与宿主侧 `remoteMethods()` 的标记对质
  *  —— 两侧不一致时卡片不会报错，只会"读不到"，所以那条比较必须留在这项门禁里。 */
 export const OCR_DESCRIPTORS: readonly InvocationDescriptor[] = [
@@ -219,6 +249,15 @@ export const OCR_DESCRIPTORS: readonly InvocationDescriptor[] = [
     result: { mode: "src-json" },
   },
   {
+    id: `${PACKAGE_NAME}#${OCR_REMOTE_NAMESPACE}/authSelect`,
+    service: OCR_REMOTE_NAMESPACE,
+    namespace: OCR_REMOTE_NAMESPACE,
+    method: "authSelect",
+    invocation: { kind: "direct" },
+    parameters: [{ name: "request", wire: "request", source: "json", codec: AUTH_SELECT_CODEC }],
+    result: { mode: "src-json" },
+  },
+  {
     id: `${PACKAGE_NAME}#${OCR_REMOTE_NAMESPACE}/chatGpt`,
     service: OCR_REMOTE_NAMESPACE,
     namespace: OCR_REMOTE_NAMESPACE,
@@ -239,6 +278,7 @@ interface OcrNamespace {
   mcp: () => Promise<RemoteResult<OcrMcpReply>>;
   saveMcp: (request: OcrMcpSaveRequest) => Promise<RemoteResult<OcrMcpSaveReply>>;
   auth: (request: OcrAuthRequest) => Promise<RemoteResult<OcrAuthReply>>;
+  authSelect: (request: OcrAuthSelectRequest) => Promise<RemoteResult<OcrAuthSelectReply>>;
   chatGpt: (request: OcrChatGptRequest) => Promise<RemoteResult<OcrChatGptReply>>;
 }
 
@@ -255,6 +295,7 @@ export interface OcrReader {
   mcp: () => Promise<OcrMcpReply>;
   saveMcp: (json: string, revision?: string) => Promise<OcrMcpSaveReply>;
   auth: (request?: OcrAuthRequest) => Promise<OcrAuthReply>;
+  authSelect: (clientId: string) => Promise<OcrAuthSelectReply>;
   chatGpt: (model: string) => Promise<OcrChatGptReply>;
 }
 
@@ -269,6 +310,7 @@ const isOcrNamespace = (value: unknown): value is OcrNamespace =>
   typeof value["mcp"] === "function" &&
   typeof value["saveMcp"] === "function" &&
   typeof value["auth"] === "function" &&
+  typeof value["authSelect"] === "function" &&
   typeof value["chatGpt"] === "function";
 
 /** 网关回执 → 值；载体/网关失败抛（卡片那层按「请求失败」显示）。
@@ -360,6 +402,17 @@ function buildOcrReader(ctx: RemoteHost): OcrReader {
       const authRequest: OcrAuthRequest =
         normalized.account === "" ? {} : { account: normalized.account };
       return unwrap(await ns.auth(authRequest));
+    },
+    async authSelect(clientId: string): Promise<OcrAuthSelectReply> {
+      const ns = await namespaceOf();
+      const normalized = normalizeAuthAccount(clientId);
+      if (!normalized.ok) {
+        throw new Error(AUTH_SELECT_INVALID_MESSAGE);
+      }
+      if (normalized.account === "") {
+        throw new Error(AUTH_SELECT_EMPTY_MESSAGE);
+      }
+      return unwrap(await ns.authSelect({ clientId: normalized.account }));
     },
     async chatGpt(model: string): Promise<OcrChatGptReply> {
       const ns = await namespaceOf();

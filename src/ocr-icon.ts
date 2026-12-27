@@ -1,14 +1,14 @@
-// 设置页导航图标用的 open-code-review 官方标记（官方 SVG，原样内联）。
+// 设置页导航图标用的 open-code-review 官方标记。
 //
-// 为什么用原样 SVG 而不是遮罩：官方标记本身是「绿底 + 黑色眼睛」，绿底自带对比度，
-// 深色与浅色主题下都看得清 —— 不需要按主题换色，也就没有拆遮罩的必要。内联的字节与官方
-// 发布的 SVG 逐字一致（只压掉了标签之间的换行空白），形状、颜色、圆角全部是上游的。
+// 为什么用 SVG 而不是遮罩：官方标记本身是「绿底 + 黑色眼睛」，绿底自带对比度，
+// 深色与浅色主题下都看得清，不需要按主题换色，也就没有拆遮罩的必要。下面的 Base64
+// 对应下载的官方 SVG，仅省略文件末尾换行；包内的 icon.svg 是另一份整理后的元数据图标。
 //
 // 来源与许可：https://open-codereview.ai/dbd8996c7419925db8e3.svg，Apache-2.0。
 // 本文件只内联这一枚图标，不包含 open-code-review 的任何代码；声明见
-// `THIRD_PARTY_NOTICES.md` 的 “open-code-review artwork” 一节。
+// `THIRD_PARTY_NOTICES.md` 的“图标：open-code-review 官方标记”一节。
 //
-// 为什么拆成数组再 join：data URI 里不能有换行，而单行 3.8 KB 的字面量会让 diff 变成一堵墙。
+// 为什么拆成数组再 join：data URI 里不能有换行，单行字面量会让 diff 难以阅读。
 const LOGO_BASE64: string = [
   "PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHhtbG5zOnhsaW5rPSJodHRwOi8vd3d3LnczLm9yZy8x",
   "OTk5L3hsaW5rIiBmaWxsPSJub25lIiB2ZXJzaW9uPSIxLjEiIHdpZHRoPSI2NCIgaGVpZ2h0PSI2NCIgdmlld0JveD0iMCAw",

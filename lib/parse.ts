@@ -20,7 +20,7 @@
 //   - 退出码 0 = 完成（含 budget-only 的 partial）；非零 = 运营性失败或全场失败
 //     （OCR 1.13.12 起，review_cmd.go 的 reviewManifestRequiresNonZeroExit），但 --output
 //     照常写出。前台调用方先按「有可用覆盖的 partial」收尾（lib/foreground-summary.ts 的
-//     foregroundSummaryOfPartial），拿不出可用覆盖才按错误抛。
+//     foregroundSummaryOf），拿不出可用覆盖才按错误抛。
 //   - delegate preview: {schema_version,mode,repository,total_files,
 //     reviewable_count,excluded_count,total_insertions,total_deletions,
 //     reviewable_files[{path,status,insertions,deletions}],excluded_files[]}。

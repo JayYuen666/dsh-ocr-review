@@ -1,4 +1,4 @@
-// host.ts 的集成测试：工具注册 + 7 个工具的执行路径 + 9 条 ocrReview Remote 方法。
+// host.ts 的集成测试：工具注册 + 7 个工具的执行路径 + 10 条 ocrReview Remote 方法。
 //
 // 关键约束：**绝不触碰外部 ocr 二进制与网络**。shell.execute 全是替身，
 // 断言的是「下发给宿主的命令串形态」与「结果映射」；--output 写到磁盘文件由替身按
@@ -985,7 +985,7 @@ function schemaDefaults(): Record<string, unknown> {
   );
 }
 
-/** 设置卡该能编辑的字段（src/client-entry.ts 的八行设置，一个都不该漏）。 */
+/** 配置卡中的八个 volatile 字段；provider/model 由 Remote 表单管理，不在此列。 */
 const EDITABLE = [
   "autoVerify",
   "effort",
@@ -1322,7 +1322,7 @@ const FAILED_ITEM_BUDGET = {
   reason: "token budget",
 };
 
-describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview Remote 方法）", () => {
+describe("host.ts（工具注册 + 7 个工具的执行路径 + 10 条 ocrReview Remote 方法）", () => {
   // ── 沙箱复位（每个用例只清外部 ocr CLI 的配置；宿主侧已无文件）────────────────
 
   beforeEach(() => {
@@ -1369,7 +1369,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
   // ── 工具注册 ──────────────────────────────────────────────────────────────────
 
   describe("apply 的注册", () => {
-    it("登记页面策略、7 个工具、路由段与 5 个端点", () => {
+    it("登记页面策略、7 个工具、技能条目与 Remote 服务", () => {
       const host = makeHost();
       applyPlugin(host);
 
@@ -1481,15 +1481,12 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
     it("七个工具的工具级墙钟是兜底天花，不是 OCR 的时长预算", () => {
       // 期望值独立写死（不从实现派生）。
       //
-      // 这一格早先按「宿主 bash-local 的 maxTimeoutMs 默认 10 分钟 + git 探测 10 秒」
-      // 算成 15 分钟，**那是错的**：`foregroundWaitMinutes` 非 0 时本包走 `onExpiry: "none"`
-      // 加自管截止（lib/run-scope.ts 的 `runExpiry`），刻意绕开宿主那道上限，所以一次
-      // 全仓 ocr_scan 真的可以跑几个小时。工具级这一枚若按「宿主上限」给，就会在一次
-      // 正常的长审查中途把调用掐掉，而模型读到的是宿主那句 `tool call timed out after
-      // Nms`，本包自己的超时归因根本没机会说话。
+      // foregroundWaitMinutes 非 0 时本包使用 onExpiry: "none" 和自管截止
+      // （lib/run-scope.ts 的 runExpiry），不依赖宿主 shell 的命令超时；大型仓库的
+      // 全仓扫描可能持续较久。工具级超时若按普通短命令上限设置，可能在正常长审查中途
+      // 终止调用，使本包的超时归因无法返回。
       //
-      // 所以判据不是「装得下内部最坏路径」，而是「大到不参与判断、只防永久挂死」：
-      // 一小时，覆盖实测见过的「最长几小时」这一档。
+      // 因此这里只保留一个足以避免永久挂死、又不参与正常时长判断的兜底值。
       const FLOOR = 1 * 60 * 60_000;
       const host = makeHost();
       applyPlugin(host);
@@ -1530,7 +1527,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
       expect(resolved["ocrConfigPath"]?.get()).toBeUndefined();
     });
 
-    it("无 webServer 服务时端点注册整体跳过（工具与设置照常）", () => {
+    it("无 webServer 服务时不注册宿主 HTTP 路由（工具、技能与 Remote 照常）", () => {
       const host = makeHost({ webServer: false });
       applyPlugin(host);
 
@@ -1689,7 +1686,8 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
 
       expect(form).not.toBeNull();
       expect(form?.toSorted()).toStrictEqual(EDITABLE);
-      // Config 的字段全集 = 设置卡八项 + 部署值 + 旧设置名迁移位（后两者不进表单，但仍在 schema 上）
+      // Config 的字段全集 = 八个 volatile 配置字段 + 部署值 + 旧设置名迁移位；
+      // 部署值和旧设置名不进设置卡表单。provider/model 属于 Remote 表单，不在这里。
       expect(Object.keys(configDict()).toSorted()).toStrictEqual(
         [...EDITABLE, ...DEPLOYMENT, ...LEGACY].toSorted(),
       );
@@ -3118,9 +3116,9 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
       });
 
       expect(uncaught).toStrictEqual([]);
-      // 这条断言才是 `killProc` 自己的牙齿（而不是 `stop` 那层 catch 顺带兜住）：官方 `killJob`
-      // 先调 `job.cancel()` 再把记录推到 stopping（installed dsh-jobs-local:611-622），
-      // cancel 一抛那条就永远停在 running。
+      // 这条断言针对 `killProc` 自身的错误处理，而不是 `stop` 层 catch 顺带兜底：
+      // 官方 `killJob` 先调用 `job.cancel()`，再把记录更新为 stopping；若 cancel 抛错，
+      // 记录不能停留在 running。
       expect(
         host.jobs.get(onlyJob(job), brandSessionId("s1")).status,
         "cancel 抛错不能把记录留在 running",
@@ -3212,7 +3210,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
 
       expect(host.jobs.kill(firstJob.id, undefined, "先停第一条")).toBe("requested");
 
-      // 第一条停在 stopping（done 故意不落定）。此后并发起 9 条（1 stopping + 9 running
+      // 第一条停在 stopping（done 故意不落定）。此后并发起 10 条（1 stopping + 9 running
       // 正好到容量闸的 10），落定后再单起两条 ⇒ 两次裁剪都只能挑已落定的。
       await startBackgroundRuns(host, 9);
       await settleBackgroundRuns(host, 1);
@@ -3253,7 +3251,7 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
     it("注册表拒收（并发满员）⇒ 刚起的进程立刻被杀，错误照原样抛出", async () => {
       const host = makeHost();
       applyPlugin(host);
-      // 用**别的 kind**把未拥有那一桶占满（实测容量按 owner 桶计，未拥有共用一桶）：
+      // 用**别的 kind**把未拥有那一桶占满（容量按 owner 桶计，未拥有共用一桶）：
       // 本包的 start 会被官方件在 preflight 阶段拒掉。宿主 bash 生产者自己挂 controller
       // （本包起完就摘，不再替别人保持放行），故这里也照它的样子挂一枚再摘。
       const detachBash = host.jobs.attachController("test: host bash tool");
@@ -4197,6 +4195,17 @@ describe("host.ts（工具注册 + 7 个工具的执行路径 + 9 条 ocrReview 
       await expect(
         session.execute({ repo: "/repo", action: "rm -rf /" }, makeExec()),
       ).rejects.toThrow(/action 非法/u);
+
+      host.shell.scripts.push({ stdoutText: "" });
+      const removed = (await session.execute(
+        { repo: "/repo", action: "rm", id: "s1", yes: true },
+        makeExec(),
+      )) as { hint: string; sessionOutput: string };
+
+      expect(removed.sessionOutput).toBeTypeOf("string");
+      expect(removed.hint).toContain("删除命令已成功执行");
+      expect(host.shell.resolveCalls.at(-1)?.command).toContain(" session rm ");
+      expect(host.shell.resolveCalls.at(-1)?.command).toContain("--yes");
     });
 
     it("session comments：stdout 被截断时从 spill 读回完整 JSON，默认省略 thinking", async () => {
@@ -5309,10 +5318,10 @@ describe("rebaseScanScope：scan 的 path/exclude 重基", () => {
   });
 });
 
-// ── 本轮三条宿主状态修复的接线钉（自检拆分 / 前台超时 / 卸载取消）────────────
+// ── 宿主状态分支的接线测试（装载自检、前台超时、卸载取消）────────────
 //
-// 这三条都不在「工具回执」面上：一条只在装载期跑、一条只在显式超时那一刻触发、一条只在
-// 宿主卸载时触发。没有这些用例，三个分支就只是编译器里的存在，v8 的块覆盖看不见。
+// 这些路径不在工具回执面上：装载自检只在装载期运行，前台超时只在显式超时发生时触发，
+// 卸载取消只在宿主卸载时触发。缺少对应测试时，相关分支不会进入覆盖率统计。
 
 /** 让这次 execute 的 result 一直等到 spec.signal 断开才回执（`git rev-parse` 除外：
  *  那是宿主环境查询，被 gated 住会让整条用例挂死，而不是测到想测的那件事）。 */
@@ -5416,6 +5425,55 @@ describe("前台超时：显式分钟数由本包自管", () => {
     ]);
 
     expect(calls[0]?.onExpiry).toBe("none");
+
+    vi.useRealTimers();
+  });
+
+  it.each([
+    ["execute 抛错（spawn 失败）", "execute"],
+    ["result() 抛错（执行器基础设施失败）", "result"],
+  ])("前台在%s时撤掉自管截止，不留到点 abort 回调", async (_label, point) => {
+    const host = makeHost();
+    host.settingsValue["foregroundWaitMinutes"] = 30;
+    if (point === "result") {
+      // 脚本队列在 result() 里抛：execute 已正常交回句柄，失败发生在等待结果阶段。
+      host.shell.scripts.push({ throws: new Error("shell down") });
+    } else {
+      const originalExecute = host.shell.execute.bind(host.shell);
+      host.shell.execute = async (spec) => {
+        // 会话根探测那条 git 命令走默认实现；只让 OCR 执行入口在 spawn 阶段失败。
+        const command = (spec as { command?: string }).command ?? "";
+
+        if (!GIT_TOPLEVEL_RE.test(command)) {
+          throw new Error("spawn failed");
+        }
+
+        return originalExecute(spec);
+      };
+    }
+
+    applyPlugin(host);
+    // 假定时器在装载之后装：装载期的自检/校验不参与这次推进（与「到点自行 abort」用例一致）。
+    vi.useFakeTimers();
+
+    // 装载期不发起 OCR 子进程；这里的计数是这次前台调用前的基线（含可能的其它假定时器）。
+    const timersBefore = vi.getTimerCount();
+    const run = toolOf(host, "ocr_review").execute({ repo: "/repo", wait: true }, makeExec());
+    const expectedMessage = point === "result" ? /shell down/u : /spawn failed/u;
+
+    await expect(run).rejects.toThrow(expectedMessage);
+
+    // 截止定时器是本次调用新增的唯一待触发定时器；异常出口的 finally 应把它 clear 掉。
+    expect(vi.getTimerCount()).toBe(timersBefore);
+
+    const foregroundSignal = host.shell.resolveCalls.at(-1)?.signal;
+
+    expect(foregroundSignal?.aborted).toBe(false);
+
+    // 推进超过显式窗口：若定时器残留，到点回调会 abort 下发给 shell 的合并 signal。
+    await vi.advanceTimersByTimeAsync(30 * 60_000 + 10);
+
+    expect(foregroundSignal?.aborted).toBe(false);
 
     vi.useRealTimers();
   });
