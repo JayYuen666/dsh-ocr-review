@@ -1020,11 +1020,11 @@ const PROBE_RESULT = "probe-result";
 const REFUSAL = "connection refused";
 
 /** host 送来的核对版本样本（不引 lib/cli.ts 的那枚常量：卡片只认载荷，写独立字面量才测得到「读到什么报什么」）。 */
-const VIEW_EXPECTED = "1.15.2";
+const VIEW_EXPECTED = "1.15.6";
 /** 装法那句由 host 组好，卡片只原样显示：这里用一段可辨认的样本。 */
 const VIEW_INSTALL = "两条命令任选：brew install open-code-review";
 /** 「核对版本」那一行的中文原文（多处断言共用，写几遍就成了各漂各的期望值）。 */
-const ZH_VERSION_EXPECTED = "本插件的契约按 ocr 1.15.2 逐条核对";
+const ZH_VERSION_EXPECTED = "本插件的契约按 ocr 1.15.6 逐条核对";
 /** 徽标「来自 PATH」那档短文案（同样多处共用）。 */
 const ZH_BADGE_PATH = "ocr 来自 PATH";
 
@@ -1149,14 +1149,14 @@ describe("外部 CLI 状态行：wire 形状、四档文本与检测回执", () 
 
   it("版本那一行：没测过只说核对版本，测过再补一句一致/不一致", () => {
     expect(cliVersionText(tZh, viewOf({ measuredVersion: null }))).toBe(ZH_VERSION_EXPECTED);
-    expect(cliVersionText(tZh, viewOf({ measuredVersion: "1.15.2" }))).toContain(
-      "本机实测 1.15.2，与核对版本一致",
+    expect(cliVersionText(tZh, viewOf({ measuredVersion: "1.15.6" }))).toContain(
+      "本机实测 1.15.6，与核对版本一致",
     );
 
     const diverged = cliVersionText(tZh, viewOf({ measuredVersion: "1.12.13" }));
 
     expect(diverged).toContain("本机实测 1.12.13");
-    expect(diverged).toContain("与核对版本 1.15.2 不一致");
+    expect(diverged).toContain("与核对版本 1.15.6 不一致");
     // 宿主没报或没给核对版本 ⇒ 整行不说（不编一句「版本未知」的结论）。
     expect(cliVersionText(tZh, null)).toBe("");
     expect(cliVersionText(tZh, viewOf({ expectedVersion: null }))).toBe("");
@@ -1178,7 +1178,7 @@ describe("外部 CLI 状态行：wire 形状、四档文本与检测回执", () 
     expect(text).toContain("外部 CLI（ocr）");
     expect(text).toContain("未找到 ocr");
     expect(text).toContain(VIEW_INSTALL);
-    expect(text).toContain("本插件的契约按 ocr 1.15.2 逐条核对");
+    expect(text).toContain("本插件的契约按 ocr 1.15.6 逐条核对");
     expect(text).toContain("检测版本");
     expect(fieldProps(node, "probe")).not.toBeNull();
     // 未找到时状态行左侧必须有状态点（色调由 cliStatusTone 单测钉住）：不能只靠一句灰字。
@@ -1550,14 +1550,14 @@ describe("检测版本这条动作：动作名、回执文本与忙位回收", (
     const run = await probeOnce({
       ok: true,
       version: "1.12.13",
-      output: "npm i -g @alibaba-group/open-code-review@1.15.2",
+      output: "npm i -g @alibaba-group/open-code-review@1.15.6",
     });
 
     // 动作名逐字钉：读取器的 descriptor 改了而卡片没跟上，症状正是「点了没反应」之外的那句报错。
     expect(run.actions).toStrictEqual(["probe"]);
     expect(run.messages).toStrictEqual([
       null,
-      { ok: true, text: "ocr 版本：1.12.13\nnpm i -g @alibaba-group/open-code-review@1.15.2" },
+      { ok: true, text: "ocr 版本：1.12.13\nnpm i -g @alibaba-group/open-code-review@1.15.6" },
     ]);
     // 忙位必须成对：先占位（按钮禁用）再在 finally 里放开，漏第二步就是永久转圈。
     expect(run.busy).toStrictEqual(["probe", null]);
@@ -1587,9 +1587,9 @@ describe("检测版本这条动作：动作名、回执文本与忙位回收", (
     ]);
 
     // 一致那一档 host 交回空串：多一行「怎么换版」是噪音。
-    const without = await probeOnce({ ok: true, version: "1.15.2", changeText: "" });
+    const without = await probeOnce({ ok: true, version: "1.15.6", changeText: "" });
 
-    expect(without.messages[1]?.text).toBe("ocr 版本：1.15.2");
+    expect(without.messages[1]?.text).toBe("ocr 版本：1.15.6");
   });
 
   it("host 报失败时把原因写进回执，并把 ok 落成假", async () => {

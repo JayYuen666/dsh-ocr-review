@@ -62,6 +62,11 @@ export const OCR_1_15_2_CAPABILITIES: OcrCapabilityFlags = {
   claudeFivePointSixModel: true,
 };
 
+/** 1.15.6 未新增 CLI 旗标或配置能力；精确版本基线继承 1.15.2。 */
+export const OCR_1_15_6_CAPABILITIES: OcrCapabilityFlags = {
+  ...OCR_1_15_2_CAPABILITIES,
+};
+
 function isCapabilityKey(value: string): value is CapabilityKey {
   return value in OCR_1_15_2_CAPABILITIES;
 }
@@ -203,6 +208,9 @@ export function baselineOcrCapabilities(version: string | null): OcrCapabilityFl
   }
   if (version === "1.15.2") {
     return { ...OCR_1_15_2_CAPABILITIES };
+  }
+  if (version === "1.15.6") {
+    return { ...OCR_1_15_6_CAPABILITIES };
   }
   return null;
 }

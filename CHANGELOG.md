@@ -6,6 +6,21 @@
 之外的小节（如 `Docs`、`Verification`）。条目自 0.1.0 起；更早的
 1.0.0 / 0.6.x 是作用域迁移前的历史编号，npm 已永久记录，不在本文件重建。
 
+## 0.2.4
+
+### dsh `0.4.1-alpha.1` 与 OCR 1.15.6 契约适配
+
+#### Changed
+
+- **宿主线前移到 `0.4.1-alpha.1`。** `engines.dsh`、dsh 家族 peer 与精确 devDependencies 统一到 `0.4.1-alpha.1`；`@deepseek-ai/cordis` 到 `4.3.1-alpha.1`、`@deepseek-ai/schemastery` 到 `3.21.1-alpha.1`；`devDependencies` 补 `@deepseek-ai/dsh-shell-local`（`dsh-bash-local` 0.4.1-alpha.1 的必填 peer，端到端执行器测试依赖）；`@jayyuen66/dsh-plugin-shared` 下限抬到 `^0.3.11`。生成的工作区配置、锁文件与 `.gates/baseline.json` 同步。
+- **OCR 契约升到 `1.15.6`。** `lib/cli.ts` 的 `EXPECTED_OCR_CLI_VERSION` 与 `package.json` 的 `ocrCliVersion` 改为 `1.15.6`；`lib/capabilities.ts` 增加 `1.15.6` 精确基线，继承 `1.15.2` 的旗标与配置能力（1.15.3–1.15.6 未新增 CLI 旗标或配置能力）；中英文 README、`docs/DETAIL*.md`、`THIRD_PARTY_NOTICES.md` 与静态说明图同步；测试补 `1.15.6` 基线与真 CLI 版本断言。
+- **Cordis 测试 API 迁移。** `test/e2e/stub-ocr.e2e.test.ts` 的 `ctx.plugin(...)` 改为 `ctx.use(...)`。
+- **上游官方 DSH 插件共存说明更新。** 上游当前源码已注册 `ocr_review`、`ocr_health` 工具与 `/ocr-review`、`/ocr-health` 命令；其 `engines.dsh` 窗口仍为 `0.2.2-rc.5 || 0.3.0-rc.4`，会被 `0.4.1-alpha.1` 宿主跳过。本包不改 `engines.dsh` 去兼容旧官方包；若上游放宽引擎窗口，需先解决同名 `ocr_review` 工具冲突再同时启用。
+
+#### Docs
+
+- 中英文 README、`docs/DETAIL*.md`、`THIRD_PARTY_NOTICES.md` 与静态说明图同步宿主线、shared 下限和 OCR 1.15.6 契约。
+
 ## 0.2.3
 
 ### OCR 1.15.2 契约适配

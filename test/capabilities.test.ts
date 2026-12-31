@@ -45,6 +45,8 @@ Provider fields: base_url, api_key, timeout_sec, retry_codes`;
 const CONFIG_WITH_RETRIES = `Supported keys: provider, model, llm.max_retries, ${LLM_TIMEOUT_KEY}
 Provider fields: base_url, api_key, timeout_sec, max_retries`;
 
+const CLAUDE_SONNET_4_6 = "claude-sonnet-4-6";
+
 describe("ocr CLI 能力探测", () => {
   it("从 Cobra 注册行识别长旗标，不把说明、示例或前缀误判成旗标", () => {
     expect(hasCliFlag(DELEGATE_RULE_HELP, "--from")).toBe(true);
@@ -158,7 +160,7 @@ Global Flags:
     expect(isClaudeFivePointSixModel("bedrock/anthropic.claude-opus-5-6-v1")).toBe(true);
     expect(isClaudeFivePointSixModel("aws/anthropic.claude-sonnet-5-6")).toBe(true);
     expect(isClaudeFivePointSixModel("anthropic.claude-opus-5-6")).toBe(true);
-    expect(isClaudeFivePointSixModel("claude-sonnet-4-6")).toBe(false);
+    expect(isClaudeFivePointSixModel(CLAUDE_SONNET_4_6)).toBe(false);
     expect(modelsContainClaudeFivePointSix("gpt-5\nclaude-sonnet-5-6\n")).toBe(true);
     expect(modelsContainClaudeFivePointSix("Claude 5.6 UI 名称")).toBe(false);
   });
@@ -207,7 +209,7 @@ Flags:
     const realOutput = resolveOcrCapabilities({
       version: "1.15.2",
       configOutput: CONFIG_UNKNOWN_KEY,
-      modelOutput: "claude-sonnet-4-6",
+      modelOutput: CLAUDE_SONNET_4_6,
     });
 
     expect(realOutput.configMaxRetries).toBe(false);
@@ -224,5 +226,26 @@ Flags:
     expect(report.configMaxRetries).toBeNull();
     expect(report.scanBranch).toBeNull();
     expect(report.delegateRuleScope).toBe(true);
+  });
+
+  it("1.15.6 精确基线继承 1.15.2 的旗标与配置能力", () => {
+    const baseline = resolveOcrCapabilities({ version: "1.15.6" });
+
+    expect(baseline).toMatchObject({
+      authStatusAccount: true,
+      delegateRuleScope: true,
+      scanBranch: false,
+      configMaxRetries: true,
+      claudeFivePointSixModel: true,
+    });
+
+    const realOutput = resolveOcrCapabilities({
+      version: "1.15.6",
+      configOutput: CONFIG_UNKNOWN_KEY,
+      modelOutput: CLAUDE_SONNET_4_6,
+    });
+
+    expect(realOutput.configMaxRetries).toBe(false);
+    expect(realOutput.claudeFivePointSixModel).toBe(false);
   });
 });
