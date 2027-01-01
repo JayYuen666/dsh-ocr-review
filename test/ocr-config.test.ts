@@ -2971,8 +2971,8 @@ describe("ensureKeyScriptPointer", () => {
 });
 
 // ── 上游环境净化规则的等价守卫 ───────────────────────────────────────────────
-// 本包不能运行期 import 宿主常量（"@deepseek-ai/* 一律不进 dependencies" 由
-// test/publish-manifest.test.ts 强制），本地只能复刻一份判断。复刻得不一样的症状是
+// 本包不能运行期 import 宿主常量（无状态宿主工具放 dependencies、共享实例契约放
+// peerDependencies，由 test/publish-manifest.test.ts 强制），本地只能复刻一份判断。复刻得不一样的症状是
 // 「key 在 OCR 运行时其实取不到，却被判可达」→ 卡片报 select 成功、OCR 侧 401。
 // 这条用例把官方导出的内容当**独立写死的期望值**：上游改了规则而本地没跟，这里就失败。
 /** 官方那条规则的独立复述：大小写不敏感地命中敏感词，或者以 DSH_ 开头（也不区分大小写）。 */

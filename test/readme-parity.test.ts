@@ -12,6 +12,7 @@ const pkgDir = path.join(import.meta.dirname, "..");
 /** 这条门禁要读的 manifest 部分：宿主窗口和开发基线都从这两张表取值。 */
 interface ManifestShape {
   readonly engines?: Record<string, string>;
+  readonly dependencies?: Record<string, string>;
   readonly devDependencies?: Record<string, string>;
 }
 
@@ -224,13 +225,14 @@ describe("随包文档的版本声明同源", () => {
     const dev = manifest.devDependencies ?? {};
     const dshVersion = dev["@deepseek-ai/dsh-tools"];
     const cordisVersion = dev["@deepseek-ai/cordis"];
-    const schemasteryVersion = dev["@deepseek-ai/schemastery"];
+    const schemasteryVersion =
+      manifest.dependencies?.["@deepseek-ai/schemastery"] ?? dev["@deepseek-ai/schemastery"];
     if (
       dshVersion === undefined ||
       cordisVersion === undefined ||
       schemasteryVersion === undefined
     ) {
-      throw new Error(`${MANIFEST_FILE} 的 devDependencies 缺宿主基线三枚`);
+      throw new Error(`${MANIFEST_FILE} 的依赖段缺宿主基线三枚`);
     }
     const workspace = await readFile(path.join(pkgDir, WORKSPACE_FILE), "utf8");
     const sharedVersion = /"@jayyuen66\/dsh-plugin-shared":\s*(?<version>\S+)/u.exec(workspace)
@@ -240,7 +242,7 @@ describe("随包文档的版本声明同源", () => {
     }
     const text = await readFile(path.join(pkgDir, NOTICES_FILE), "utf8");
 
-    expect(text, "第三方声明的 dsh / cordis / schemastery 基线没跟上 devDependencies").toContain(
+    expect(text, "第三方声明的 dsh / cordis / schemastery 基线没跟上 manifest").toContain(
       `本包按 dsh \`${dshVersion}\` 逐条核对过（同版的 cordis \`${cordisVersion}\` 与 schemastery \`${schemasteryVersion}\` fork 一并核对）`,
     );
     expect(text, `第三方声明的 shared catalog 版本没跟上 ${WORKSPACE_FILE}`).toContain(

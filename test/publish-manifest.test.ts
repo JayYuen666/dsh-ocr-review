@@ -384,23 +384,23 @@ describe("版本与变更记录", () => {
 const DSH_PREFIX = "@deepseek-ai/dsh-";
 
 describe("宿主依赖的版本形状（升级防线）", () => {
-  it("@deepseek-ai/* 一律不进 dependencies：装出去会在宿主进程里物化第二份", async () => {
-    // 钉的是「全绿但宿主瘫痪」这一类坑。本包被消费方装进 profile 用的是 `nodeLinker: hoisted`
-    // 且 `autoInstallPeers: false`（见 pnpm-workspace.yaml），所以 `dependencies` 里的每一枚
-    // 宿主包都会在那棵 profile 依赖树里落成**真实目录**，与宿主进程已经加载的那份并存在一起。
-    // `@deepseek-ai/dsh-tools` 的 TOOL_RUNTIME_SCHEDULER 是普通 `Symbol`（不是 `Symbol.for`），
-    // 符号身份按模块实例计算：宿主的 dsh-agent-loop 用自己那份的 Symbol 去读由副本挂载出来的
-    // ToolRuntime，拿到 `undefined`，于是**每一次原生工具调用都抛**
-    // "Cannot read properties of undefined (reading 'prepare')"，整个 profile 的工具一起失效。
-    // 本包的构建、类型检查和测试在此之前全部通过，能判断的依据只能落在 manifest 上。
-    // 因此运行期真要用的那几枚走**非 optional 的 peer**（宿主在场，profile 不装 peer，
-    // 所以不产生副本），编译要的再另列一份 dev。别把任何 @deepseek-ai/* "恢复"回 dependencies。
+  it("@deepseek-ai/* 只有无状态工具可以进入 dependencies，共享实例仍留在 peer", async () => {
+    // 官方口径：无状态 dsh 工具放 dependencies，需要与宿主共享实例的宿主包放 peerDependencies。
+    // 共享实例包（如 `@deepseek-ai/dsh-tools`）装成 profile 里的第二份真实目录会按模块实例
+    // 分裂符号身份，构建、类型检查与测试照绿而启动期才炸；因此只有无状态工具允许进入
+    // dependencies，服务/类身份契约留在 peer。
     const { manifest } = await readSurface();
-    const leaked = Object.keys(manifest.dependencies ?? {}).filter((name) =>
-      name.startsWith("@deepseek-ai/"),
+    const STATELESS_HOST_DEPENDENCIES = new Set([
+      "@deepseek-ai/dsh-atomic-write",
+      "@deepseek-ai/dsh-home-paths",
+      "@deepseek-ai/dsh-typert-protocol",
+      "@deepseek-ai/schemastery",
+    ]);
+    const leaked = Object.keys(manifest.dependencies ?? {}).filter(
+      (name) => name.startsWith("@deepseek-ai/") && !STATELESS_HOST_DEPENDENCIES.has(name),
     );
 
-    expect(leaked, "这些宿主包会随消费方装进 profile，物化出第二份实例").toStrictEqual([]);
+    expect(leaked, "这些宿主包需要与宿主共享实例，不能随消费方装进 profile").toStrictEqual([]);
   });
 
   it("devDependencies 里的 dsh-* 家族一律精确钉，不留任何范围算子", async () => {

@@ -334,9 +334,8 @@ function unwrap<Value>(result: RemoteResult<Value>): Value {
 function buildOcrReader(ctx: RemoteHost): OcrReader {
   let mounted: Promise<unknown> | undefined;
   const remoteOf = (): RemoteMounter => {
-    // strict 显式给 false：可选读取的语义钉在调用点，不依赖 cordis get 的默认值
-    //（默认值变了，缺 remote 的部署就该在这里拿到 undefined 而不是抛错）。
-    const remote = remoteMounterOf(ctx, false);
+    // alpha.2 起 ctx.get 只按服务名读取；remote 缺席时每次调用都按次重新解析。
+    const remote = remoteMounterOf(ctx);
     if (remote === undefined) {
       throw new Error("remote 未提供：当前部署没有远程读面");
     }
@@ -353,7 +352,7 @@ function buildOcrReader(ctx: RemoteHost): OcrReader {
       mounted = undefined;
       throw error;
     }
-    const namespace = ctx.get?.(OCR_SERVICE_KEY, false);
+    const namespace = ctx.get?.(OCR_SERVICE_KEY);
     if (!isOcrNamespace(namespace)) {
       // 挂载已落定却读不到命名空间（贡献被撤、fiber 卸载、网关重挂）：缓存不清空的话，
       // 后续读取会一直跳过 $mount 并以同一条错误失败，与文件头「晚到也能被下一次读取

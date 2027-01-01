@@ -310,6 +310,7 @@ const PUMP_MS = 25;
 
 /** host.ts 的 `OCR_JOB_HISTORY_MAX`：本 kind 在册的已落定记录上限（本包政策，非宿主默认）。 */
 const HISTORY_MAX = 10;
+const CORDIS_SERVICES: unique symbol = Symbol.for("cordis.services") as never;
 
 /** 官方作业 id 的字形：kind 前缀 + 注册表按 randomUUID 截短的 16 位 hex。
  *  用例靠它钉「宿主换了发号方式我们立刻知道」，而断「哪几条在册」靠
@@ -338,7 +339,7 @@ function makeOwnedJobRegistry(
   pumpPollMs: number = PUMP_MS,
 ): LocalJobRegistry {
   const ctx = new Context();
-  ctx.reflect.provide("agents", agents);
+  ctx.provide("agents", agents);
   return new LocalJobRegistry(ctx, registryDefaults({ pumpPollMs }));
 }
 
@@ -669,12 +670,13 @@ interface FakeHost {
   agents: Map<string, Context>;
   /** ctx.effect 登记的释放器（卸载用例要手动跑一遍）。 */
   effectDisposers: (() => void)[];
-  /** `reflect.provide` 收到的服务（Remote 的读取接口是否上线、它的依赖能不能取到数据）。 */
+  /** 服务注册口收到的服务（Remote 的读取接口是否上线、它的依赖能不能取到数据）。 */
   provided: Map<string, unknown>;
   /** 注册进 skill 服务的条目（顺序即注册顺序）：条目形状是官方 SkillRegistration 的子集。 */
   skillsRegistered: { name: string; description: string; content: string }[];
-  /** cordis `Service` 构造期的注册口：apply 里的 `installOcrRemote` 只认这一位。 */
+  /** cordis 旧 reflect 别名；alpha.2 的 Service 构造与单实例锁使用符号服务注册表。 */
   reflect: { provide: (name: string, service: unknown) => void };
+  readonly [CORDIS_SERVICES]: { provide: (name: string, service: unknown) => void };
   /** `inject(...)` 子 fiber 的 effect 登记的释放器。与上面**分开存**：混在一队就分不出
    *  「释放器挂在谁身上」。本包当前只有页面策略的 `settings.configure` 挂在子 fiber
    *  （webServer 换实例时子 fiber 先卸后装，主 fiber 的效应那时还没轮到）。 */
@@ -782,6 +784,12 @@ function makeHost(options: FakeHostOptions = {}): FakeHost {
     },
   };
   const agents = new Map<string, Context>();
+  const provided = new Map<string, unknown>();
+  const reflectRegistry = {
+    provide: (name: string, service: unknown): void => {
+      provided.set(name, service);
+    },
+  };
   const host: FakeHost = {
     registeredTools: [],
     registeredRoutes: [],
@@ -797,13 +805,10 @@ function makeHost(options: FakeHostOptions = {}): FakeHost {
     }),
     agents,
     effectDisposers: [],
-    provided: new Map(),
+    provided,
     skillsRegistered: [],
-    reflect: {
-      provide: (name, service) => {
-        host.provided.set(name, service);
-      },
-    },
+    reflect: reflectRegistry,
+    [CORDIS_SERVICES]: reflectRegistry,
     injectEffectDisposers: [],
     describedRefs,
     resolvedRefs,
@@ -944,7 +949,7 @@ function makeHost(options: FakeHostOptions = {}): FakeHost {
       } else if (name === "credentials" && options.credentialsService !== false) {
         service = credentials;
       } else {
-        // 经 reflect.provide 注册的服务（Remote 读取接口、单实例锁）也要能从 get 读到：
+        // 经服务注册口注册的服务（Remote 读取接口、单实例锁）也要能从 get 读到：
         // 真 cordis 里这两条是同一个 store，替身若只写不读，「后到者让路」这条判据在单测
         // 里就永远看不见第一份留下的锁（真机是能看见的）。
         service = host.provided.get(name);

@@ -2393,7 +2393,7 @@ export interface ClientCtx {
     bind: (ns: typeof NS) => Translate;
   };
   /** 显式读取可选服务（官方 `ctx.get`）；缺省时按「当前部署没有远程通道」处理。 */
-  get?: (name: string, strict?: boolean) => unknown;
+  get?: (name: string) => unknown;
 }
 
 const inject = ["slots", "configForms", "locale"];

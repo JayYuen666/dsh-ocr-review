@@ -33,7 +33,7 @@ Apache-2.0 的再分发义务是保留版权与许可声明（并在修改的文
 - 上游项目：`open-code-review`
 - 上游仓库：https://github.com/alibaba/open-code-review
 - 上游许可：Apache-2.0，Copyright 2026 Alibaba
-- 验证版本：1.15.6（声明在 package.json 的 `ocrCliVersion`，代码里的镜像常量、两侧 README 和随包文档由一条门禁对齐到同一个数字）；版本解析同时接受旧版多行输出形态。
+- 验证版本：1.15.7（声明在 package.json 的 `ocrCliVersion`，代码里的镜像常量、两侧 README 和随包文档由一条门禁对齐到同一个数字）；版本解析同时接受旧版多行输出形态。
 
 本包**使用**而非**包含**以下接口（`host.ts` / `lib/cli.ts` 的头注释按该版本源码逐条核对）：
 
@@ -46,7 +46,7 @@ Apache-2.0 的再分发义务是保留版权与许可声明（并在修改的文
 | `ocr llm test` / `providers` / `models` | select 后的连通性验证与 LLM 清单查询；`models` 对应 `ocr llm models`，读取当前 ChatGPT 账号模型 |
 | `ocr auth status` / `ocr auth select` | 设置卡查询 ChatGPT 登录态；`auth select <client-id>` 经 Remote 方法 `authSelect({ clientId })` 调用；登录/登出仍由用户在终端执行 |
 | `config.json` 的 `mcp_servers`、`providers.chatgpt.model`、`llm.max_retries` 与 `providers.<name>.max_retries` | MCP 管理区、ChatGPT provider 选择和重试配置能力探测；切换 ChatGPT 时移除活动 provider 桶中的 `api_key`、`api_key_cmd`、`url`、`protocol`、`auth_header`，保留 `model`、`max_retries`、超时、请求头、重试状态码等其他字段 |
-| `ocr config unset` | 上游 1.15.2 引入、1.15.6 仍支持删除顶层 `provider/max_tokens/effort`、`llm.<field>`、`providers.<name>` 与 `custom_providers.<name>` 的五个辅助字段（`timeout_sec`、`extra_body`、`extra_headers`、`retry_codes`、`max_retries`）、整项 `custom_providers.<name>` 与 `mcp_servers.<name>`。本包未暴露通用删除入口；ChatGPT 专用写回仍使用配置锁内读—改—原子写，只清理活动 `providers.chatgpt` 桶的五个拒绝字段。`llm.*`、顶层 `model` 和 `custom_providers.chatgpt` 在上游活动 provider 解析中不被读取，本包按最小改写和保留用户配置原则不跨桶删除；`custom_providers.chatgpt` 可能保存用户自有 provider 数据。 |
+| `ocr config unset` | 上游 1.15.2 引入、1.15.7 仍支持删除顶层 `provider/max_tokens/effort`、`llm.<field>`、`providers.<name>` 与 `custom_providers.<name>` 的五个辅助字段（`timeout_sec`、`extra_body`、`extra_headers`、`retry_codes`、`max_retries`）、整项 `custom_providers.<name>` 与 `mcp_servers.<name>`。本包未暴露通用删除入口；ChatGPT 专用写回仍使用配置锁内读—改—原子写，只清理活动 `providers.chatgpt` 桶的五个拒绝字段。`llm.*`、顶层 `model` 和 `custom_providers.chatgpt` 在上游活动 provider 解析中不被读取，本包按最小改写和保留用户配置原则不跨桶删除；`custom_providers.chatgpt` 可能保存用户自有 provider 数据。 |
 | `config.json` 的 `providers.<name>` / `custom_providers.<name>.{url,protocol,model,api_key_cmd}` | provider/model 的应用配置（内置名落 `providers`，自定义名落 `custom_providers`）；key 经 `api_key_cmd` 动态读取，绝不落明文 |
 
 这些都是 CLI 的外层面，但不是任何文档承诺过的稳定 API——本包把约定钉在上面那一版正是为了
@@ -59,22 +59,17 @@ Apache-2.0 的再分发义务是保留版权与许可声明（并在修改的文
 
 | 依赖 | 版本 | 许可 | 引入方 |
 | --- | --- | --- | --- |
-| `@alibaba-group/open-code-review` | 1.15.6（核对版本，非依赖） | Apache-2.0（Alibaba） | **不在依赖表里**：用户自选 `brew install open-code-review` 或 `npm i -g @alibaba-group/open-code-review@<版本>`，本包只 spawn 它 |
+| `@alibaba-group/open-code-review` | 1.15.7（核对版本，非依赖） | Apache-2.0（Alibaba） | **不在依赖表里**：用户自选 `brew install open-code-review` 或 `npm i -g @alibaba-group/open-code-review@<版本>`，本包只 spawn 它 |
 | `js-yaml` | 5.6.1（精确钉版） | MIT | `scripts/get-cred.mjs` 读 dsh 托管凭据文档 |
-| `@jayyuen66/dsh-plugin-shared` | catalog（伞根 ^0.3.11） | MIT | `host.ts` / `lib/*` / `src/*` 的 job-outcome、locale、record、errors、card-* 等公共模块（值导入，构建时外部化） |
+| `@jayyuen66/dsh-plugin-shared` | catalog（伞根 ^0.3.12） | MIT | `host.ts` / `lib/*` / `src/*` 的 job-outcome、locale、record、errors、card-* 等公共模块（值导入，构建时外部化） |
 | `zod` | catalog（伞根 4.6.7） | MIT | 设置卡 `src/remote.ts` 的 strict codec 形状校验；client 产物由宿主 `PLATFORM_MODULES` 提供 |
 
-dsh 宿主侧的包分三档：产物里由本仓直接**值**导入、且列在 `peerDependencies` 的六枚（`@deepseek-ai/schemastery` 宿主 fork、`@deepseek-ai/dsh-credentials`、`@deepseek-ai/dsh-home-paths`、`@deepseek-ai/dsh-atomic-write`、`@deepseek-ai/dsh-error` 与 `@deepseek-ai/dsh-typert-protocol`）由宿主在场提供、不随本包分发；`@deepseek-ai/dsh-output-retention` 经 shared 的文本模块（`lib/text.ts`）在运行期被按值导入，而当前 shared 清单将它声明为非可选 peer，因此本包也保留该 peer；仅用于类型绑定、宿主注入服务或测试的包（如 `@deepseek-ai/dsh-tools`、`@deepseek-ai/dsh-jobs`、`@deepseek-ai/dsh-shell`、`@deepseek-ai/dsh-settings`、`@deepseek-ai/cordis` 与 `react-dom`）保留在 `devDependencies`。`@deepseek-ai/dsh-fs-patch` 没有被本仓直接导入，当前 shared 清单将其作为普通运行期依赖，因此不列入本包 peer；它仍在 `devDependencies` 中供类型和版本对齐。`react` 是客户端运行期值导入，作为可选 peer；`react-dom` 只出现在客户端测试中。本包按 dsh `0.4.1-alpha.1` 逐条核对过（同版的 cordis `4.3.1-alpha.1` 与 schemastery `3.21.1-alpha.1` fork 一并核对）。
+dsh 宿主侧的包分三档：产物里由本仓直接**值**导入的无状态工具（`@deepseek-ai/schemastery` 宿主 fork、`@deepseek-ai/dsh-home-paths`、`@deepseek-ai/dsh-atomic-write` 与 `@deepseek-ai/dsh-typert-protocol`）按官方口径放在 `dependencies`，随本包安装并由安装器解析；需要与宿主共享实例的 `@deepseek-ai/dsh-credentials` 与 `@deepseek-ai/dsh-error` 留在 `peerDependencies`，由宿主在场提供；仅用于类型绑定、宿主注入服务或测试的包（如 `@deepseek-ai/dsh-tools`、`@deepseek-ai/dsh-jobs`、`@deepseek-ai/dsh-shell`、`@deepseek-ai/dsh-settings`、`@deepseek-ai/dsh-fs-patch`、`@deepseek-ai/cordis` 与 `react-dom`）保留在 `devDependencies`。`@deepseek-ai/dsh-output-retention` 经 `@jayyuen66/dsh-plugin-shared` 的文本模块在运行期使用，由 shared 自己的普通依赖提供，本包不重复声明。`react` 是客户端运行期值导入，作为可选 peer；`react-dom` 只出现在客户端测试中。本包按 dsh `0.4.1-alpha.2` 逐条核对过（同版的 cordis `4.3.1-alpha.3` 与 schemastery `3.21.1-alpha.3` fork 一并核对）。
 
 宿主侧 `peerDependencies` 的名称与声明范围如下，和 `package.json` 逐条一致；`react` 为可选 peer：
 
 | peer 依赖 | 声明范围 | 引入方式 |
 | --- | --- | --- |
-| `@deepseek-ai/dsh-atomic-write` | `^0.4.1-alpha.1` | 本仓运行期值导入 |
-| `@deepseek-ai/dsh-credentials` | `^0.4.1-alpha.1` | 本仓运行期值导入 |
-| `@deepseek-ai/dsh-error` | `^0.4.1-alpha.1` | 本仓运行期值导入 |
-| `@deepseek-ai/dsh-home-paths` | `^0.4.1-alpha.1` | 本仓运行期值导入 |
-| `@deepseek-ai/dsh-output-retention` | `^0.4.1-alpha.1` | 经 `@jayyuen66/dsh-plugin-shared` 的文本模块运行期值导入 |
-| `@deepseek-ai/dsh-typert-protocol` | `^0.4.1-alpha.1` | 本仓运行期值导入（`TypertRemoteService`） |
-| `@deepseek-ai/schemastery` | `^3.21.1-alpha.1` | 本仓运行期值导入（宿主 fork） |
+| `@deepseek-ai/dsh-credentials` | `^0.4.1-alpha.2` | 本仓运行期值导入（凭据引用校验） |
+| `@deepseek-ai/dsh-error` | `^0.4.1-alpha.2` | 本仓运行期值导入（HarnessError 身份） |
 | `react` | `^19.3.1` | 客户端运行期值导入；可选 peer |

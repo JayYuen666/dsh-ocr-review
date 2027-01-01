@@ -6,6 +6,17 @@
 之外的小节（如 `Docs`、`Verification`）。条目自 0.1.0 起；更早的
 1.0.0 / 0.6.x 是作用域迁移前的历史编号，npm 已永久记录，不在本文件重建。
 
+## 0.2.5
+
+### dsh `0.4.1-alpha.2` 宿主线适配
+
+#### Changed
+
+- **宿主线前移到 `0.4.1-alpha.2`。** `engines.dsh`、dsh 家族 peer 与精确 devDependencies 统一到 `0.4.1-alpha.2`，cordis 与 schemastery 同步到 `alpha.3` 线；锁文件、工作区生成物与发布断言同步。中英文 README、`docs/DETAIL*.md` 与 `THIRD_PARTY_NOTICES.md` 的宿主基线和 shared 下限叙述同步更新。
+- **无状态宿主工具迁入 `dependencies`。** 按官方「无状态 dsh 工具放 dependencies、仅共享实例放 peerDependencies」口径，将 `@deepseek-ai/schemastery`、`@deepseek-ai/dsh-home-paths`、`@deepseek-ai/dsh-atomic-write` 与 `@deepseek-ai/dsh-typert-protocol` 移入 `dependencies`；移除不再直接导入的 `dsh-output-retention` peer（shared 自带普通依赖），peer 表保留共享实例契约 `dsh-credentials`、`dsh-error` 与可选 `react`。`test/publish-manifest.test.ts`、`test/readme-parity.test.ts`、双语文档与 `THIRD_PARTY_NOTICES.md` 同步。
+- **OCR 契约升到 `1.15.7`。** `lib/cli.ts` 的 `EXPECTED_OCR_CLI_VERSION` 与 `package.json` 的 `ocrCliVersion` 改为 `1.15.7`；`lib/capabilities.ts` 增加 `1.15.7` 精确基线，继承 `1.15.6`（1.15.3–1.15.7 的上游差异只涉及审查行为、会话摘要缓存与文档生成，未新增 CLI 旗标、配置能力或 provider 目录项）；中英文 README、`docs/DETAIL*.md`、`THIRD_PARTY_NOTICES.md` 与静态说明图同步，真实 CLI e2e 与能力基线测试补 `1.15.7`。
+- **适配 `ctx.get` 单参与服务注册表契约。** `src/remote.ts` 与 `src/client-entry.ts` 去掉 `remoteMounterOf(ctx, false)` 与 `ctx.get(name, false)` 的第二参；`host.ts` 的 `installOcrRemote` 改用 `hasCordisServiceRegistry(ctx)`，`claimInstance` 直接接收原始上下文，保留公开 `provide` 与符号服务注册表宿主。`test/host.test.ts` 的替身与断言同步。
+
 ## 0.2.4
 
 ### dsh `0.4.1-alpha.1` 与 OCR 1.15.6 契约适配

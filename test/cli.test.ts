@@ -1009,12 +1009,12 @@ describe("version 探测：命令词与版本解析", () => {
     expect(
       parseOcrVersion(
         [
-          "open-code-review 1.15.6 (6b811e1e) darwin/arm64",
+          "open-code-review 1.15.7 (6b811e1e) darwin/arm64",
           "built at: 2026-12-27T00:00:00Z",
           "github: https://example.invalid/open-code-review",
         ].join("\n"),
       ),
-    ).toBe("1.15.6");
+    ).toBe("1.15.7");
   });
 
   it("读不出即 null，不猜：dev、空串、以及只有升级提示的那句", () => {

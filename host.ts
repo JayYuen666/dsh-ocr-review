@@ -46,12 +46,11 @@
 // volatile 字段的引用化只在这个宿主 fork 里有实现，公共 schemastery@3.18 没有，
 // 用它的产物，设置卡写得进、读不到）、@deepseek-ai/dsh-credentials（在
 // peerDependencies，只取两枚纯语法件，见下面的 import 注释）、
-// @deepseek-ai/dsh-typert-protocol（Remote 的 Service 基类，同在 peerDependencies；
+// @deepseek-ai/dsh-typert-protocol（Remote 的 Service 基类，无状态工具，在 dependencies；
 // 方法上的 Remote 装饰器由 shared 的 markRemote 程序化施加）、@deepseek-ai/dsh-home-paths
-// 与 @deepseek-ai/dsh-atomic-write
-// （lib/ocr-config.ts 与 lib/config-store.ts 取 resolveDshHome/expandHomePath 与
-// writeFileAtomic/withFileLock——外部 config.json 的定位与写到磁盘锁都归官方件，这两件也在
-// peerDependencies）以及 @jayyuen66/dsh-plugin-shared；
+// 与 @deepseek-ai/dsh-atomic-write（lib/ocr-config.ts 与 lib/config-store.ts 取
+// resolveDshHome/expandHomePath 与 writeFileAtomic/withFileLock——外部 config.json 的定位
+// 与写到磁盘锁都归官方件，这两件也在 dependencies）以及 @jayyuen66/dsh-plugin-shared；
 // cordis / dsh-settings / dsh-tools / dsh-shell / dsh-system-prompt
 // 一律 type-only（运行时服务由 ctx 注入，遵循宿主的插件解耦原则；工具那边与
 // shell/systemPrompt 两处的类型绑官方见下面 import 段）。dsh-credentials 是
@@ -132,8 +131,8 @@ import {
   sessionWorkingDirectory as sharedSessionWorkingDirectory,
   errorText,
   claimInstance,
+  hasCordisServiceRegistry,
   markRemote,
-  type InstanceLockContext,
 } from "@jayyuen66/dsh-plugin-shared/tool";
 import type { SystemPrompt } from "@deepseek-ai/dsh-system-prompt";
 // host 侧文案语言跟官方 locale 插件的偏好同源：读它拥有的 settings 命名空间（未注册即中文）。
@@ -678,7 +677,7 @@ export interface HostCtx {
   /** 隐式注册后本包不再持有 scope，只经子上下文挂页面策略（宿主 client-locale 同款）。 */
   inject: (deps: readonly string[], callback: (child: InjectedCtx) => void) => unknown;
   /** 读取服务的类型取官方 `Context["get"]`（installed `@deepseek-ai/cordis/lib/types/reflect.d.ts`
-   *  `get<K extends string & keyof this>(name: K, strict?: boolean): undefined | this[K]`），
+   *  `get<K extends string & keyof this>(name: K): undefined | this[K]`），
    *  本地不再重述一枚 `get`。本包读的 `settings` / `credentials` 两个名字**都**是官方声明进
    *  `Context` 的成员（`@deepseek-ai/dsh-settings/lib/types/index.d.ts`、
    *  `@deepseek-ai/dsh-credentials/lib/types/index.d.ts`），故走泛型那一条重载拿到
@@ -2353,11 +2352,9 @@ markRemote(OcrReviewRemoteService.prototype, "chatGpt");
  * @returns 装上了没有（调用方不需要它——返回它只是让这条路可断言）
  */
 export function installOcrRemote(ctx: Context, deps: OcrReviewRemoteDeps): boolean {
-  if (!isRecord(ctx)) {
-    return false;
-  }
-  const { reflect } = ctx;
-  if (!isRecord(reflect) || typeof reflect.provide !== "function") {
+  // alpha.1 起 Service 构造走 ctx[Context.services].provide；只探旧 reflect 别名会把畸形
+  // 上下文的失败推迟到构造里变成 TypeError。
+  if (!hasCordisServiceRegistry(ctx)) {
     return false;
   }
   // oxlint-disable-next-line eslint/no-new -- 见函数文档：构造即注册，返回值无意义
@@ -3026,11 +3023,8 @@ export function apply(ctx: Context, config: Config, probe: OcrAvailabilityProbe)
   // `{ provide: (n, v) => ctx.reflect.provide(n, v) }`：包出来的箭头恒是函数，于是「这台上下文
   // 根本没有注册口」这一档（单测替身、精简宿主）会被伪装成「有注册口但 provide 抛错」，
   // 让路判据当场误判成「已有一份在册」而把整份插件关掉。
-  const lockContext: InstanceLockContext = {
-    get: (name: string): unknown => ctx.get(name),
-    reflect: ctx.reflect,
-  };
-  if (!claimInstance(lockContext, INSTANCE_LOCK_KEY)) {
+  // 直接交原始上下文，保留公开 provide / 符号服务注册表宿主；claimInstance 自带能力探测。
+  if (!claimInstance(ctx, INSTANCE_LOCK_KEY)) {
     console.warn(
       "[ocr-review] 检测到本插件已在同一作用域内装载：本次装配让路，工具与设置卡由在册的那一份提供。",
     );

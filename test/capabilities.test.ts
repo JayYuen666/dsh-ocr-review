@@ -228,6 +228,27 @@ Flags:
     expect(report.delegateRuleScope).toBe(true);
   });
 
+  it("1.15.7 精确基线继承 1.15.6 的旗标与配置能力", () => {
+    const baseline = resolveOcrCapabilities({ version: "1.15.7" });
+
+    expect(baseline).toMatchObject({
+      authStatusAccount: true,
+      delegateRuleScope: true,
+      scanBranch: false,
+      configMaxRetries: true,
+      claudeFivePointSixModel: true,
+    });
+
+    const realOutput = resolveOcrCapabilities({
+      version: "1.15.7",
+      configOutput: CONFIG_UNKNOWN_KEY,
+      modelOutput: CLAUDE_SONNET_4_6,
+    });
+
+    expect(realOutput.configMaxRetries).toBe(false);
+    expect(realOutput.claudeFivePointSixModel).toBe(false);
+  });
+
   it("1.15.6 精确基线继承 1.15.2 的旗标与配置能力", () => {
     const baseline = resolveOcrCapabilities({ version: "1.15.6" });
 
